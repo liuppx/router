@@ -416,12 +416,12 @@ func TestUpsertProviderTextCachePricingComponentsWithDB(t *testing.T) {
 		"google",
 		"gemini-2.5-pro",
 		ProviderModelPriceComponentTextCacheRead,
-		"mode=standard;prompt_tokens_gt=200000",
+		"mode=standard",
 	).Error; err != nil {
-		t.Fatalf("query google tiered cache read component: %v", err)
+		t.Fatalf("query google redirected alias cache read component: %v", err)
 	}
-	if googleRead.InputPrice != 0.00025 || googleRead.SourceURL != providerTextCachePricingGoogleURL {
-		t.Fatalf("google tiered cache read price=%v source_url=%q", googleRead.InputPrice, googleRead.SourceURL)
+	if googleRead.InputPrice != 0.000075 || googleRead.SourceURL != providerTextCachePricingGoogleURL {
+		t.Fatalf("google redirected alias cache read price=%v source_url=%q", googleRead.InputPrice, googleRead.SourceURL)
 	}
 
 	qwenWrite := ProviderModelPriceComponent{}
@@ -1447,7 +1447,7 @@ func TestBuildProviderMigrationSeeds_OfficialPricingBackfillForPreviouslyUnprice
 			"sora-2-pro":             {modelType: ProviderModelTypeVideo, input: 0.3, priceUnit: ProviderPriceUnitPerSecond, currency: ProviderPriceCurrencyUSD},
 		},
 		"google": {
-			"gemini-2.5-pro":                    {modelType: ProviderModelTypeText, input: 0.00125, output: 0.01, priceUnit: ProviderPriceUnitPer1KTokens, currency: ProviderPriceCurrencyUSD},
+			"gemini-2.5-pro":                    {modelType: ProviderModelTypeText, input: 0.00075, output: 0.00375, priceUnit: ProviderPriceUnitPer1KTokens, currency: ProviderPriceCurrencyUSD},
 			"gemini-2.5-flash-image-preview":    {modelType: ProviderModelTypeImage, input: 0.039, priceUnit: ProviderPriceUnitPerImage, currency: ProviderPriceCurrencyUSD},
 			"imagen-4.0-generate-preview-06-06": {modelType: ProviderModelTypeImage, input: 0.04, priceUnit: ProviderPriceUnitPerImage, currency: ProviderPriceCurrencyUSD},
 			"veo-3.0-generate-preview":          {modelType: ProviderModelTypeVideo, input: 0.4, priceUnit: ProviderPriceUnitPerSecond, currency: ProviderPriceCurrencyUSD},
@@ -1575,8 +1575,8 @@ func TestBuildProviderMigrationSeeds_ComplexPricingComponentsForLiveAndOmniModel
 		componentCount int
 	}{
 		"google": {
-			"gemini-2.5-pro":                {componentCount: 6},
-			"gemini-2.5-flash":              {componentCount: 10},
+			"gemini-2.5-pro":                {componentCount: 2},
+			"gemini-2.5-flash":              {componentCount: 2},
 			"gemini-2.5-flash-lite":         {componentCount: 10},
 			"gemini-live-2.5-flash-preview": {componentCount: 5},
 		},
@@ -1641,14 +1641,11 @@ func TestBuildProviderMigrationSeeds_ComplexPricingComponentsForLiveAndOmniModel
 			if seed.Provider == "google" && (detail.Model == "gemini-2.5-pro" || detail.Model == "gemini-2.5-flash" || detail.Model == "gemini-2.5-flash-lite") {
 				expectedConditions := map[string]bool{}
 				switch detail.Model {
-				case "gemini-2.5-pro":
+				case "gemini-2.5-pro", "gemini-2.5-flash":
 					expectedConditions = map[string]bool{
-						"mode=standard;prompt_tokens_lte=200000": false,
-						"mode=standard;prompt_tokens_gt=200000":  false,
-						"mode=batch;prompt_tokens_lte=200000":    false,
-						"mode=batch;prompt_tokens_gt=200000":     false,
+						"mode=standard": false,
 					}
-				case "gemini-2.5-flash", "gemini-2.5-flash-lite":
+				case "gemini-2.5-flash-lite":
 					expectedConditions = map[string]bool{
 						"mode=standard;input_type=text_image_video": false,
 						"mode=batch;input_type=text_image_video":    false,
