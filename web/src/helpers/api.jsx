@@ -14,9 +14,12 @@ const NETWORK_RETRY_DELAYS_MS = [400, 1200];
 
 function isRetryableNetworkRead(error, config) {
   const method = String(config?.method || 'get').toLowerCase();
+  const isNetworkFailure =
+    error?.code === 'ERR_NETWORK' ||
+    error?.code === 'ECONNABORTED';
   return (
-    !error?.response &&
-    error?.name === 'AxiosError' &&
+    isNetworkFailure &&
+    Boolean(config) &&
     method === 'get' &&
     !config?.skipNetworkRetry &&
     (typeof navigator === 'undefined' || navigator.onLine !== false)
@@ -97,6 +100,10 @@ API.interceptors.response.use(
             if (refreshStatus > 0) {
               error.response = { status: refreshStatus };
             }
+          } else if (typeof window !== 'undefined') {
+            localStorage.removeItem('user');
+            localStorage.removeItem(WEB3_TOKEN_STORAGE_KEY);
+            localStorage.removeItem('wallet_token_expires_at');
           }
         }
       }
