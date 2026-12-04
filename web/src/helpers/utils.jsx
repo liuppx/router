@@ -133,6 +133,10 @@ export function showError(error, options = {}) {
   const mergedErrorOptions = { ...showErrorOptions, ...options };
   if (error.message) {
     if (error.name === 'AxiosError') {
+      if (!error.response) {
+        toast.error(i18n.t('common.server_unreachable'), mergedErrorOptions);
+        return;
+      }
       switch (error.response.status) {
         case 401:
           toast.error(i18n.t('common.session_expired'), mergedErrorOptions);
