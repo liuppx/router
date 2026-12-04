@@ -35,7 +35,11 @@ import { UserContext } from './context/User';
 import { StatusContext } from './context/Status';
 import { WEB3_TOKEN_STORAGE_KEY } from './helpers/web3';
 import { buildLoginPath } from './helpers/authRedirect';
-import { logoutWallet, restoreWalletSession } from './services/web3Auth';
+import {
+  getStoredAccessToken,
+  logoutWallet,
+  restoreWalletSession,
+} from './services/web3Auth';
 import { useWalletProviderStatus } from './hooks/useWalletProviderStatus';
 import { useCanManageUsers, useIsAdmin } from './hooks/useAuth';
 import AdminLayout from './layouts/AdminLayout';
@@ -385,6 +389,7 @@ function App() {
   const location = useLocation();
   const walletDisconnectTimerRef = useRef(null);
   const walletSessionRecoveryRef = useRef(null);
+  const resumeRecoveryAtRef = useRef(0);
 
   const clearWalletSession = useCallback(async () => {
     window.clearTimeout(walletDisconnectTimerRef.current);
@@ -598,14 +603,42 @@ function App() {
   }, [loadUser, loadStatus]);
 
   useEffect(() => {
-    if (!isWalletSessionActive()) {
-      return undefined;
-    }
-    const recover = () => {
+    const recover = async () => {
       if (document.visibilityState && document.visibilityState !== 'visible') {
         return;
       }
-      recoverWalletSession().then();
+      const now = Date.now();
+      if (now - resumeRecoveryAtRef.current < 5000) {
+        return;
+      }
+      resumeRecoveryAtRef.current = now;
+
+      if (!localStorage.getItem('user')) {
+        return;
+      }
+      if (isWalletSessionActive()) {
+        await recoverWalletSession();
+      }
+      try {
+        const response = await API.get('/api/v1/public/user/self');
+        const { success, data } = response?.data || {};
+        if (!success || !data) {
+          return;
+        }
+        let cachedUser = {};
+        try {
+          cachedUser = JSON.parse(localStorage.getItem('user') || '{}');
+        } catch (error) {
+          // The profile response can still recover from a malformed local cache.
+        }
+        const token = getStoredAccessToken() || cachedUser?.token;
+        const user = token ? { ...data, token } : data;
+        localStorage.setItem('user', JSON.stringify(user));
+        userDispatch({ type: 'login', payload: user });
+      } catch (error) {
+        // The API interceptor retries transient GET network failures and sends
+        // definitively expired sessions through the normal login redirect.
+      }
     };
     recover();
     window.addEventListener('focus', recover);
@@ -616,7 +649,7 @@ function App() {
       document.removeEventListener('visibilitychange', recover);
       window.clearInterval(timer);
     };
-  }, [isWalletSessionActive, location.pathname, recoverWalletSession]);
+  }, [isWalletSessionActive, recoverWalletSession, userDispatch]);
 
   useEffect(() => {
     return () => {

@@ -65,13 +65,12 @@ var providerTextCachePricingRules = []providerTextCachePricingRule{
 	{Provider: "anthropic", Model: "claude-sonnet-4-5-20250929", CacheReadRate: 0.1, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingAnthropicURL},
 	{Provider: "anthropic", Model: "claude-sonnet-4-6", CacheReadRate: 0.1, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingAnthropicURL},
 
-	// Gemini context cache read prices are already expressed in the provider
-	// catalog as context_cache. Mirror text/image/video cache reads into the
-	// text cache component so runtime token billing can consume them directly.
-	{Provider: "google", Model: "gemini-2.5-flash", Condition: "mode=standard;input_type=text_image_video", CacheReadPrice: 0.00003, SourceURL: providerTextCachePricingGoogleURL},
+	// Mirror Gemini 2.5 Flash-Lite's legacy context_cache rate into the runtime
+	// text cache component. The deprecated Pro and Flash aliases use their
+	// replacement models' official rates from December 1, 2026.
+	{Provider: "google", Model: "gemini-2.5-flash", Condition: "mode=standard", CacheReadPrice: 0.00003, SourceURL: providerTextCachePricingGoogleURL},
 	{Provider: "google", Model: "gemini-2.5-flash-lite", Condition: "mode=standard;input_type=text_image_video", CacheReadPrice: 0.00001, SourceURL: providerTextCachePricingGoogleURL},
-	{Provider: "google", Model: "gemini-2.5-pro", Condition: "mode=standard;prompt_tokens_lte=200000", CacheReadPrice: 0.000125, SourceURL: providerTextCachePricingGoogleURL},
-	{Provider: "google", Model: "gemini-2.5-pro", Condition: "mode=standard;prompt_tokens_gt=200000", CacheReadPrice: 0.00025, SourceURL: providerTextCachePricingGoogleURL},
+	{Provider: "google", Model: "gemini-2.5-pro", Condition: "mode=standard", CacheReadPrice: 0.000075, SourceURL: providerTextCachePricingGoogleURL},
 
 	// DashScope implicit cache hit prices are 20% of regular input for the
 	// non-tiered Qwen text models currently present in the catalog. Tiered Qwen

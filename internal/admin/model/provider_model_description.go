@@ -69,7 +69,13 @@ func defaultProviderModelDeleted(provider string, modelName string) bool {
 	case "moonshot":
 		return modelName == "kimi-k2.5"
 	case "google":
-		return modelName == "gemini-live-2.5-flash-preview"
+		switch modelName {
+		case "gemini-live-2.5-flash-preview", "gemini-2.5-flash-image-preview",
+			"imagen-4.0-generate-preview-06-06", "veo-3.0-generate-preview":
+			return true
+		default:
+			return false
+		}
 	case "minimax":
 		switch modelName {
 		case "minimax-m2", "minimax-m2.1", "minimax-m2.1-highspeed",
@@ -158,7 +164,12 @@ func defaultProviderModelStatus(provider string, modelName string) string {
 			return ProviderModelStatusDeprecated
 		}
 	case "google":
-		if modelName == "gemini-live-2.5-flash-preview" {
+		// https://aistudio.google.com/docs/deprecations
+		switch modelName {
+		case "gemini-live-2.5-flash-preview", "gemini-2.5-flash-image-preview",
+			"imagen-4.0-generate-preview-06-06", "veo-3.0-generate-preview",
+			"gemini-2.5-pro", "gemini-2.5-flash", "gemini-4-argon",
+			"gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts":
 			return ProviderModelStatusDeprecated
 		}
 	case "minimax":

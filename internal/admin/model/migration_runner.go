@@ -2421,6 +2421,11 @@ func runMainVersionedMigrations(db *gorm.DB) error {
 				return tx.Migrator().AddColumn(&Token{}, "AutoFailover")
 			},
 		},
+		{
+			Version:     "202612031200_refresh_google_gemini_catalog",
+			Description: "refresh official Gemini models, lifecycle states, and standard pricing",
+			Up:          refreshGoogleGeminiCatalogWithDB,
+		},
 	}
 	return runVersionedMigrations(db, migrationScopeMain, migrations)
 }
