@@ -590,6 +590,15 @@ func personalProviderVerificationEndpoint(connection *PersonalChannel) (string, 
 	if err != nil {
 		return "", fmt.Errorf("个人渠道 Base URL 无效: %w", err)
 	}
+	if connection.Protocol == "anthropic" && strings.EqualFold(parsed.Hostname(), "api.deepseek.com") {
+		if strings.TrimRight(parsed.Path, "/") != "/anthropic" {
+			return "", errors.New("DeepSeek Anthropic Base URL 必须使用 https://api.deepseek.com/anthropic")
+		}
+		parsed.Path = "/models"
+		parsed.RawQuery = ""
+		parsed.Fragment = ""
+		return parsed.String(), nil
+	}
 	path := strings.TrimRight(parsed.Path, "/")
 	switch connection.Protocol {
 	case "openai", "anthropic":

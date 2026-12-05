@@ -699,7 +699,11 @@ function PersonalRouting() {
             </AppForm.Item>
           </AppField>
           <AppField label='上游协议' required>
-            <AppForm.Item name='protocol' noStyle>
+            <AppForm.Item
+              name='protocol'
+              getValueFromEvent={(_, detail) => detail.value}
+              noStyle
+            >
               <AppSelect options={PROTOCOL_OPTIONS} />
             </AppForm.Item>
           </AppField>
