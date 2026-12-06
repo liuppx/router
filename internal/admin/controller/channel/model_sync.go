@@ -11,6 +11,7 @@ import (
 	commonutils "github.com/yeying-community/router/common/utils"
 	"github.com/yeying-community/router/internal/admin/model"
 	channelsvc "github.com/yeying-community/router/internal/admin/service/channel"
+	"github.com/yeying-community/router/internal/relay/adaptor/deepseek"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 )
 
@@ -54,7 +55,7 @@ func resolveModelsURL(baseURL string, protocol string) string {
 		}
 		return resolvedBaseURL + "/compatible-mode/v1/models"
 	case "deepseek":
-		return resolvedBaseURL + "/models"
+		return deepseek.ModelsURL(resolvedBaseURL)
 	}
 	lower := strings.ToLower(resolvedBaseURL)
 	if strings.HasSuffix(lower, "/v1") ||

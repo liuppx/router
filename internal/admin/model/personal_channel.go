@@ -21,6 +21,7 @@ import (
 	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/helper"
 	"github.com/yeying-community/router/common/random"
+	"github.com/yeying-community/router/internal/relay/adaptor/deepseek"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 	"gorm.io/gorm"
 )
@@ -581,7 +582,7 @@ func personalProviderVerificationEndpoint(connection *PersonalChannel) (string, 
 		case "ali":
 			baseURL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 		case "deepseek":
-			baseURL = "https://api.deepseek.com"
+			baseURL = deepseek.BaseURL
 		default:
 			return "", errors.New("个人渠道协议不受支持")
 		}
@@ -590,14 +591,8 @@ func personalProviderVerificationEndpoint(connection *PersonalChannel) (string, 
 	if err != nil {
 		return "", fmt.Errorf("个人渠道 Base URL 无效: %w", err)
 	}
-	if connection.Protocol == "anthropic" && strings.EqualFold(parsed.Hostname(), "api.deepseek.com") {
-		if strings.TrimRight(parsed.Path, "/") != "/anthropic" {
-			return "", errors.New("DeepSeek Anthropic Base URL 必须使用 https://api.deepseek.com/anthropic")
-		}
-		parsed.Path = "/models"
-		parsed.RawQuery = ""
-		parsed.Fragment = ""
-		return parsed.String(), nil
+	if connection.Protocol == "anthropic" && deepseek.IsOfficialURL(parsed) {
+		return deepseek.VerificationURL(parsed, true)
 	}
 	path := strings.TrimRight(parsed.Path, "/")
 	switch connection.Protocol {
@@ -614,7 +609,7 @@ func personalProviderVerificationEndpoint(connection *PersonalChannel) (string, 
 			path += "/compatible-mode/v1"
 		}
 	case "deepseek":
-		// DeepSeek exposes its catalogue at the service root /models endpoint.
+		return deepseek.VerificationURL(parsed, false)
 	default:
 		return "", errors.New("个人渠道协议不受支持")
 	}

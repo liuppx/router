@@ -312,6 +312,16 @@ func TestVerifyPersonalChannelPersistsSafeHealthStatus(t *testing.T) {
 }
 
 func TestPersonalProviderVerificationEndpointUsesProtocolHeaders(t *testing.T) {
+	for _, baseURL := range []string{"", "https://api.deepseek.com/", "https://gateway.example/deepseek"} {
+		endpoint, err := personalProviderVerificationEndpoint(&PersonalChannel{Protocol: "deepseek", BaseURL: baseURL})
+		want := strings.TrimRight(baseURL, "/") + "/models"
+		if baseURL == "" {
+			want = "https://api.deepseek.com/models"
+		}
+		if err != nil || endpoint != want {
+			t.Fatalf("deepseek endpoint for %q = %q, %v, want %q", baseURL, endpoint, err, want)
+		}
+	}
 	endpoint, err := personalProviderVerificationEndpoint(&PersonalChannel{Protocol: "gemini"})
 	if err != nil || endpoint != "https://generativelanguage.googleapis.com/v1beta/models" {
 		t.Fatalf("gemini endpoint = %q, %v", endpoint, err)

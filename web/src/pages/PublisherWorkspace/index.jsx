@@ -22,7 +22,7 @@ import { API, showError, showSuccess, timestamp2string } from '../../helpers';
 import './index.css';
 
 const PROTOCOL_OPTIONS = [
-  { value: 'openai', label: 'OpenAI 兼容' },
+  { value: 'openai', label: 'OpenAI' },
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'gemini', label: 'Gemini' },
   { value: 'ali', label: 'Qwen' },

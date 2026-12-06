@@ -478,16 +478,6 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
                     onClick: () => navigate('/workspace/start'),
                   },
                   {
-                    key: 'my-quota',
-                    label: t('topup.mine.quota'),
-                    onClick: () => navigate('/workspace/topup?tab=quota'),
-                  },
-                  {
-                    key: 'my-token',
-                    label: t('header.token'),
-                    onClick: () => navigate('/workspace/token'),
-                  },
-                  {
                     key: 'my-account',
                     label: t('header.account'),
                     onClick: () => navigate('/workspace/setting'),

@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 // The theme store reads/writes localStorage and the DOM, so we stub the
 // browser globals before importing the module under test.
 const fakeStorage = new Map();
+const browserEvents = new EventTarget();
 globalThis.window = {
   localStorage: {
     getItem: (key) => (fakeStorage.has(key) ? fakeStorage.get(key) : null),
     setItem: (key, value) => fakeStorage.set(key, String(value)),
   },
   matchMedia: () => ({ matches: false }),
+  addEventListener: browserEvents.addEventListener.bind(browserEvents),
+  removeEventListener: browserEvents.removeEventListener.bind(browserEvents),
 };
 const docAttributes = new Map();
 const docClasses = new Set();
@@ -40,6 +43,8 @@ const {
   resolveInitialThemeMode,
   cycleToOppositeThemeMode,
   themeModeStorageKey,
+  getThemeMode,
+  subscribeThemeMode,
 } = await import('../src/router-ui/theme/store.js');
 
 assert.equal(themeModeStorageKey, 'router.theme');
@@ -90,5 +95,49 @@ assert.equal(resolveInitialThemeMode(), 'dark');
 // resolveInitialThemeMode: defaults to light when both are absent.
 globalThis.window.matchMedia = () => ({ matches: false });
 assert.equal(resolveInitialThemeMode(), 'light');
+
+// Multiple React consumers observe a single mode without applying it again.
+applyThemeMode('light');
+const firstUpdates = [];
+const secondUpdates = [];
+const unsubscribeFirst = subscribeThemeMode(() => firstUpdates.push(getThemeMode()));
+const unsubscribeSecond = subscribeThemeMode(() => secondUpdates.push(getThemeMode()));
+applyThemeMode('dark');
+assert.equal(getThemeMode(), 'dark');
+assert.deepEqual(firstUpdates, ['dark']);
+assert.deepEqual(secondUpdates, ['dark']);
+applyThemeMode('dark');
+assert.deepEqual(firstUpdates, ['dark']);
+
+function dispatchStorage(key, storageArea = window.localStorage) {
+  const event = new Event('storage');
+  Object.assign(event, { key, storageArea });
+  browserEvents.dispatchEvent(event);
+}
+
+// A second tab can change or clear the preference. Unrelated storage is ignored.
+fakeStorage.set('router.theme', 'light');
+dispatchStorage('other-key');
+dispatchStorage('router.theme', {});
+assert.equal(getThemeMode(), 'dark');
+dispatchStorage('router.theme');
+assert.equal(getThemeMode(), 'light');
+assert.equal(docAttributes.has('data-theme'), false);
+assert.deepEqual(secondUpdates, ['dark', 'light']);
+
+unsubscribeFirst();
+fakeStorage.clear();
+window.matchMedia = () => ({ matches: true });
+dispatchStorage(null);
+assert.equal(getThemeMode(), 'dark');
+assert.equal(docAttributes.get('data-theme'), 'dark');
+assert.deepEqual(firstUpdates, ['dark', 'light']);
+assert.deepEqual(secondUpdates, ['dark', 'light', 'dark']);
+
+unsubscribeSecond();
+fakeStorage.set('router.theme', 'light');
+dispatchStorage('router.theme');
+assert.equal(getThemeMode(), 'dark');
+assert.deepEqual(secondUpdates, ['dark', 'light', 'dark']);
 
 console.log('ok theme-store tests passed');
