@@ -1,3 +1,4 @@
+import { preferredWorkspaceHome } from '../helpers/workspace';
 import React, { useContext, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { API, showError, showSuccess } from '../helpers';
@@ -28,7 +29,7 @@ const GitHubOAuth = () => {
         navigate(
           resolvePostLoginPath(
             searchParams,
-            Number(data?.role) >= 10 ? '/admin/dashboard' : '/workspace/entry',
+            preferredWorkspaceHome(data),
           ),
           { replace: true },
         );

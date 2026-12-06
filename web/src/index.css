@@ -137,11 +137,13 @@ body,
     min-height: calc(100vh - 64px);
     padding: 0;
     position: relative;
+    background: var(--router-surface, #fff);
+    color: var(--router-text-primary, #0f172a);
 }
 
 .router-admin-sidebar {
-    border-right: 1px solid rgba(15, 23, 42, 0.06);
-    background: #f8fafc !important;
+    border-right: 1px solid var(--router-border-subtle, rgba(15, 23, 42, 0.06));
+    background: var(--router-surface-muted, #f8fafc) !important;
     position: sticky;
     top: 64px;
     height: calc(100vh - 64px);
@@ -175,17 +177,17 @@ body,
     min-height: 40px;
     padding: 0 !important;
     border-radius: 6px !important;
-    color: rgba(15, 23, 42, 0.68) !important;
-    border-color: rgba(15, 23, 42, 0.12) !important;
-    background: #fff !important;
+    color: var(--router-text-secondary, rgba(15, 23, 42, 0.68)) !important;
+    border-color: var(--router-border-subtle, rgba(15, 23, 42, 0.12)) !important;
+    background: var(--router-surface, #fff) !important;
     box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12) !important;
     transform: translate(50%, -50%);
 }
 
 .router-ui-button.router-admin-divider-toggle:hover,
 .router-ui-button.router-admin-divider-toggle:focus-visible {
-    background: #f8fafc !important;
-    color: rgba(15, 23, 42, 0.92) !important;
+    background: var(--router-surface-muted, #f8fafc) !important;
+    color: var(--router-text-primary, rgba(15, 23, 42, 0.92)) !important;
 }
 
 .router-admin-main {
@@ -231,14 +233,14 @@ body,
     margin: 0 0 6px !important;
     width: 100%;
     border-radius: 12px;
-    color: #475569;
+    color: var(--router-text-secondary, #475569);
     font-size: 13px;
     font-weight: 500;
 }
 
 .router-ui-nav-menu.router-admin-nav-menu .ant-menu-submenu-title {
     font-weight: 600;
-    color: #334155;
+    color: var(--router-text-secondary, #334155);
 }
 
 .router-ui-nav-menu.router-admin-nav-menu .ant-menu-item:last-child,
@@ -273,7 +275,7 @@ body,
 .router-ui-nav-menu.router-admin-nav-menu .ant-menu-submenu-title .anticon {
     min-width: 16px;
     font-size: 15px;
-    color: rgba(43, 54, 116, 0.72);
+    color: var(--router-text-secondary, rgba(43, 54, 116, 0.72));
 }
 
 .router-ui-nav-menu.router-admin-nav-menu .ant-menu-item-selected,
@@ -330,17 +332,18 @@ body,
     right: 0 !important;
     width: 100% !important;
     z-index: 1000 !important;
-    background: #fff !important;
+    background: var(--router-surface, #fff) !important;
 }
 
 .router-header-menu {
     border-top: none !important;
     border-left: none !important;
     border-right: none !important;
-    border-bottom: 1px solid rgba(5, 5, 5, 0.06);
+    border-bottom: 1px solid var(--router-border-subtle, rgba(5, 5, 5, 0.06));
     box-shadow: rgba(0, 0, 0, 0.04) 0 2px 12px 0 !important;
     border-radius: 0 !important;
-    background: #fff;
+    background: var(--router-surface, #fff);
+    color: var(--router-text-primary, #0f172a);
 }
 
 .router-header-menu.router-header-menu-mobile {
@@ -364,6 +367,23 @@ body,
     gap: 12px;
     box-sizing: border-box;
 }
+
+.router-workspace-select, .router-workspace-label {
+    flex-shrink: 0;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+}
+
+.router-workspace-select {
+    min-width: 9em;
+}
+
+.router-header-menu-mobile .router-header-brand { min-width: 0; }
+.router-header-menu-mobile .router-header-brand img { max-width: min(18vw, 100%); }
+.router-header-menu-mobile .router-header-mobile-toggle,
+.router-header-menu-mobile .router-header-message-trigger,
+.router-header-mobile-list button { min-width: 44px; min-height: 44px; }
 
 .router-header-brand {
     display: inline-flex;
@@ -447,7 +467,7 @@ body,
 .router-header-user-link {
     font-size: 15px !important;
     font-weight: 400 !important;
-    color: #666666 !important;
+    color: var(--router-text-secondary, #666666) !important;
     text-decoration: none;
 }
 
@@ -468,8 +488,8 @@ body,
     min-height: 34px;
     padding: 0 12px;
     border-radius: 999px;
-    background: rgba(15, 23, 42, 0.04);
-    color: #475569 !important;
+    background: var(--router-surface-muted, rgba(15, 23, 42, 0.04));
+    color: var(--router-text-secondary, #475569) !important;
     text-decoration: none;
 }
 
@@ -2884,9 +2904,8 @@ html[data-theme='dark'] .router-topup-return-next-hint {
     color: #d9534f !important;
 }
 
-/* Loading skeletons (AppSkeleton). Light-mode defaults with dark overrides,
-   since the antd theme sets colors via tokens only (no darkAlgorithm), so the
-   skeleton fill would otherwise stay a too-bright gray on dark surfaces. */
+/* Loading skeletons (AppSkeleton) use explicit light and dark fills to keep
+   the shared loading surfaces consistent. */
 .router-skeleton {
     width: 100%;
 }
@@ -4953,6 +4972,23 @@ html[data-theme='dark'] .router-ui-modal .ant-modal-close {
     color: var(--router-text-secondary, rgba(31, 35, 41, 0.68));
 }
 
+.router-ui-field-label-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+.router-ui-field-label-row .router-ui-field-label {
+    flex: 0 0 auto;
+    margin-bottom: 0;
+}
+
+.router-ui-field-label-help {
+    display: inline-flex;
+    align-items: center;
+}
+
 .router-ui-field-control {
     min-width: 0;
 }
@@ -5443,10 +5479,11 @@ html[data-theme='dark'] .router-ui-modal .ant-modal-close {
 }
 
 .router-toolbar-title {
+    margin: 0;
     font-size: 14px;
     line-height: 1.4;
     font-weight: 600;
-    color: #1f2937;
+    color: var(--router-text-primary, #1f2937);
 }
 
 .router-toolbar-compact {
@@ -6806,7 +6843,7 @@ html[data-theme='dark'] .router-ui-modal .ant-modal-close {
 
   .router-admin-shell {
     display: block;
-    min-height: auto;
+    min-height: calc(100vh - 52px);
   }
 
   .router-admin-sidebar {

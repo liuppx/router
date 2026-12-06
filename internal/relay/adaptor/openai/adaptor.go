@@ -12,6 +12,7 @@ import (
 
 	"github.com/yeying-community/router/internal/relay/adaptor"
 	"github.com/yeying-community/router/internal/relay/adaptor/baiduv2"
+	"github.com/yeying-community/router/internal/relay/adaptor/deepseek"
 	"github.com/yeying-community/router/internal/relay/adaptor/doubao"
 	"github.com/yeying-community/router/internal/relay/adaptor/geminiv2"
 	"github.com/yeying-community/router/internal/relay/adaptor/minimax"
@@ -36,8 +37,7 @@ func (a *Adaptor) GetRequestURL(meta *meta.Meta) (string, error) {
 		upstreamMode = meta.UpstreamMode
 	}
 	if meta.ChannelProtocol == relaychannel.DeepSeek && upstreamMode == relaymode.Messages {
-		baseURL := strings.TrimRight(strings.TrimSpace(meta.BaseURL), "/")
-		return baseURL + "/anthropic/v1/messages", nil
+		return deepseek.MessagesURL(meta.BaseURL), nil
 	}
 	requestURLPath := meta.RequestURLPath
 	if strings.TrimSpace(meta.UpstreamRequestPath) != "" {
@@ -84,10 +84,12 @@ func (a *Adaptor) SetupRequestHeader(c *gin.Context, req *http.Request, meta *me
 	} else {
 		req.Header.Set("Accept", "application/json")
 	}
-	if meta.ChannelProtocol == relaychannel.DeepSeek && meta != nil && meta.UpstreamMode == relaymode.Messages {
-		req.Header.Del("Authorization")
-		req.Header.Set("x-api-key", meta.APIKey)
-		req.Header.Set("anthropic-version", "2023-06-01")
+	upstreamMode := meta.Mode
+	if meta.UpstreamMode != 0 {
+		upstreamMode = meta.UpstreamMode
+	}
+	if meta.ChannelProtocol == relaychannel.DeepSeek && upstreamMode == relaymode.Messages {
+		deepseek.SetupMessagesRequestHeader(req, meta.APIKey)
 		return nil
 	}
 	if meta.ChannelProtocol == relaychannel.Azure {

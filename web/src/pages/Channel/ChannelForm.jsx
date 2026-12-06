@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import useWorkspaceLeaveGuard from '../../hooks/useWorkspaceLeaveGuard';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -2152,11 +2153,20 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
     ]
   );
 
+  const overviewSnapshot = useRef('');
+  const overviewValues = useMemo(() => JSON.stringify([inputs, config]), [inputs, config]);
+  useWorkspaceLeaveGuard(
+    (isCreateMode && overviewValues !== JSON.stringify([CHANNEL_ORIGIN_INPUTS, CHANNEL_DEFAULT_CONFIG])) ||
+    (detailBasicEditing && overviewValues !== overviewSnapshot.current) ||
+    (detailBillingEditing && JSON.stringify(detailBillingDraft) !== JSON.stringify(channelBillingProfile)) ||
+    (detailModelsEditing && JSON.stringify(detailEditingModelRow) !== JSON.stringify(detailEditingModelSnapshot))
+  );
   const startDetailOverviewEdit = useCallback(() => {
+    overviewSnapshot.current = overviewValues;
     setDetailBasicEditing(true);
     setDetailBillingDraft(channelBillingProfile);
     setDetailBillingEditing(true);
-  }, [channelBillingProfile]);
+  }, [channelBillingProfile, overviewValues]);
 
   const saveDetailOverview = useCallback(async () => {
     const basicSaved = await saveDetailBasicInfo({

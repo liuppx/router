@@ -119,7 +119,7 @@ type UserModelStatusItem struct {
 	HealthSource        string                  `json:"health_source"`
 	ObservationState    string                  `json:"observation_state"`
 	ChannelCount        int                     `json:"channel_count"`
-	ChannelIDs          []string                `json:"channel_ids"`
+	ChannelIDs          []string                `json:"channel_ids,omitempty"`
 	TestedChannelCount  int                     `json:"tested_channel_count"`
 	TestedEndpointCount int                     `json:"tested_endpoint_count"`
 	SupportedCount      int                     `json:"supported_count"`
@@ -128,7 +128,7 @@ type UserModelStatusItem struct {
 	AvgLatencyMs        int64                   `json:"avg_latency_ms"`
 	LastSignalAt        int64                   `json:"last_signal_at"`
 	RuntimeFaultCount   int                     `json:"runtime_fault_count"`
-	RuntimeFaults       []UserModelRuntimeFault `json:"runtime_faults"`
+	RuntimeFaults       []UserModelRuntimeFault `json:"runtime_faults,omitempty"`
 	HealthPoints        []UserModelStatusPoint  `json:"health_points"`
 }
 
@@ -1777,6 +1777,14 @@ func GetUserAvailableModels(c *gin.Context) {
 }
 
 func GetUserModelStatus(c *gin.Context) {
+	getModelStatus(c, false)
+}
+
+func GetAdminModelStatus(c *gin.Context) {
+	getModelStatus(c, true)
+}
+
+func getModelStatus(c *gin.Context, includeChannelDetails bool) {
 	payload, err := buildUserModelStatusPayload(c)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
@@ -1784,6 +1792,12 @@ func GetUserModelStatus(c *gin.Context) {
 			"message": err.Error(),
 		})
 		return
+	}
+	if !includeChannelDetails {
+		for i := range payload.Models {
+			payload.Models[i].ChannelIDs = nil
+			payload.Models[i].RuntimeFaults = nil
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

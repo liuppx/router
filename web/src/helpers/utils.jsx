@@ -19,7 +19,7 @@ export default HTMLToastContent;
 const ADMIN_ROLE_FLOOR = 10;
 const ROOT_ROLE_FLOOR = 100;
 
-function readUserFromStorage() {
+export function readUserFromStorage() {
   if (typeof localStorage === 'undefined') return null;
   const raw = localStorage.getItem('user');
   if (!raw) return null;

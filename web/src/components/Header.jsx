@@ -10,13 +10,11 @@ import { API, getLogo, getSystemName, isMobile } from '../helpers';
 import { WEB3_TOKEN_STORAGE_KEY } from '../helpers/web3';
 import { logoutWallet } from '../services/web3Auth';
 import {
-  ADMIN_MENU_GROUPS,
-  buildUnifiedWorkspaceMenuGroups,
+  buildWorkspaceMenuGroups,
   isAdminItemActive,
   isAdminRouteActive,
 } from '../constants/adminMenu';
 import {
-  buildUserWorkspaceMenuItems,
   isUserRouteActive as isUserWorkspaceRouteActive,
 } from '../constants/userMenu';
 import {
@@ -24,10 +22,13 @@ import {
   AppDrawer,
   AppIcon,
   AppMenuDropdown,
+  AppModal,
   AppNavMenu,
   AppSelect,
   useThemeMode,
 } from '../router-ui';
+import { workspaceHomes, rememberWorkspace } from '../helpers/workspace';
+import { workspaceHasUnsavedChanges } from '../hooks/useWorkspaceLeaveGuard';
 import '../index.css';
 
 const formatHeaderWalletAddress = (value) => {
@@ -52,21 +53,50 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
   // Trust UserContext (server-sourced) over localStorage so the nav reflects
   // the role the server last confirmed, reacting to changes without re-login.
   const hasAdminAccess = useIsAdmin();
-  const userButtons = useMemo(() => buildUserWorkspaceMenuItems(), []);
-  const unifiedButtons = useMemo(
-    () => buildUnifiedWorkspaceMenuGroups(hasAdminAccess),
-    [hasAdminAccess],
-  );
-  const navigationButtons = userState.user
-    ? unifiedButtons
-    : currentWorkspace === 'admin'
-      ? ADMIN_MENU_GROUPS
-      : userButtons;
-  // 仅登录态请求;管理员也展示(让他们看到未完成项的提醒)。
+  const personal = currentWorkspace === 'user';
+  const workspaceLabel = t(personal ? 'header.user_workspace' : 'header.admin_workspace');
+  const [confirmSwitch, setConfirmSwitch] = useState(false);
+  const [mobile, setMobile] = useState(isMobile);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 600px)');
+    const update = () => { setMobile(query.matches); setShowSidebar(false); };
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  const navigationButtons = useMemo(() => buildWorkspaceMenuGroups(currentWorkspace), [currentWorkspace]);
   const { doneCount: onboardingDoneCount, total: onboardingTotal } =
-    useOnboardingProgress(Boolean(userState?.user));
-  const showOnboardingRing =
-    Boolean(userState?.user) && onboardingDoneCount < onboardingTotal;
+    useOnboardingProgress(personal && Boolean(userState.user));
+  const showOnboardingRing = personal && Boolean(userState.user) && onboardingDoneCount < onboardingTotal;
+  const switchWorkspace = () => {
+    if (!hasAdminAccess) return;
+    const next = personal ? 'admin' : 'user';
+    setConfirmSwitch(false);
+    setShowSidebar(false);
+    navigate(workspaceHomes[next], { state: { workspaceSwitch: true } });
+  };
+  // Consume the intent on arrival, after the destination layout passed its guard.
+  useEffect(() => {
+    if (!location.state?.workspaceSwitch || !hasAdminAccess) return;
+    rememberWorkspace(userState.user.id, currentWorkspace);
+    const main = document.querySelector('.router-admin-main');
+    main?.focus({ preventScroll: true });
+    const { workspaceSwitch, ...rest } = location.state;
+    navigate(location.pathname + location.search + location.hash, { replace: true, state: rest });
+  }, [location, currentWorkspace, hasAdminAccess, navigate, userState.user?.id]);
+  const requestSwitch = () => {
+    if (workspaceHasUnsavedChanges()) setConfirmSwitch(true);
+    else switchWorkspace();
+  };
+  const switchDialog = confirmSwitch && (
+    <AppModal open size='tiny' title={t('header.unsaved_switch')}
+      onClose={() => setConfirmSwitch(false)}
+      footer={<>
+        <AppButton onClick={() => setConfirmSwitch(false)}>{t('header.stay_here')}</AppButton>
+        <AppButton danger onClick={switchWorkspace}>{t('header.discard_switch')}</AppButton>
+      </>}>
+      {t('header.unsaved_body')}
+    </AppModal>
+  );
   const headerContainerClass = [
     'router-header-container',
     hideNavButtons ? 'router-header-container-full' : '',
@@ -225,7 +255,7 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
     });
   };
 
-  if (isMobile()) {
+  if (mobile) {
     return (
       <>
         <div
@@ -246,6 +276,7 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
             >
               <img src={logo} alt={getSystemName()} />
             </a>
+            {userState.user && <strong className='router-workspace-label'>{workspaceLabel}</strong>}
             <div className='router-header-actions'>
               <HeaderMessageCenter />
               <button
@@ -265,13 +296,21 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
           placement='right'
           size='default'
           title={
-            t('header.workspace')
+            userState.user ? workspaceLabel : t('header.workspace')
           }
           className='router-header-mobile-drawer'
         >
           <div className='router-header-mobile-list'>
+            {hasAdminAccess && <AppButton onClick={requestSwitch}>
+              {t(personal ? 'header.to_admin' : 'header.to_personal')}
+            </AppButton>}
             {renderMobileButtons()}
-            {userState.user && (
+            {personal && userState.user && [
+              ['header.account', '/workspace/setting'], ['header.my_logs', '/workspace/log'],
+              ['header.router_guide', '/workspace/service/router-guide'], ['header.cli_guide', '/workspace/service/cli-guide'],
+            ].map(([label, path]) => <button key={path} type='button' className='router-header-item-mobile'
+              onClick={() => { setShowSidebar(false); navigate(path); }}>{t(label)}</button>)}
+            {personal && userState.user && (
               <AppButton
                 className='router-page-button router-header-mobile-actions'
                 onClick={() => {
@@ -334,6 +373,7 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
             </div>
           </div>
         </AppDrawer>
+        {switchDialog}
       </>
     );
   }
@@ -356,6 +396,19 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
         >
           <img src={logo} alt={getSystemName()} />
         </a>
+        {userState.user && (hasAdminAccess ? (
+          <AppSelect
+            className='router-workspace-select'
+            aria-label={t('header.workspace')}
+            value={currentWorkspace}
+            options={[
+              { value: 'user', label: t('header.user_workspace') },
+              { value: 'admin', label: t('header.admin_workspace') },
+            ]}
+            onChange={requestSwitch}
+          />
+        ) : <strong className='router-workspace-label'>{workspaceLabel}</strong>)}
+        {switchDialog}
         {!hideNavButtons ? (
           <div className='router-header-nav'>
             <AppNavMenu
@@ -372,7 +425,7 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
           </div>
         ) : null}
         <div className='router-header-actions'>
-          {userState.user ? (
+          {personal && userState.user ? (
             <AppButton
               type='button'
               className='router-header-quick-action'
@@ -419,26 +472,10 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
             <div className='router-header-dropdown router-header-trigger'>
               <AppMenuDropdown
                 items={[
-                  // Personal shortcuts are shown to every role: admins get them
-                  // in the sidebar's "personal" group too, but the dropdown is
-                  // the consistent, always-available fallback for everyone.
-                  // "Getting started" leads the list so the three-step onboarding
-                  // guide stays reachable after the first-login landing, for
-                  // returning users too.
-                  {
+                  ...(personal ? [{
                     key: 'my-start',
                     label: t('workspace_start.title'),
                     onClick: () => navigate('/workspace/start'),
-                  },
-                  {
-                    key: 'my-quota',
-                    label: t('topup.mine.quota'),
-                    onClick: () => navigate('/workspace/topup?tab=quota'),
-                  },
-                  {
-                    key: 'my-token',
-                    label: t('header.token'),
-                    onClick: () => navigate('/workspace/token'),
                   },
                   {
                     key: 'my-account',
@@ -460,6 +497,7 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
                     label: t('header.cli_guide'),
                     onClick: () => navigate('/workspace/service/cli-guide'),
                   },
+                  ] : []),
                   {
                     key: 'logout',
                     label: t('header.logout'),

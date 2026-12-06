@@ -43,7 +43,7 @@ const AdminLayout = () => {
           collapsed={sidebarCompact}
         >
           <div className='router-admin-sidebar-scroll'>
-            <AdminSidebar compact={sidebarCompact} />
+            <AdminSidebar workspace='admin' compact={sidebarCompact} />
           </div>
           <AppButton
             type='button'
@@ -66,9 +66,9 @@ const AdminLayout = () => {
             }
           />
         </AppSider>
-        <div className='main-content router-admin-main'>
+        <main className='main-content router-admin-main' tabIndex={-1}>
           <Outlet />
-        </div>
+        </main>
       </div>
       <Footer />
     </>

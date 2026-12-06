@@ -129,6 +129,29 @@ func TestGetRequestURLUsesAnthropicPathForDeepSeekMessages(t *testing.T) {
 	}
 }
 
+func TestDeepSeekMessagesWithoutExplicitUpstreamMode(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	requestMeta := &meta.Meta{
+		BaseURL: "https://api.deepseek.com/", ChannelProtocol: relaychannel.DeepSeek,
+		APIKey: "sk-deepseek", Mode: relaymode.Messages,
+	}
+	adaptor := &Adaptor{ChannelProtocol: relaychannel.DeepSeek}
+	requestURL, err := adaptor.GetRequestURL(requestMeta)
+	if err != nil || requestURL != "https://api.deepseek.com/anthropic/v1/messages" {
+		t.Fatalf("request URL = %q, %v", requestURL, err)
+	}
+	req := httptest.NewRequest(http.MethodPost, requestURL, nil)
+	req.Header.Set("Authorization", "Bearer stale-key")
+	if err := adaptor.SetupRequestHeader(ctx, req, requestMeta); err != nil {
+		t.Fatal(err)
+	}
+	if req.Header.Get("x-api-key") != "sk-deepseek" || req.Header.Get("Authorization") != "" {
+		t.Fatalf("unexpected DeepSeek Messages auth headers: %v", req.Header)
+	}
+}
+
 func TestDoResponseRelaysRawResponseForRealtime(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()

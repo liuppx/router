@@ -1,10 +1,12 @@
 /* i18n-skip */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AppButton,
   AppEmpty,
+  AppErrorState,
   AppField,
+  AppFilterHeader,
   AppForm,
   AppFormActions,
   AppIcon,
@@ -18,6 +20,7 @@ import {
   AppTabs,
   AppTag,
   AppTextarea,
+  AppTooltip,
 } from '../../router-ui';
 import { API, showError, showSuccess, timestamp2string } from '../../helpers';
 import PublisherWorkspace from '../PublisherWorkspace';
@@ -31,7 +34,7 @@ const POLICY_OPTIONS = [
 ];
 
 const PROTOCOL_OPTIONS = [
-  { value: 'openai', label: 'OpenAI 兼容' },
+  { value: 'openai', label: 'OpenAI' },
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'gemini', label: 'Gemini' },
   { value: 'ali', label: 'Qwen' },
@@ -62,6 +65,20 @@ const HEALTH_POINT_COLOR = {
   unknown: 'var(--router-border-strong, #cbd5e1)',
 };
 
+function InfoHint({ label, children }) {
+  return (
+    <AppTooltip title={children} trigger={['hover', 'focus', 'click']}>
+      <button
+        type='button'
+        className='personal-routing-help'
+        aria-label={label}
+      >
+        <AppIcon name='info circle' />
+      </button>
+    </AppTooltip>
+  );
+}
+
 function parseModels(value) {
   return Array.from(
     new Set(
@@ -79,15 +96,18 @@ function PersonalRouting() {
   const activeTab = ['channels', 'routes', 'supply'].includes(requestedTab)
     ? requestedTab
     : 'channels';
-  const [period, setPeriod] = useState(
-    searchParams.get('period') || 'last_24_hours'
-  );
+  const requestedPeriod = searchParams.get('period');
+  const period = PERIOD_OPTIONS.some((option) => option.value === requestedPeriod)
+    ? requestedPeriod
+    : 'last_24_hours';
   const [connections, setConnections] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [communityOfferRoutes, setCommunityOfferRoutes] = useState([]);
   const [routeModelOptions, setRouteModelOptions] = useState([]);
   const [quota, setQuota] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const loadVersion = useRef(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -97,7 +117,9 @@ function PersonalRouting() {
   const [routeForm] = AppForm.useForm();
 
   const load = useCallback(async () => {
+    const version = ++loadVersion.current;
     setLoading(true);
+    setLoadError('');
     try {
       const [
         connectionResponse,
@@ -108,12 +130,22 @@ function PersonalRouting() {
       ] = await Promise.all([
         API.get('/api/v1/public/personal/channels/connections', {
           params: { period },
+          skipErrorHandler: true,
         }),
-        API.get('/api/v1/public/personal/channels/models/routes'),
-        API.get('/api/v1/public/community-offer-routing/model-routes'),
-        API.get('/api/v1/public/personal/channels/routing/quota'),
-        API.get('/api/v1/public/user/models/available'),
+        API.get('/api/v1/public/personal/channels/models/routes', {
+          skipErrorHandler: true,
+        }),
+        API.get('/api/v1/public/community-offer-routing/model-routes', {
+          skipErrorHandler: true,
+        }),
+        API.get('/api/v1/public/personal/channels/routing/quota', {
+          skipErrorHandler: true,
+        }),
+        API.get('/api/v1/public/user/models/available', {
+          skipErrorHandler: true,
+        }),
       ]);
+      if (version !== loadVersion.current) return;
       if (!connectionResponse.data?.success)
         throw new Error(connectionResponse.data?.message);
       if (!routeResponse.data?.success)
@@ -148,14 +180,19 @@ function PersonalRouting() {
           .map((model) => ({ value: model, label: model }))
       );
     } catch (error) {
-      showError(error?.message || '加载个人路由失败');
+      if (version === loadVersion.current) {
+        setLoadError(error?.message || '加载个人路由失败');
+      }
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   }, [period]);
 
   useEffect(() => {
     load().then();
+    return () => {
+      loadVersion.current++;
+    };
   }, [load]);
 
   const selectTab = (tab) => {
@@ -167,7 +204,6 @@ function PersonalRouting() {
 
   const selectPeriod = (_, detail) => {
     const nextPeriod = detail.value;
-    setPeriod(nextPeriod);
     const next = new URLSearchParams(searchParams);
     next.set('period', nextPeriod);
     next.set('tab', activeTab);
@@ -195,7 +231,7 @@ function PersonalRouting() {
       const payload = {
         ...values,
         models: parseModels(values.models_text),
-        status: values.status ? 1 : 2,
+        status: values.status === 1 || values.status === true ? 1 : 2,
       };
       delete payload.models_text;
       if (!editing && !payload.api_key.trim()) {
@@ -412,10 +448,29 @@ function PersonalRouting() {
     );
   };
 
+  const loadFeedback = loading ? (
+    <div className='personal-channel-loading' role='status'>
+      正在加载…
+    </div>
+  ) : loadError ? (
+    <AppErrorState
+      message={<span role='alert'>{loadError}</span>}
+      onRetry={load}
+      retryText='重试'
+    />
+  ) : null;
+
   const providers = (
     <AppSection
       className='personal-routing-section personal-channel-section'
-      title='自用渠道诊断'
+      title={
+        <span className='personal-routing-section-title'>
+          渠道运行情况
+          <InfoHint label='渠道运行数据说明'>
+            运行数据来自真实调用。验证连接只检查地址和 API Key。
+          </InfoHint>
+        </span>
+      }
       extra={
         <div className='personal-channel-section-actions'>
           <AppSegmented
@@ -428,17 +483,12 @@ function PersonalRouting() {
             icon={<AppIcon name='plus' />}
             onClick={openCreate}
           >
-            添加自用渠道
+            添加渠道
           </AppButton>
         </div>
       }
     >
-      <p className='personal-routing-section-hint'>
-        运行健康来自真实调用日志；连接验证只检查地址和凭据，两者互不替代。模型测试和连接验证不会生成“系统任务”。
-      </p>
-      {loading ? (
-        <div className='personal-channel-loading'>正在加载渠道运行数据…</div>
-      ) : connections.length === 0 ? (
+      {loadFeedback || (connections.length === 0 ? (
         <AppEmpty>还没有自用渠道</AppEmpty>
       ) : (
         <div className='personal-channel-diagnostic-list'>
@@ -493,21 +543,23 @@ function PersonalRouting() {
                   </div>
                 </div>
                 <details className='personal-channel-mobile-details'>
-                  <summary>查看验证与操作</summary>
+                  <summary>连接详情</summary>
                   <div className='personal-channel-secondary'>
                     <div>
                       <span>连接验证</span>
                       {renderVerification(row)}
-                      <small>
-                        {row.last_checked_at
-                          ? timestamp2string(row.last_checked_at)
-                          : '尚未验证'}
-                      </small>
+                      {row.last_checked_at ? (
+                        <small>{timestamp2string(row.last_checked_at)}</small>
+                      ) : null}
                     </div>
                     <div>
-                      <span>可用性</span>
-                      <strong>额度 / 成本不可用</strong>
-                      <small>个人凭据不提供账务快照</small>
+                      <span className='personal-channel-label-with-help'>
+                        额度 / 成本
+                        <InfoHint label='额度与成本说明'>
+                          余额与费用由供应商记录，请在供应商账户中查看。
+                        </InfoHint>
+                      </span>
+                      <strong>供应商侧</strong>
                     </div>
                   </div>
                 </details>
@@ -515,20 +567,23 @@ function PersonalRouting() {
                   <div>
                     <span>连接验证</span>
                     {renderVerification(row)}
-                    <small>
-                      {row.last_checked_at
-                        ? timestamp2string(row.last_checked_at)
-                        : '尚未验证'}
-                    </small>
+                    {row.last_checked_at ? (
+                      <small>{timestamp2string(row.last_checked_at)}</small>
+                    ) : null}
                   </div>
                   <div>
-                    <span>可用性</span>
-                    <strong>额度 / 成本不可用</strong>
-                    <small>个人凭据不提供账务快照</small>
+                    <span className='personal-channel-label-with-help'>
+                      额度 / 成本
+                      <InfoHint label='额度与成本说明'>
+                        余额与费用由供应商记录，请在供应商账户中查看。
+                      </InfoHint>
+                    </span>
+                    <strong>供应商侧</strong>
                   </div>
                 </div>
                 <div className='personal-channel-row-actions'>
                   <AppSwitch
+                    aria-label={`启用 ${row.name}`}
                     checked={row.status === 1}
                     onChange={(_, detail) =>
                       toggleConnection(row, detail.checked)
@@ -562,26 +617,39 @@ function PersonalRouting() {
             );
           })}
         </div>
-      )}
+      ))}
     </AppSection>
   );
 
-  const modelRoutes = (
+  const modelRoutes = loadFeedback || (
     <div className='personal-routing-stack'>
-      <AppSection title='个人来源用量'>
+      <AppSection
+        title={
+          <span className='personal-routing-section-title'>
+            个人来源用量
+            <InfoHint label='个人来源用量说明'>
+              这里只统计个人渠道请求，不计入套餐限额或收费。
+            </InfoHint>
+          </span>
+        }
+      >
         <div className='personal-routing-quota'>
           <div>
             <strong>{quota?.used_requests ?? 0}</strong>
             <span>{quota?.period || '-'} 已使用请求</span>
           </div>
-          <p>当前仅展示个人来源调用次数，不是套餐限额或收费项目。</p>
         </div>
       </AppSection>
-      <AppSection title='模型路由规则'>
-        <p className='personal-routing-section-hint'>
-          模型规则可指定来源优先级或收紧来源范围；API Token
-          设置为“仅自用渠道”或“仅供给渠道”时，模型规则不能放宽该限制。
-        </p>
+      <AppSection
+        title={
+          <span className='personal-routing-section-title'>
+            模型路由规则
+            <InfoHint label='模型路由规则说明'>
+              可为单个模型指定来源策略。Token 的来源限制优先，模型规则不能放宽限制。
+            </InfoHint>
+          </span>
+        }
+      >
         <AppForm
           form={routeForm}
           layout='vertical'
@@ -628,11 +696,16 @@ function PersonalRouting() {
           }}
         />
       </AppSection>
-      <AppSection title='固定模型报价'>
-        <p className='personal-routing-section-hint'>
-          在“模型报价”中选择报价后，会在这里固定到对应模型。报价属于供给渠道，不是新的渠道类型；固定报价不会自动切换到其他发布者，移除后恢复
-          API Token 和模型规则定义的来源策略。
-        </p>
+      <AppSection
+        title={
+          <span className='personal-routing-section-title'>
+            固定模型报价
+            <InfoHint label='固定模型报价说明'>
+              在“模型报价”中选中的报价会固定到对应模型，不会自动切换发布者。移除后恢复 Token 和模型规则的来源策略。
+            </InfoHint>
+          </span>
+        }
+      >
         <AppTable
           rowKey='model'
           columns={communityOfferRouteColumns}
@@ -657,14 +730,15 @@ function PersonalRouting() {
 
   return (
     <div className='dashboard-container personal-routing-page'>
-      <header className='personal-routing-header'>
-        <div>
-          <h1>我的渠道</h1>
-          <p>
-            这里管理你的自用渠道：连接仅供本人调用；参与供给时会创建凭据独立的供给渠道。平台自营渠道由平台统一运营。
-          </p>
-        </div>
-      </header>
+      <AppFilterHeader
+        title='我的渠道'
+        titleTag='h1'
+        meta={
+          <InfoHint label='个人渠道说明'>
+            自用渠道仅供本人使用。申请参与供给会创建独立的供给渠道。
+          </InfoHint>
+        }
+      />
       <AppTabs
         activeKey={activeTab}
         onChange={selectTab}
@@ -698,14 +772,30 @@ function PersonalRouting() {
               <AppInput placeholder='例如 我的 OpenAI' />
             </AppForm.Item>
           </AppField>
-          <AppField label='上游协议' required>
-            <AppForm.Item name='protocol' noStyle>
+          <AppField
+            label='上游协议'
+            required
+            labelHelp={
+              <InfoHint label='上游协议说明'>
+                按上游服务选择协议。DeepSeek 官方服务请选择 DeepSeek。
+              </InfoHint>
+            }
+          >
+            <AppForm.Item
+              name='protocol'
+              getValueFromEvent={(_, detail) => detail.value}
+              noStyle
+            >
               <AppSelect options={PROTOCOL_OPTIONS} />
             </AppForm.Item>
           </AppField>
           <AppField
             label='Base URL'
-            hint='留空时使用该协议的官方地址；自定义地址仅支持 HTTPS 公网地址'
+            labelHelp={
+              <InfoHint label='Base URL 说明'>
+                留空使用协议默认地址；自定义地址需使用 HTTPS 公网地址。DeepSeek 请填写服务根地址 https://api.deepseek.com。
+              </InfoHint>
+            }
           >
             <AppForm.Item name='base_url' noStyle>
               <AppInput placeholder='https://api.example.com/v1' />
@@ -714,8 +804,12 @@ function PersonalRouting() {
           <AppField
             label={editing ? '轮换 API Key' : 'API Key'}
             required={!editing}
-            hint={
-              editing ? '留空则保留当前凭据' : '凭据将加密保存，之后不会再显示'
+            labelHelp={
+              <InfoHint label='API Key 说明'>
+                {editing
+                  ? '留空保留当前密钥，填写则替换。'
+                  : '密钥会加密保存，之后不会再显示。'}
+              </InfoHint>
             }
           >
             <AppForm.Item
@@ -731,7 +825,11 @@ function PersonalRouting() {
           <AppField
             label='模型范围'
             required
-            hint='每行一个模型，也支持逗号分隔'
+            labelHelp={
+              <InfoHint label='模型范围说明'>
+                每行填写一个模型，也可用逗号分隔。
+              </InfoHint>
+            }
           >
             <AppForm.Item
               name='models_text'
@@ -741,7 +839,14 @@ function PersonalRouting() {
               <AppTextarea rows={4} placeholder={'gpt-5.1\ngpt-5.1-mini'} />
             </AppForm.Item>
           </AppField>
-          <AppField label='优先级'>
+          <AppField
+            label='优先级'
+            labelHelp={
+              <InfoHint label='优先级说明'>
+                同一模型有多个个人渠道时，数值越大越优先。
+              </InfoHint>
+            }
+          >
             <AppForm.Item name='priority' noStyle>
               <AppInput type='number' />
             </AppForm.Item>
@@ -756,7 +861,7 @@ function PersonalRouting() {
               getValueFromEvent={(_, detail) => detail.checked}
               noStyle
             >
-              <AppSwitch />
+              <AppSwitch aria-label='启用连接' />
             </AppForm.Item>
           </AppField>
         </AppForm>

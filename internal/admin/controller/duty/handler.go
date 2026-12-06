@@ -624,7 +624,7 @@ func buildDutyInspection(
 
 	modelDomain := dutyInspectionDomain{
 		Key: "models", MetricKind: "objects", TotalCount: len(models),
-		ObservationStatus: dutyObservationReady, Link: "/workspace/service/models?tab=operations",
+		ObservationStatus: dutyObservationReady, Link: "/admin/model?tab=operations",
 	}
 	modelCoverageTotal := 0.0
 	for _, item := range models {
@@ -654,7 +654,7 @@ func buildDutyInspection(
 			ObservationStatus: observationStatus, Title: item.Name + " 运行状态需要关注",
 			Summary:    fmt.Sprintf("通过率 %.1f%%，已测试渠道 %d/%d", item.PassRate*100, item.TestedChannelCount, item.ChannelCount),
 			LastSeenAt: item.LastTestedAt, IncidentID: dutyFindingIncidentID(modelIncidentKey(item.Name), incidentIDs),
-			Link: "/workspace/service/models?tab=operations&model=" + item.Name,
+			Link: "/admin/model?tab=health&q=" + url.QueryEscape(item.Name),
 		})
 		modelDomain.FindingCount++
 	}
@@ -1089,7 +1089,7 @@ func configureIncidentLinks(incident *dutyIncident, startAt int64, endAt int64) 
 	}
 	if len(incident.Models) > 0 {
 		modelName := incident.Models[0]
-		incident.Links.Models = "/workspace/service/models?tab=operations&model=" + modelName
+		incident.Links.Models = "/admin/model?tab=health&q=" + url.QueryEscape(modelName)
 		if incident.Links.Logs == "" {
 			incident.Links.Logs = fmt.Sprintf("/admin/log?model_name=%s&start_timestamp=%d&end_timestamp=%d", modelName, startAt, endAt)
 		}

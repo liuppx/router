@@ -7,13 +7,14 @@
 //      user's choice. MutationObservers in App.jsx react to the attribute
 //      flip and re-apply chart CSS vars.
 //
-// We deliberately avoid a global store / context: this surface is small
-// enough that a custom event + DOM attribute gives us everything a context
-// would, with zero re-renders for callers that only read the current mode.
+// React consumers subscribe to the same current mode. DOM-only consumers
+// continue to observe the attributes applied below.
 
 const STORAGE_KEY = 'router.theme';
 const DEFAULT_MODE = 'light';
 const VALID_MODES = ['light', 'dark'];
+let activeMode = null;
+const subscribers = new Set();
 
 const isBrowser = () => typeof window !== 'undefined' && typeof document !== 'undefined';
 
@@ -46,6 +47,28 @@ export const resolveInitialThemeMode = () => {
   return systemPrefersDark() ? 'dark' : DEFAULT_MODE;
 };
 
+export const getThemeMode = () => activeMode ?? resolveInitialThemeMode();
+
+const syncStoredThemeMode = (event) => {
+  if (event.storageArea === window.localStorage &&
+      (event.key === STORAGE_KEY || event.key === null)) {
+    applyThemeMode(resolveInitialThemeMode());
+  }
+};
+
+export const subscribeThemeMode = (listener) => {
+  subscribers.add(listener);
+  if (isBrowser() && subscribers.size === 1) {
+    window.addEventListener('storage', syncStoredThemeMode);
+  }
+  return () => {
+    subscribers.delete(listener);
+    if (isBrowser() && subscribers.size === 0) {
+      window.removeEventListener('storage', syncStoredThemeMode);
+    }
+  };
+};
+
 export const applyThemeMode = (mode) => {
   const normalized = VALID_MODES.includes(mode) ? mode : DEFAULT_MODE;
   if (!isBrowser()) return normalized;
@@ -58,6 +81,10 @@ export const applyThemeMode = (mode) => {
   // Also sync the legacy body class so existing listeners (e.g. CSS that
   // targets `body.router-theme-dark`) keep working.
   document.body.classList.toggle('router-theme-dark', normalized === 'dark');
+  if (activeMode !== normalized) {
+    activeMode = normalized;
+    subscribers.forEach((listener) => listener());
+  }
   return normalized;
 };
 

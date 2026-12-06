@@ -1,3 +1,4 @@
+import useWorkspaceLeaveGuard from '../hooks/useWorkspaceLeaveGuard';
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { API, showError, showSuccess } from '../helpers';
@@ -61,6 +62,15 @@ const PersonalSetting = () => {
   });
   const [lowBalanceThresholdInput, setLowBalanceThresholdInput] = useState('');
 
+  const [savedNotifyOnLowBalance, setSavedNotifyOnLowBalance] = useState(true);
+  useWorkspaceLeaveGuard(
+    (isEditingUsername && username !== (currentUser?.username || '')) ||
+    (isEditingEmail && email !== (currentUser?.email || '')) ||
+    lowBalanceThresholdInput !== String(notificationSettings.low_balance_threshold ?? '') ||
+    notificationSettings.notify_on_low_balance !== savedNotifyOnLowBalance ||
+    (passwordModal.open && Boolean(passwordModal.currentPassword || passwordModal.newPassword || passwordModal.confirmPassword))
+  );
+
   useEffect(() => {
     setUsername(currentUser?.username || '');
     setEmail(currentUser?.email || '');
@@ -84,6 +94,7 @@ const PersonalSetting = () => {
         const { success, data } = res?.data || {};
         if (cancelled) return;
         if (success && data && typeof data === 'object') {
+          setSavedNotifyOnLowBalance(data.notify_on_low_balance !== false);
           setNotificationSettings({
             low_balance_threshold:
               typeof data.low_balance_threshold === 'number'
@@ -149,6 +160,7 @@ const PersonalSetting = () => {
         showError(message || t('personal_setting.notification.save_failed'));
         return;
       }
+      setSavedNotifyOnLowBalance(notificationSettings.notify_on_low_balance);
       showSuccess(t('personal_setting.notification.saved'));
       setNotificationSettings((prev) => ({
         ...prev,

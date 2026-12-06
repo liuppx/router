@@ -1,3 +1,4 @@
+import { theme } from 'antd';
 import { routerTokens, routerTokensDark } from './tokens';
 import { chartStatusPalette } from './charts';
 
@@ -96,7 +97,10 @@ const buildAntdTheme = (tokens) => ({
 
 export const antdTheme = buildAntdTheme(routerTokens);
 
-export const antdThemeDark = buildAntdTheme(routerTokensDark);
+export const antdThemeDark = {
+  ...buildAntdTheme(routerTokensDark),
+  algorithm: theme.darkAlgorithm,
+};
 
 export const antdThemeByMode = (mode) => (mode === 'dark' ? antdThemeDark : antdTheme);
 

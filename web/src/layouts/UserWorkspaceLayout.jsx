@@ -67,10 +67,10 @@ const UserWorkspaceLayout = () => {
             }
           />
         </AppSider>
-        <div className='main-content router-admin-main'>
+        <main className='main-content router-admin-main' tabIndex={-1}>
           <LowBalanceBanner />
           <Outlet />
-        </div>
+        </main>
       </div>
       <Footer />
     </>

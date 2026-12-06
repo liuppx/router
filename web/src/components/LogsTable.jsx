@@ -116,7 +116,7 @@ const LogsTable = () => {
         onClick: () => navigate('/workspace/topup?tab=quota'),
       });
     }
-    items.push({ key: 'log', label: t('header.log'), active: true });
+    items.push({ key: 'log', label: t(isAdminScope ? 'header.log' : 'header.my_logs'), active: true });
     return items;
   }, [isAdminScope, logSource, navigate, t]);
   // Keep URL-driven filter hydration separate from pagination/sort/navigation
@@ -1291,7 +1291,7 @@ const LogsTable = () => {
     <>
       <AppFilterHeader
         breadcrumbs={breadcrumbs}
-        title={t('header.log')}
+        title={t(isAdminScope ? 'header.log' : 'header.my_logs')}
         actions={
           <div className='router-log-cleanup-actions'>
             <AppButton

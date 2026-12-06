@@ -3,6 +3,7 @@ import React from 'react';
 function AppField({
   className = '',
   label,
+  labelHelp,
   extra,
   hint,
   required = false,
@@ -19,10 +20,22 @@ function AppField({
   return (
     <div className={nextClassName}>
       {label ? (
-        <label className='router-ui-field-label'>
-          <span>{label}</span>
-          {required ? <span className='router-ui-field-required'>*</span> : null}
-        </label>
+        labelHelp ? (
+          <div className='router-ui-field-label-row'>
+            <label className='router-ui-field-label'>
+              <span>{label}</span>
+              {required ? (
+                <span className='router-ui-field-required'>*</span>
+              ) : null}
+            </label>
+            <span className='router-ui-field-label-help'>{labelHelp}</span>
+          </div>
+        ) : (
+          <label className='router-ui-field-label'>
+            <span>{label}</span>
+            {required ? <span className='router-ui-field-required'>*</span> : null}
+          </label>
+        )
       ) : null}
       {extra ? <div className='router-ui-field-extra'>{extra}</div> : null}
       <div className='router-ui-field-control'>{children}</div>

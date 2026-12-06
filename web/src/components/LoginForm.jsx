@@ -1,3 +1,4 @@
+import { preferredWorkspaceHome } from '../helpers/workspace';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -62,8 +63,6 @@ const LoginForm = () => {
     success: false,
   });
   const walletProviderStatus = useWalletProviderStatus();
-  const resolveLandingPath = (role) =>
-    Number(role) >= 10 ? '/admin/dashboard' : '/workspace/entry';
 
   useEffect(() => {
     rememberAuthRedirectPath(searchParams.get('redirect'));
@@ -121,7 +120,7 @@ const LoginForm = () => {
       userDispatch({ type: 'login', payload: user });
       localStorage.setItem('user', JSON.stringify(user));
       navigate(
-        resolvePostLoginPath(searchParams, resolveLandingPath(user.role)),
+        resolvePostLoginPath(searchParams, preferredWorkspaceHome(user)),
         { replace: true }
       );
     }, 900);
@@ -347,7 +346,7 @@ const LoginForm = () => {
       userDispatch({ type: 'login', payload: userData });
       localStorage.setItem('user', JSON.stringify(userData));
       navigate(
-        resolvePostLoginPath(searchParams, resolveLandingPath(userData.role)),
+        resolvePostLoginPath(searchParams, preferredWorkspaceHome(userData)),
         { replace: true }
       );
     } catch (error) {

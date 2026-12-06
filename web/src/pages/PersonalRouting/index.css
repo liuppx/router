@@ -1,22 +1,15 @@
 .personal-routing-page {
   max-width: 1440px;
+  color: var(--router-text-primary);
+  font-size: 14px;
+  line-height: 1.5;
 }
-.personal-routing-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 18px;
+.personal-routing-page .router-ui-section.ant-card {
+  background: var(--router-surface);
+  border-color: var(--router-border-subtle);
 }
-.personal-routing-header h1 {
-  margin: 0;
-  color: var(--ant-color-text);
-  font-size: 26px;
-  line-height: 1.25;
-}
-.personal-routing-header p {
-  margin: 7px 0 0;
-  color: var(--ant-color-text-secondary);
-  line-height: 1.6;
+.personal-routing-page .router-ui-section-title {
+  color: var(--router-text-primary);
 }
 .personal-routing-stack {
   display: grid;
@@ -33,11 +26,32 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.personal-routing-section-hint {
-  color: var(--ant-color-text-secondary);
-  font-size: 13px;
-  line-height: 1.6;
-  margin: 0 0 14px;
+.personal-routing-section-title,
+.personal-channel-label-with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.personal-routing-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ant-color-text-tertiary, var(--ant-color-text-secondary));
+  cursor: help;
+  font-size: 14px;
+}
+.personal-routing-help:hover {
+  color: var(--ant-color-primary);
+}
+.personal-routing-help:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 1px;
 }
 .personal-routing-verification {
   display: grid;
@@ -70,8 +84,7 @@
   font-size: 24px;
   line-height: 1;
 }
-.personal-routing-quota span,
-.personal-routing-quota p {
+.personal-routing-quota span {
   color: var(--ant-color-text-secondary);
   margin: 0;
 }
@@ -95,6 +108,7 @@
   color: var(--ant-color-text-secondary);
 }
 .personal-channel-diagnostic-list {
+  container-type: inline-size;
   border-top: 1px solid var(--ant-color-border);
 }
 .personal-channel-diagnostic-row {
@@ -123,6 +137,7 @@
   min-width: 0;
 }
 .personal-channel-title strong {
+  font-weight: var(--router-font-weight-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -167,7 +182,7 @@
 .personal-channel-metrics span,
 .personal-channel-secondary span {
   color: var(--ant-color-text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .personal-channel-metrics strong {
   font-size: 14px;
@@ -183,7 +198,7 @@
 .personal-channel-secondary small {
   overflow: hidden;
   color: var(--ant-color-text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -197,7 +212,7 @@
 .personal-channel-mobile-details {
   display: none;
 }
-@media (max-width: 1180px) {
+@container (max-width: 1000px) {
   .personal-channel-diagnostic-row {
     grid-template-columns: minmax(180px, 0.75fr) minmax(320px, 1.25fr) minmax(
         210px,
@@ -209,6 +224,12 @@
   }
   .personal-channel-mobile-details {
     display: block;
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .personal-channel-row-actions {
+    grid-column: 3;
+    grid-row: 1;
   }
   .personal-channel-mobile-details summary {
     color: var(--ant-color-primary);
@@ -217,6 +238,16 @@
   }
   .personal-channel-mobile-details .personal-channel-secondary {
     margin-top: 10px;
+  }
+}
+@container (max-width: 780px) {
+  .personal-channel-diagnostic-row {
+    grid-template-columns: 1fr;
+  }
+  .personal-channel-mobile-details,
+  .personal-channel-row-actions {
+    grid-column: auto;
+    grid-row: auto;
   }
 }
 @media (max-width: 760px) {
@@ -232,23 +263,19 @@
     align-items: stretch;
     flex-direction: column;
   }
-  .personal-channel-diagnostic-row {
-    grid-template-columns: 1fr;
-    gap: 13px;
-    padding: 16px 0;
-  }
   .personal-channel-metrics {
     gap: 8px;
   }
   .personal-channel-row-actions {
     justify-content: flex-start;
   }
+  .personal-channel-diagnostic-row {
+    gap: 13px;
+    padding: 16px 0;
+  }
 }
 @media (max-width: 480px) {
   .personal-channel-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .personal-routing-header h1 {
-    font-size: 22px;
   }
 }

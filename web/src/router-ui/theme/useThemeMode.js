@@ -1,28 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import {
   applyThemeMode,
   cycleToOppositeThemeMode,
   persistThemeMode,
-  readStoredThemeMode,
+  getThemeMode,
+  subscribeThemeMode,
 } from './store';
 
 // React entry point. Components that need to render a toggle read this hook;
 // everyone else reads `getActiveChartTheme()` at render time (no hook needed).
 export const useThemeMode = () => {
-  const [mode, setMode] = useState(() => readStoredThemeMode());
-
-  useEffect(() => {
-    applyThemeMode(mode);
-    persistThemeMode(mode);
-  }, [mode]);
-
-  const toggle = useCallback(() => {
-    setMode((current) => cycleToOppositeThemeMode(current));
-  }, []);
+  const mode = useSyncExternalStore(subscribeThemeMode, getThemeMode, () => 'light');
 
   const setModeExplicit = useCallback((next) => {
-    setMode((current) => (current === next ? current : next));
+    const normalized = applyThemeMode(next);
+    persistThemeMode(normalized);
   }, []);
+
+  const toggle = useCallback(() => {
+    setModeExplicit(cycleToOppositeThemeMode(getThemeMode()));
+  }, [setModeExplicit]);
 
   return { mode, toggle, setMode: setModeExplicit };
 };

@@ -312,6 +312,16 @@ func TestVerifyPersonalChannelPersistsSafeHealthStatus(t *testing.T) {
 }
 
 func TestPersonalProviderVerificationEndpointUsesProtocolHeaders(t *testing.T) {
+	for _, baseURL := range []string{"", "https://api.deepseek.com/", "https://gateway.example/deepseek"} {
+		endpoint, err := personalProviderVerificationEndpoint(&PersonalChannel{Protocol: "deepseek", BaseURL: baseURL})
+		want := strings.TrimRight(baseURL, "/") + "/models"
+		if baseURL == "" {
+			want = "https://api.deepseek.com/models"
+		}
+		if err != nil || endpoint != want {
+			t.Fatalf("deepseek endpoint for %q = %q, %v, want %q", baseURL, endpoint, err, want)
+		}
+	}
 	endpoint, err := personalProviderVerificationEndpoint(&PersonalChannel{Protocol: "gemini"})
 	if err != nil || endpoint != "https://generativelanguage.googleapis.com/v1beta/models" {
 		t.Fatalf("gemini endpoint = %q, %v", endpoint, err)
@@ -319,5 +329,65 @@ func TestPersonalProviderVerificationEndpointUsesProtocolHeaders(t *testing.T) {
 	endpoint, err = personalProviderVerificationEndpoint(&PersonalChannel{Protocol: "ali"})
 	if err != nil || endpoint != "https://dashscope.aliyuncs.com/compatible-mode/v1/models" {
 		t.Fatalf("ali endpoint = %q, %v", endpoint, err)
+	}
+	endpoint, err = personalProviderVerificationEndpoint(&PersonalChannel{
+		Protocol: "anthropic",
+		BaseURL:  "https://api.deepseek.com/anthropic",
+	})
+	if err != nil || endpoint != "https://api.deepseek.com/models" {
+		t.Fatalf("DeepSeek Anthropic verification endpoint = %q, %v", endpoint, err)
+	}
+	if _, err := personalProviderVerificationEndpoint(&PersonalChannel{
+		Protocol: "anthropic",
+		BaseURL:  "https://api.deepseek.com",
+	}); err == nil {
+		t.Fatal("DeepSeek Anthropic protocol without the /anthropic base path should be rejected")
+	}
+}
+
+func TestVerifyDeepSeekAnthropicUsesAnthropicKeyHeader(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&PersonalChannel{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	previousDB := DB
+	previousSecret := config.JWTSecret
+	previousRequest := doPersonalProviderVerificationRequest
+	DB = db
+	config.JWTSecret = "deepseek-anthropic-verification-test-secret"
+	doPersonalProviderVerificationRequest = func(req *http.Request) (*http.Response, error) {
+		if req.URL.String() != "https://api.deepseek.com/models" {
+			t.Fatalf("verification URL = %q", req.URL.String())
+		}
+		if req.Header.Get("x-api-key") != "sk-deepseek-test" {
+			t.Fatalf("x-api-key = %q", req.Header.Get("x-api-key"))
+		}
+		if req.Header.Get("anthropic-version") == "" {
+			t.Fatal("anthropic-version header is missing")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"data":[]}`))}, nil
+	}
+	t.Cleanup(func() {
+		DB = previousDB
+		config.JWTSecret = previousSecret
+		doPersonalProviderVerificationRequest = previousRequest
+	})
+	connection := &PersonalChannel{
+		UserId: "user-a", Name: "DeepSeek", Protocol: "anthropic",
+		BaseURL: "https://api.deepseek.com/anthropic", Models: []string{"deepseek-v4-pro"},
+		Status: PersonalChannelStatusEnabled,
+	}
+	if err := CreatePersonalChannel(connection, "sk-deepseek-test"); err != nil {
+		t.Fatalf("create connection: %v", err)
+	}
+	verified, err := VerifyPersonalChannel("user-a", connection.Id)
+	if err != nil {
+		t.Fatalf("verify connection: %v", err)
+	}
+	if !verified.LastCheckOK || verified.LastCheckError != "" {
+		t.Fatalf("verification result = %+v", verified)
 	}
 }

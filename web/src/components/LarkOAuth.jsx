@@ -1,3 +1,4 @@
+import { preferredWorkspaceHome } from '../helpers/workspace';
 import React, { useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -30,7 +31,7 @@ const LarkOAuth = () => {
         navigate(
           resolvePostLoginPath(
             searchParams,
-            Number(data?.role) >= 10 ? '/admin/dashboard' : '/workspace/entry',
+            preferredWorkspaceHome(data),
           ),
           { replace: true },
         );
