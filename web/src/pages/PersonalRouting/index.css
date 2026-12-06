@@ -13,10 +13,10 @@
   font-size: 26px;
   line-height: 1.25;
 }
-.personal-routing-header p {
-  margin: 7px 0 0;
-  color: var(--ant-color-text-secondary);
-  line-height: 1.6;
+.personal-routing-page-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .personal-routing-stack {
   display: grid;
@@ -33,11 +33,48 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.personal-routing-section-hint {
-  color: var(--ant-color-text-secondary);
-  font-size: 13px;
-  line-height: 1.6;
-  margin: 0 0 14px;
+.personal-routing-section-title,
+.personal-channel-label-with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.router-ui-field-label-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.router-ui-field-label-row .router-ui-field-label {
+  width: max-content;
+  flex: 0 0 auto;
+  margin-bottom: 0 !important;
+  white-space: nowrap;
+}
+.router-ui-field-label-help {
+  display: inline-flex;
+  align-items: center;
+}
+.personal-routing-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ant-color-text-tertiary, var(--ant-color-text-secondary));
+  cursor: help;
+  font-size: 14px;
+}
+.personal-routing-help:hover {
+  color: var(--ant-color-primary);
+}
+.personal-routing-help:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 1px;
 }
 .personal-routing-verification {
   display: grid;
@@ -70,8 +107,7 @@
   font-size: 24px;
   line-height: 1;
 }
-.personal-routing-quota span,
-.personal-routing-quota p {
+.personal-routing-quota span {
   color: var(--ant-color-text-secondary);
   margin: 0;
 }
@@ -219,6 +255,11 @@
     margin-top: 10px;
   }
 }
+@media (max-width: 1050px) {
+  .personal-channel-diagnostic-row {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 760px) {
   .personal-routing-quota {
     align-items: flex-start;
@@ -232,16 +273,15 @@
     align-items: stretch;
     flex-direction: column;
   }
-  .personal-channel-diagnostic-row {
-    grid-template-columns: 1fr;
-    gap: 13px;
-    padding: 16px 0;
-  }
   .personal-channel-metrics {
     gap: 8px;
   }
   .personal-channel-row-actions {
     justify-content: flex-start;
+  }
+  .personal-channel-diagnostic-row {
+    gap: 13px;
+    padding: 16px 0;
   }
 }
 @media (max-width: 480px) {
