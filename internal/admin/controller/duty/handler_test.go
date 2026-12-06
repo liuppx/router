@@ -44,8 +44,13 @@ func TestParseDutyWindow(t *testing.T) {
 func TestConfigureIncidentLinksDoesNotExposeLegacyAlertPage(t *testing.T) {
 	incident := newDutyIncident("channel:channel-1", "channel", "Channel issue", "", "warning", 100)
 	incident.ChannelID = "channel-1"
+	incident.Models = []string{"vendor/model+a"}
 
 	configureIncidentLinks(incident, 100, 200)
+
+	if incident.Links.Models != "/admin/model?tab=health&q=vendor%2Fmodel%2Ba" {
+		t.Fatalf("unexpected model drilldown: %q", incident.Links.Models)
+	}
 
 	if incident.Links.Alerts != "" {
 		t.Fatalf("configureIncidentLinks() alerts = %q, want empty", incident.Links.Alerts)

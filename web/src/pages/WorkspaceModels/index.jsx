@@ -9,7 +9,6 @@ import { useNavigate } from 'react-router-dom';
 import { API } from '../../helpers/api';
 import { copy, showError, showSuccess } from '../../helpers';
 import { buildLogDrilldownPath } from '../../components/LogsTable.helpers';
-import { useIsAdmin } from '../../hooks/useAuth';
 import useUrlState from '../../hooks/useUrlState';
 import {
   AppAlert,
@@ -266,10 +265,9 @@ const renderHealthPointTooltip = (point, stateLabel, t) => {
   );
 };
 
-const WorkspaceModels = () => {
+const WorkspaceModels = ({ admin = false }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const hasAdminAccess = useIsAdmin();
   const [payload, setPayload] = useState(EMPTY_PAYLOAD);
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -315,7 +313,7 @@ const WorkspaceModels = () => {
   const showRanking = tab === 'ranking';
 
   // Admins can jump straight from a model to the publish tab of a channel that
-  // serves it (channel_ids comes from /api/v1/public/model/status). Single
+  // serves it (channel_ids comes from /api/v1/admin/model/status). Single
   // channel → direct deep link; multiple → a popover of per-channel links.
   const goPublishChannel = useCallback(
     (channelId) => {
@@ -344,7 +342,7 @@ const WorkspaceModels = () => {
     (item) => {
       const value = `${formatCount(item.tested_channel_count)} / ${formatCount(item.channel_count)}`;
       const ids = Array.isArray(item.channel_ids) ? item.channel_ids : [];
-      if (!hasAdminAccess || ids.length === 0) {
+      if (!admin || ids.length === 0) {
         return <strong>{value}</strong>;
       }
       if (ids.length === 1) {
@@ -386,13 +384,13 @@ const WorkspaceModels = () => {
         </strong>
       );
     },
-    [goPublishChannel, hasAdminAccess, t],
+    [goPublishChannel, admin, t],
   );
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await API.get('/api/v1/public/model/status');
+      const res = await API.get(admin ? '/api/v1/admin/model/status' : '/api/v1/public/model/status');
       if (res.data?.success) {
         setPayload(normalizePayload(res.data.data || {}));
         setLoadFailed(false);
@@ -405,7 +403,7 @@ const WorkspaceModels = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [admin]);
 
   useEffect(() => {
     if (!showRanking) loadData();
@@ -521,6 +519,7 @@ const WorkspaceModels = () => {
 
   const renderRuntimeFaults = (item) => {
     if (item.runtime_fault_count <= 0) return null;
+    if (!admin) return <AppTag>{t('workspace_models.runtime_faults', { count: item.runtime_fault_count })}</AppTag>;
     return (
       <AppPopover
         trigger='click'
@@ -528,16 +527,12 @@ const WorkspaceModels = () => {
           <div className='workspace-model-channel-popover'>
             {item.runtime_faults.map((fault, index) => (
               <div key={`${fault.channel_id}-${fault.scope}-${fault.endpoint}-${index}`}>
-                {hasAdminAccess ? (
-                  <AppButton
+                <AppButton
                     type='link'
                     onClick={() => goPublishChannel(fault.channel_id)}
                   >
                     {fault.channel_id}
-                  </AppButton>
-                ) : (
-                  <strong>{fault.channel_id}</strong>
-                )}
+                </AppButton>
                 <span>{t(`workspace_models.fault_scope.${fault.scope}`, { defaultValue: fault.scope })}</span>
                 {fault.endpoint ? <span>{fault.endpoint}</span> : null}
                 {fault.reason ? <small>{fault.reason}</small> : null}
@@ -562,7 +557,7 @@ const WorkspaceModels = () => {
         breadcrumbs={[
           {
             key: 'service',
-            label: t(hasAdminAccess ? 'header.supply' : 'header.service'),
+            label: t(admin ? 'header.supply' : 'header.service'),
           },
           {
             key: 'models',
@@ -579,7 +574,7 @@ const WorkspaceModels = () => {
           key,
           label: t(`workspace_models.tabs.${key}`),
         }))}
-        tabBarExtraContent={
+        tabBarExtraContent={!admin &&
           <AppButton
             className='router-inline-button workspace-models-guide-button'
             icon={<AppIcon name='book' />}
@@ -592,7 +587,7 @@ const WorkspaceModels = () => {
       />
       {showRanking ? (
         <ModelRankingSection
-          hasAdminAccess={hasAdminAccess}
+          admin={admin}
           keyword={keyword}
           scope='global'
           period={rankingPeriod}
@@ -779,7 +774,7 @@ const WorkspaceModels = () => {
                               onClick={() =>
                                 navigate(
                                   buildLogDrilldownPath(
-                                    hasAdminAccess ? 'admin' : 'workspace',
+                                    admin ? 'admin' : 'workspace',
                                     { model_name: item.model },
                                   ),
                                 )

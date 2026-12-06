@@ -103,7 +103,7 @@ const normalizePayload = (payload) => {
 };
 
 function ModelRankingSection({
-  hasAdminAccess = false,
+  admin = false,
   keyword,
   scope = 'global',
   period,
@@ -123,7 +123,7 @@ function ModelRankingSection({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await API.get('/api/v1/public/model/ranking', {
+      const response = await API.get(admin ? '/api/v1/admin/model/ranking' : '/api/v1/public/model/ranking', {
         params: { scope, period },
       });
       if (response.data?.success) {
@@ -138,7 +138,7 @@ function ModelRankingSection({
     } finally {
       setLoading(false);
     }
-  }, [period, scope]);
+  }, [admin, period, scope]);
 
   useEffect(() => {
     loadData();
@@ -270,7 +270,7 @@ function ModelRankingSection({
           </span>
           <span>{t('workspace_models.ranking.count_definition')}</span>
         </div>
-        {scope === 'global' && !hasAdminAccess && (
+        {scope === 'global' && !admin && (
           <div className='workspace-model-ranking-privacy-note'>
             {t('workspace_models.ranking.privacy_note', {
               requests: payload.public_min_request_count,
@@ -337,7 +337,7 @@ function ModelRankingSection({
             </div>
 
             <div
-              className={`workspace-model-ranking-list${hasAdminAccess ? ' is-admin' : ''}`}
+              className={`workspace-model-ranking-list${admin ? ' is-admin' : ''}`}
               role='table'
               aria-label={t('workspace_models.ranking.table_label')}
             >
@@ -345,11 +345,11 @@ function ModelRankingSection({
                 <span role='columnheader'>{t('workspace_models.ranking.rank')}</span>
                 <span role='columnheader'>{t('workspace_models.ranking.model')}</span>
                 <span role='columnheader'>{t('workspace_models.ranking.usage')}</span>
-                {hasAdminAccess && (
+                {admin && (
                   <span role='columnheader'>{t('workspace_models.ranking.cost')}</span>
                 )}
                 <span role='columnheader'>{t('workspace_models.ranking.status')}</span>
-                {hasAdminAccess && (
+                {admin && (
                   <span role='columnheader'>{t('workspace_models.ranking.action')}</span>
                 )}
               </div>
@@ -391,13 +391,13 @@ function ModelRankingSection({
                           <small>{t('workspace_models.ranking.share')}</small>
                           <strong>{formatPercent(item.share_rate)}</strong>
                         </span>
-                        {hasAdminAccess && (
+                        {admin && (
                           <span>
                             <small>{t('workspace_models.ranking.tokens')}</small>
                             <strong>{formatCount(item.total_tokens)}</strong>
                           </span>
                         )}
-                        {!hasAdminAccess && scope === 'me' && (
+                        {!admin && scope === 'me' && (
                           <span>
                             <small>{t('workspace_models.ranking.last_used')}</small>
                             <strong>{formatUpdatedAt(item.last_used_at)}</strong>
@@ -406,7 +406,7 @@ function ModelRankingSection({
                       </>
                     )}
                   </div>
-                  {hasAdminAccess && (
+                  {admin && (
                     <div className='workspace-model-ranking-cost' role='cell'>
                       <span>
                         <small>{t('workspace_models.ranking.spend')}</small>
@@ -426,7 +426,7 @@ function ModelRankingSection({
                         : '-'}
                     </span>
                   </div>
-                  {hasAdminAccess && (
+                  {admin && (
                     <div className='workspace-model-ranking-action' role='cell'>
                       <AppButton
                         type='link'

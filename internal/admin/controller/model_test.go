@@ -1017,6 +1017,48 @@ func TestBuildUserModelStatusPayloadAggregatesGroupModels(t *testing.T) {
 	if len(claude.ChannelIDs) != 1 || claude.ChannelIDs[0] != "channel-3" {
 		t.Fatalf("claude channel ids = %#v, want [channel-3]", claude.ChannelIDs)
 	}
+	if err := db.AutoMigrate(&model.ChannelCircuitBreakerState{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ChannelCircuitBreakerState{
+		ChannelId: "channel-1", State: model.ChannelCircuitBreakerStateOpen, Reason: "upstream account detail",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name           string
+		handler        gin.HandlerFunc
+		exposeChannels bool
+	}{
+		{"personal", GetUserModelStatus, false},
+		{"admin", GetAdminModelStatus, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(response)
+			ctx.Set("role", 10)
+			ctx.Set(ctxkey.AvailableModels, "gpt-5.4,claude-sonnet-4-6")
+			tc.handler(ctx)
+			var body struct {
+				Success bool
+				Data    struct{ Models []map[string]json.RawMessage }
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || !body.Success || len(body.Data.Models) != 2 {
+				t.Fatalf("unexpected status payload: %s", response.Body)
+			}
+			for _, row := range body.Data.Models {
+				if _, ok := row["channel_ids"]; ok != tc.exposeChannels {
+					t.Fatalf("unexpected channel IDs in %s view: %s", tc.name, row["channel_ids"])
+				}
+				if string(row["model"]) == `"gpt-5.4"` {
+					_, details := row["runtime_faults"]
+					if string(row["runtime_fault_count"]) != "1" || details != tc.exposeChannels {
+						t.Fatalf("unexpected fault summary/details in %s view: %s", tc.name, row)
+					}
+				}
+			}
+		})
+	}
 }
 
 func TestLoadUserModelStatusTrafficRowsFiltersClientAbort(t *testing.T) {

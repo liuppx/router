@@ -272,6 +272,8 @@ func SetApiRouter(engine *gin.Engine) {
 	adminRouter := engine.Group("/api/v1/admin")
 	adminRouter.Use(gzip.Gzip(gzip.DefaultCompression))
 	adminRouter.Use(middleware.GlobalAPIRateLimit())
+	adminRouter.GET("/model/status", middleware.AdminAuth(), admin.GetAdminModelStatus)
+	adminRouter.GET("/model/ranking", middleware.AdminAuth(), admin.GetAdminModelRanking)
 	{
 		adminUserRoute := adminRouter.Group("/user")
 		adminUserRoute.Use(middleware.AdminAuth())

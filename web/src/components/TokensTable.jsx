@@ -759,10 +759,10 @@ const TokensTable = ({ admin = false, embedded = false, userId = '' } = {}) => {
             : [
                 { key: 'workspace', label: t('header.user_workspace') },
                 { key: 'mine', label: t('header.mine') },
-                { key: 'token', label: t('header.token'), active: true },
+                { key: 'token', label: t('header.my_tokens'), active: true },
               ]
         }
-        title={embedded ? '' : admin ? t('token.admin.title') : t('header.token')}
+        title={embedded ? '' : admin ? t('token.admin.title') : t('header.my_tokens')}
         actions={
           <div className='router-list-toolbar-actions'>
             {!admin && (

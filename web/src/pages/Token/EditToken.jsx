@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import useWorkspaceLeaveGuard from '../../hooks/useWorkspaceLeaveGuard';
 import { useTranslation } from 'react-i18next';
 import {
   useLocation,
@@ -99,7 +100,7 @@ const EditToken = ({ admin = false } = {}) => {
   };
   const [inputs, setInputs] = useState(originInputs);
   const [persistedInputs, setPersistedInputs] = useState(originInputs);
-  const [quotaInputValue, setQuotaInputValue] = useState(`${originInputs.remain_quota}`);
+  const [quotaInputValue, setQuotaInputValue] = useState(() => chargeAmountToBillingInputValue(originInputs.remain_quota, quotaDisplayUnit, billingCurrencyIndex));
   const {
     name,
     expired_time,
@@ -107,6 +108,14 @@ const EditToken = ({ admin = false } = {}) => {
     unlimited_request_count: hasUnlimitedRequestCount,
   } = inputs;
   const navigate = useNavigate();
+  useWorkspaceLeaveGuard(!createdToken && (isCreateMode || Boolean(detailEditingSection)) && (
+    unrestrictedModels !== (persistedInputs.models.length === 0) ||
+    (!hasUnlimitedLimitAmount && Number(quotaInputValue) !== Number(chargeAmountToBillingInputValue(
+      persistedInputs.remain_quota, quotaDisplayUnit, billingCurrencyIndex
+    ))) ||
+    JSON.stringify(inputs) !== JSON.stringify(persistedInputs) ||
+    JSON.stringify(groupRouteOrder) !== JSON.stringify(persistedGroupRouteOrder)
+  ));
   const allModelValues = modelOptions.map((option) => option.value);
   const orderedGroupOptions = useMemo(() => {
     const byId = new Map(availableGroups.map((group) => [group.id, group]));

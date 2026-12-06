@@ -93,8 +93,9 @@ const subscribe = (listener) => {
   };
 };
 
-const useChannelAlertSummary = () => {
-  const isAdmin = useIsAdmin();
+const useChannelAlertSummary = (enabled = true) => {
+  const hasAccess = useIsAdmin();
+  const isAdmin = enabled && hasAccess;
   const [, forceRender] = useState(0);
 
   useEffect(() => {

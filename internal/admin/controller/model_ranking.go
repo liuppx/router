@@ -228,7 +228,14 @@ func buildModelRankingPayload(
 }
 
 func GetUserModelRanking(c *gin.Context) {
-	isAdmin := c.GetInt(ctxkey.Role) >= model.RoleAdminUser
+	getModelRanking(c, false)
+}
+
+func GetAdminModelRanking(c *gin.Context) {
+	getModelRanking(c, true)
+}
+
+func getModelRanking(c *gin.Context, isAdmin bool) {
 	defaultScope := modelRankingScopeMe
 	if isAdmin {
 		defaultScope = modelRankingScopeGlobal

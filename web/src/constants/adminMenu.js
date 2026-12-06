@@ -48,7 +48,7 @@ export const ADMIN_MENU_GROUPS = [
         // by providers/channels), so it belongs with供给 rather than客户.
         // 「运营」面现为模型页的 ?tab=operations,与 catalog 同路径,基准 `to` 即覆盖。
         name: 'header.model',
-        to: '/workspace/service/models',
+        to: '/admin/model',
         icon: 'cube',
       },
     ],
@@ -135,40 +135,9 @@ export const ADMIN_MENU_GROUPS = [
   },
 ];
 
-// Admin operators are end users too: give their own quota/tokens a dedicated
-// "personal" group pinned to the bottom of the admin sidebar, so seeing your
-// own usage no longer means digging into the header avatar dropdown. The items
-// point at the shared /workspace/* surfaces (isUserRouteActive handles them).
-export const PERSONAL_WORKSPACE_MENU_GROUP = {
-  key: 'personal',
-  name: 'header.mine',
-  icon: 'user',
-  items: [
-    {
-      name: 'topup.mine.quota',
-      to: '/workspace/topup?tab=quota',
-      icon: 'credit card',
-    },
-    {
-      name: 'header.token',
-      to: '/workspace/token',
-      icon: 'key',
-    },
-  ],
-};
-export const buildUnifiedWorkspaceMenuGroups = (hasAdminAccess) => {
-  if (!hasAdminAccess) {
-    return buildUserWorkspaceMenuItems();
-  }
-  // Admin console: the operator surface, plus a personal group so operators can
-  // reach their own quota/tokens straight from the sidebar. Remaining personal
-  // entries (account / logs / guide) stay in the header avatar dropdown, which
-  // is now shown to every role for consistency.
-  return [...ADMIN_MENU_GROUPS, PERSONAL_WORKSPACE_MENU_GROUP].map((group) => ({
-    ...group,
-    type: 'group',
-    items: group.items.map((item) => ({ ...item })),
-  }));
+export const buildWorkspaceMenuGroups = (workspace) => {
+  if (workspace !== 'admin') return buildUserWorkspaceMenuItems();
+  return ADMIN_MENU_GROUPS.map((group) => ({ ...group, type: 'group' }));
 };
 
 export const isAdminRouteActive = (location, to) => {

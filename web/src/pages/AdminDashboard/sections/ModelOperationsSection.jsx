@@ -38,7 +38,7 @@ import { DashboardSectionControls } from '../DashboardSectionControls';
 import { buildLogDrilldownPath } from '../../../components/LogsTable.helpers';
 
 // Model operations analytics, extracted from AdminDashboard's models section so
-// the model shell (/workspace/service/models?tab=operations) can host it inline.
+// the model shell (/admin/model?tab=operations) can host it inline.
 // Self-contained: owns period/sort state and fetches its own data. Only mounted
 // for admins by the shell, so the admin dashboard API call is gated upstream.
 const ModelOperationsSection = () => {
@@ -276,7 +276,7 @@ const ModelOperationsSection = () => {
                           title={item.model || '-'}
                           onClick={() =>
                             navigate(
-                              `/workspace/service/models?q=${encodeURIComponent(
+                              `/admin/model?q=${encodeURIComponent(
                                 item.model || ''
                               )}`
                             )

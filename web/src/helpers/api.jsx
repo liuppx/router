@@ -56,7 +56,12 @@ API.interceptors.request.use(
 );
 
 API.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response.data?.code === 'admin_access_required') {
+      window.dispatchEvent(new Event('router:permissions-changed'));
+    }
+    return response;
+  },
   async (error) => {
     const status = error?.response?.status;
     const config = error?.config;

@@ -280,10 +280,11 @@ func authHelper(c *gin.Context, minRole int) {
 	}
 	if role.(int) < minRole {
 		logger.Loginf(c.Request.Context(), "auth failed: role too low id=%s role=%d need=%d", userID, role.(int), minRole)
-		c.JSON(http.StatusOK, gin.H{
-			"success": false,
-			"message": "无权进行此操作，权限不足",
-		})
+		body := gin.H{"success": false, "message": "无权进行此操作，权限不足"}
+		if minRole == model.RoleAdminUser {
+			body["code"] = "admin_access_required"
+		}
+		c.JSON(http.StatusOK, body)
 		c.Abort()
 		return
 	}

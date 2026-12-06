@@ -16,7 +16,7 @@ export const ROOT_ROLE_THRESHOLD = 100;
 export const useIsAdmin = () => {
   const [userState] = useContext(UserContext);
   const user = userState?.user;
-  if (!user) return false;
+  if (!userState.verified || !user) return false;
   if (user.role === undefined || user.role === null) return false;
   return Number(user.role) >= ADMIN_ROLE_THRESHOLD;
 };
@@ -24,7 +24,7 @@ export const useIsAdmin = () => {
 export const useCanManageUsers = () => {
   const [userState] = useContext(UserContext);
   const user = userState?.user;
-  if (!user) return false;
+  if (!userState.verified || !user) return false;
   if (user.role === undefined || user.role === null) return false;
   if (user.can_manage_users === true) return true;
   return Number(user.role) >= ROOT_ROLE_THRESHOLD;

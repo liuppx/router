@@ -2,12 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  buildUnifiedWorkspaceMenuGroups,
+  buildWorkspaceMenuGroups,
   isAdminItemActive,
   isAdminRouteActive,
 } from '../constants/adminMenu';
 import { isUserRouteActive } from '../constants/userMenu';
-import { useIsAdmin } from '../hooks/useAuth';
 import useChannelAlertSummary from '../hooks/useChannelAlertSummary';
 import { AppIcon, AppNavMenu } from '../router-ui';
 
@@ -41,20 +40,17 @@ const loadPersistedClosedKeys = () => {
   }
 };
 
-const AdminSidebar = ({ compact = false }) => {
+const AdminSidebar = ({ compact = false, workspace = 'user' }) => {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  // Trust the in-memory UserContext (populated from /api/v1/user/self) rather
-  // than localStorage, and recompute when it changes — so a server-side role
-  // change is reflected in the sidebar without a full re-login.
-  const hasAdminAccess = useIsAdmin();
+  const adminWorkspace = workspace === 'admin';
   // 侧栏主动推送:仅未解决严重渠道告警驱动值班台红点。
   // 这是过渡数据源；待有跨域 duty summary 后再扩展为全域事件数。
-  const { unresolvedCritical } = useChannelAlertSummary();
+  const { unresolvedCritical } = useChannelAlertSummary(adminWorkspace);
   const menuItems = useMemo(
-    () => buildUnifiedWorkspaceMenuGroups(hasAdminAccess),
-    [hasAdminAccess],
+    () => buildWorkspaceMenuGroups(workspace),
+    [workspace],
   );
   const groupKeys = useMemo(
     () =>
@@ -119,7 +115,7 @@ const AdminSidebar = ({ compact = false }) => {
   // Persist only the user-collapsed set; drop any keys that no longer map to
   // a real group (e.g. after a menu refactor removed them).
   useEffect(() => {
-    if (typeof window === 'undefined') {
+    if (!adminWorkspace || typeof window === 'undefined') {
       return;
     }
     const filtered = Array.from(closedKeys).filter((key) => groupKeySet.has(key));
@@ -131,7 +127,7 @@ const AdminSidebar = ({ compact = false }) => {
     } catch {
       // ignore storage errors
     }
-  }, [closedKeys, groupKeySet]);
+  }, [adminWorkspace, closedKeys, groupKeySet]);
 
   const handleOpenChange = (nextKeys) => {
     // nextKeys = the set of groups the menu now wants open. Diff against

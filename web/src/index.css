@@ -365,6 +365,23 @@ body,
     box-sizing: border-box;
 }
 
+.router-workspace-select, .router-workspace-label {
+    flex-shrink: 0;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+}
+
+.router-workspace-select {
+    min-width: 9em;
+}
+
+.router-header-menu-mobile .router-header-brand { min-width: 0; }
+.router-header-menu-mobile .router-header-brand img { max-width: min(18vw, 100%); }
+.router-header-menu-mobile .router-header-mobile-toggle,
+.router-header-menu-mobile .router-header-message-trigger,
+.router-header-mobile-list button { min-width: 44px; min-height: 44px; }
+
 .router-header-brand {
     display: inline-flex;
     align-items: center;
