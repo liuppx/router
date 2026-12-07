@@ -1402,7 +1402,9 @@ func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error)
 		missingChannels := make(map[string]struct{})
 		for candidate := range candidateSet {
 			for channelID := range missingUpstreamByModel[candidate] {
-				missingChannels[channelID] = struct{}{}
+				if _, linked := channelIDSetByModel[modelName][channelID]; linked {
+					missingChannels[channelID] = struct{}{}
+				}
 			}
 		}
 		item.MissingUpstreamChannelCount = len(missingChannels)
@@ -1482,9 +1484,9 @@ func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error)
 					if probe.State == model.ChannelProbeObservationFailure {
 						aggregate.ProbeFailure++
 					}
-				if probe.State == model.ChannelProbeObservationMissed {
-					aggregate.ProbeMissed++
-				}
+					if probe.State == model.ChannelProbeObservationMissed {
+						aggregate.ProbeMissed++
+					}
 					modelAggregatesByBucket[probe.BucketStart] = aggregate
 					continue
 				}

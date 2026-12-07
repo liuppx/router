@@ -194,18 +194,14 @@ func NotifyChannelBalanceWarning(channelId string, channelName string, balance f
 	return nil
 }
 
-func NotifyUpstreamModelMissing(channelID string, channelName string, modelName string, upstreamModel string) error {
-	subject := "渠道上游模型已不存在"
-	content := message.EmailTemplate(subject, fmt.Sprintf(`
-		<p>您好！</p>
-		<p>发生时间：%s</p>
-		<p>渠道：<strong>%s</strong></p>
-		<p>标识：%s</p>
-		<p>已配置模型：<strong>%s</strong></p>
-		<p>上游模型：<strong>%s</strong></p>
-		<p>上游模型列表接口已不再返回该模型。请检查渠道模型映射和供应商模型变更。</p>
-	`, notificationOccurredAt(), notificationValue(channelName), notificationValue(channelID), notificationValue(modelName), notificationValue(upstreamModel)))
-	return notifyRootUser(subject, content)
+func NotifyChannelCatalogueChange(channelID, channelName string, missing []model.ChannelModelAvailability) error {
+	subject := "渠道模型目录发生变化"
+	var items strings.Builder
+	for _, row := range missing {
+		fmt.Fprintf(&items, "<li>%s（上游模型 %s）</li>", notificationValue(row.Model), notificationValue(row.UpstreamModel))
+	}
+	content := fmt.Sprintf("<p>渠道 %s（%s）连续两轮目录检查未返回以下 %d 个此前可见的模型：</p><ul>%s</ul><p>请核对渠道模型映射及对应端点的调用结果。</p>", notificationValue(channelName), notificationValue(channelID), len(missing), items.String())
+	return notifyRootUser(subject, message.EmailTemplate(subject, content))
 }
 
 func MetricDisableChannel(channelId string, successRate float64) {
