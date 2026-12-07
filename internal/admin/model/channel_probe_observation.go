@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/yeying-community/router/common/random"
+	"github.com/yeying-community/router/internal/admin/healthtrend"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -39,9 +40,11 @@ type ChannelProbeObservation struct {
 }
 
 const (
-	ChannelModelAvailabilityTableName = "channel_model_availability"
-	ChannelModelAvailabilityPresent   = "present"
-	ChannelModelAvailabilityMissing   = "missing"
+	ChannelModelAvailabilityTableName  = "channel_model_availability"
+	ChannelModelAvailabilityPresent    = "present"
+	ChannelModelAvailabilityUnverified = "unverified"
+	channelModelAvailabilitySuspect    = "suspect"
+	ChannelModelAvailabilityMissing    = "missing"
 )
 
 type ChannelModelAvailability struct {
@@ -55,66 +58,118 @@ type ChannelModelAvailability struct {
 
 func (ChannelModelAvailability) TableName() string { return ChannelModelAvailabilityTableName }
 
-// ReconcileChannelModelAvailability returns model mappings that disappeared
-// from the latest successful upstream catalogue response. Empty responses
-// are not accepted as authoritative by callers.
-func ReconcileChannelModelAvailability(db *gorm.DB, channelID string, configured []ChannelModel, upstream []ChannelModel, checkedAt int64) ([]ChannelModelAvailability, error) {
+// Success on a different model of the same channel cannot verify this mapping.
+func LoadSuccessfulChannelModels(db, logDB *gorm.DB, channelID string, names []string, since int64, success map[string]bool) error {
+	var tested []string
+	if err := db.Model(&ChannelTest{}).Where("channel_id = ? AND tested_at >= ? AND supported = ? AND status = ?", channelID, since, true, ChannelTestStatusSupported).
+		Where("upstream_model IN ?", names).Distinct().Pluck("upstream_model", &tested).Error; err != nil {
+		return err
+	}
+	for _, name := range tested {
+		success[name] = true
+	}
+	var probed []string
+	if IsPersonalChannelCandidateID(channelID) {
+		// For a personal channel the configured model is also the upstream model.
+		if err := db.Model(&ChannelProbeObservation{}).Where("channel_id = ? AND completed_at >= ? AND state = ? AND model IN ?", channelID, since, ChannelProbeObservationSuccess, names).Distinct().Pluck("model", &probed).Error; err != nil {
+			return err
+		}
+		for _, name := range probed {
+			success[name] = true
+		}
+	}
+	if logDB != nil {
+		var used []string
+		if err := logDB.Model(&Log{}).Where("channel_id = ? AND created_at >= ? AND type = ? AND actual_model_name IN ?", channelID, since, LogTypeConsume, names).Distinct().Pluck("actual_model_name", &used).Error; err != nil {
+			return err
+		}
+		for _, name := range used {
+			success[name] = true
+		}
+	}
+	return nil
+}
+
+// A catalogue can establish disappearance only after listing the same mapping.
+// Use the scan bucket to avoid counting two workers as two observations.
+func ReconcileChannelModelAvailability(db *gorm.DB, channelID string, configured []ChannelModel, upstream []ChannelModel, recentSuccess map[string]bool, checkedAt int64) ([]ChannelModelAvailability, error) {
 	if db == nil {
 		return nil, fmt.Errorf("database handle is nil")
 	}
-	if checkedAt <= 0 {
-		checkedAt = time.Now().Unix()
+	if len(upstream) == 0 {
+		return nil, nil
 	}
-	returned := make(map[string]struct{}, len(upstream))
-	for _, row := range upstream {
-		name := strings.TrimSpace(row.Model)
-		if name == "" {
-			name = strings.TrimSpace(row.UpstreamModel)
-		}
-		if name != "" {
-			returned[name] = struct{}{}
-		}
+	returned := make(map[string]bool, len(upstream))
+	for _, r := range upstream {
+		returned[r.Model] = true
 	}
 	missing := make([]ChannelModelAvailability, 0)
 	err := db.Transaction(func(tx *gorm.DB) error {
-		for _, row := range configured {
-			logical := strings.TrimSpace(row.Model)
-			upstreamName := strings.TrimSpace(row.UpstreamModel)
-			if logical == "" {
-				logical = upstreamName
+		if IsPersonalChannelCandidateID(channelID) {
+			names := make([]string, 0, len(configured))
+			for _, mapping := range configured {
+				names = append(names, mapping.Model)
 			}
+			if err := prunePersonalModelAvailability(tx, channelID, names); err != nil {
+				return err
+			}
+		}
+		for _, mapping := range configured {
+			name := strings.TrimSpace(mapping.Model)
+			upstreamName := strings.TrimSpace(mapping.UpstreamModel)
 			if upstreamName == "" {
-				upstreamName = logical
+				upstreamName = name
 			}
-			if logical == "" {
+			if name == "" {
 				continue
 			}
-			_, exists := returned[upstreamName]
-			state := ChannelModelAvailabilityPresent
-			missingSince := int64(0)
-			if !exists {
-				state = ChannelModelAvailabilityMissing
-				missingSince = checkedAt
-			}
-			current := ChannelModelAvailability{}
-			err := tx.Where("channel_id = ? AND model = ?", strings.TrimSpace(channelID), logical).First(&current).Error
-			if err != nil && err != gorm.ErrRecordNotFound {
+			initial := ChannelModelAvailability{ChannelID: channelID, Model: name, UpstreamModel: upstreamName, State: ChannelModelAvailabilityUnverified}
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&initial).Error; err != nil {
 				return err
 			}
-			if state == ChannelModelAvailabilityMissing && current.State != ChannelModelAvailabilityMissing {
-				missing = append(missing, ChannelModelAvailability{ChannelID: strings.TrimSpace(channelID), Model: logical, UpstreamModel: upstreamName, State: state, CheckedAt: checkedAt, MissingSince: checkedAt})
+			var row ChannelModelAvailability
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("channel_id = ? AND model = ?", channelID, name).Take(&row).Error; err != nil {
+				return err
 			}
-			if state == ChannelModelAvailabilityMissing && current.MissingSince > 0 {
-				missingSince = current.MissingSince
+			if row.CheckedAt >= checkedAt {
+				continue
 			}
-			row := ChannelModelAvailability{ChannelID: strings.TrimSpace(channelID), Model: logical, UpstreamModel: upstreamName, State: state, CheckedAt: checkedAt, MissingSince: missingSince}
+			if row.UpstreamModel != upstreamName {
+				row = initial
+			}
+			previousState := row.State
+			if returned[upstreamName] {
+				row.State = ChannelModelAvailabilityPresent
+				row.MissingSince = 0
+			} else if recentSuccess[upstreamName] {
+				row.State = ChannelModelAvailabilityUnverified
+				row.MissingSince = 0
+			} else {
+				switch row.State {
+				case ChannelModelAvailabilityPresent:
+					row.State = channelModelAvailabilitySuspect
+					row.MissingSince = checkedAt
+				case channelModelAvailabilitySuspect:
+					if healthtrend.BucketStart(checkedAt) > healthtrend.BucketStart(row.MissingSince) {
+						row.State = ChannelModelAvailabilityMissing
+					}
+				}
+			}
+			newlyMissing := row.State == ChannelModelAvailabilityMissing && previousState == channelModelAvailabilitySuspect
+			row.CheckedAt = checkedAt
 			if err := tx.Save(&row).Error; err != nil {
 				return err
+			}
+			if newlyMissing {
+				missing = append(missing, row)
 			}
 		}
 		return nil
 	})
-	return missing, err
+	if err != nil {
+		return nil, err
+	}
+	return missing, nil
 }
 
 func (ChannelProbeObservation) TableName() string { return "channel_probe_observations" }
@@ -175,4 +230,21 @@ func CompleteChannelProbeBucket(db *gorm.DB, channelID string, bucketStart int64
 	return db.Model(&ChannelProbeObservation{}).
 		Where("channel_id = ? AND bucket_start = ? AND state = ?", strings.TrimSpace(channelID), bucketStart, ChannelProbeObservationPending).
 		Updates(map[string]any{"state": state, "message": strings.TrimSpace(message), "completed_at": completedAt}).Error
+}
+
+// Dropping an observation also discards its baseline if the model is later republished.
+func PruneUnpublishedChannelAvailability(db *gorm.DB) error {
+	return db.Where("channel_id NOT LIKE ?", PersonalChannelIDPrefix+"%").
+		Where("NOT EXISTS (?)", db.Model(&ChannelModel{}).Select("1").
+			Where("channel_models.channel_id = channel_model_availability.channel_id AND channel_models.model = channel_model_availability.model").
+			Where("selected = ? AND publish_enabled = ?", true, true)).
+		Delete(&ChannelModelAvailability{}).Error
+}
+
+func prunePersonalModelAvailability(tx *gorm.DB, channelID string, names []string) error {
+	q := tx.Where("channel_id = ?", channelID)
+	if len(names) > 0 {
+		q = q.Where("model NOT IN ?", names)
+	}
+	return q.Delete(&ChannelModelAvailability{}).Error
 }

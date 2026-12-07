@@ -3,6 +3,7 @@ package channel
 import (
 	"context"
 	"math/rand"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -136,9 +137,12 @@ func runChannelHealthProbeScan() {
 		logger.SysError("failed to mark interrupted channel health probes as missed: " + err.Error())
 	}
 	bucketStart := healthtrend.BucketStart(now) - healthtrend.BucketIntervalSeconds
+	if err := model.PruneUnpublishedChannelAvailability(model.DB); err != nil {
+		logger.SysError("failed to prune unpublished model observations: " + err.Error())
+	}
 	rows := make([]model.ChannelModel, 0)
 	if err := model.DB.Model(&model.ChannelModel{}).
-		Where("publish_enabled = ? AND selected = ? AND type = ?", true, true, model.ProviderModelTypeText).
+		Where("publish_enabled = ? AND selected = ?", true, true).
 		Order("channel_id asc, model asc").
 		Find(&rows).Error; err != nil {
 		logger.SysError("channel health probe scan failed: " + err.Error())
@@ -160,7 +164,16 @@ func runChannelHealthProbeScan() {
 		if err != nil || channelRow.Status != model.ChannelStatusEnabled {
 			continue
 		}
-		checkPlatformChannelModelAvailability(channelRow)
+		checkChannelModelAvailability(channelRow, candidates, client.HTTPClient.Do)
+		textCandidates := make([]model.ChannelModel, 0, len(candidates))
+		for _, row := range candidates {
+			if row.Type == model.ProviderModelTypeText {
+				textCandidates = append(textCandidates, row)
+			}
+		}
+		if len(textCandidates) == 0 {
+			continue
+		}
 		if model.LOG_DB != nil {
 			var trafficCount int64
 			if err := model.LOG_DB.Model(&model.Log{}).
@@ -175,7 +188,7 @@ func runChannelHealthProbeScan() {
 				continue
 			}
 		}
-		candidate := candidates[rand.Intn(len(candidates))]
+		candidate := textCandidates[rand.Intn(len(textCandidates))]
 		endpoint, err := selectChannelHealthProbeEndpoint(model.DB, candidate)
 		if err != nil {
 			logger.SysError("failed to select channel health probe endpoint: " + err.Error())
@@ -239,7 +252,11 @@ func schedulePersonalChannelHealthProbes(bucketStart int64, now int64, limit int
 		}
 		personalCandidate, candidateErr := model.ResolvePersonalChannelCandidate(connection.UserId, model.PersonalChannelIDPrefix+connection.Id)
 		if candidateErr == nil {
-			checkPersonalChannelModelAvailability(connection.UserId, connection.Id, personalCandidate)
+			// The public-address-only dialer revalidates the host on every connection;
+			// pagination only adds query parameters to this validated base URL.
+			if client.ValidatePersonalProviderBaseURL(personalCandidate.ResolveAPIBaseURL("")) == nil {
+				checkChannelModelAvailability(&personalCandidate.PlatformChannel, personalCandidate.ChannelModels, client.PersonalProviderHTTPClient.Do)
+			}
 		}
 		channelID := model.PersonalChannelIDPrefix + connection.Id
 		if model.LOG_DB != nil {
@@ -288,26 +305,42 @@ func personalChannelProtocol(protocol string) int {
 	return channel.GetChannelProtocol()
 }
 
-func checkPlatformChannelModelAvailability(channelRow *model.PlatformChannel) {
-	if channelRow == nil || model.DB == nil {
-		return
-	}
-	configured := channelRow.GetChannelModels()
-	if len(configured) == 0 {
-		return
-	}
-	rows, _, err := fetchChannelModelsForAvailability(channelRow.GetProtocol(), channelRow.Key, channelRow.ResolveAPIBaseURL(""), client.HTTPClient.Do)
+func checkChannelModelAvailability(channel *model.PlatformChannel, configured []model.ChannelModel, doRequest func(*http.Request) (*http.Response, error)) {
+	checkedAt := time.Now().Unix()
+	rows, err := fetchChannelModelsForAvailability(channel.GetProtocol(), channel.Key, channel.ResolveAPIBaseURL(""), doRequest)
 	if err != nil || len(rows) == 0 {
 		return
 	}
-	missing, err := model.ReconcileChannelModelAvailability(model.DB, channelRow.Id, configured, rows, time.Now().Unix())
+	var absent []string
+	listed := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		listed[row.Model] = true
+	}
+	for _, mapping := range configured {
+		name := mapping.UpstreamModel
+		if name == "" {
+			name = mapping.Model
+		}
+		if !listed[name] {
+			absent = append(absent, name)
+		}
+	}
+	recentSuccess := make(map[string]bool)
+	if len(absent) > 0 {
+		since := checkedAt - int64(2*channelHealthProbeScanInterval/time.Second)
+		if err := model.LoadSuccessfulChannelModels(model.DB, model.LOG_DB, channel.Id, absent, since, recentSuccess); err != nil {
+			logger.SysError("failed to read channel model health evidence: " + err.Error())
+			return
+		}
+	}
+	missing, err := model.ReconcileChannelModelAvailability(model.DB, channel.Id, configured, rows, recentSuccess, checkedAt)
 	if err != nil {
-		logger.SysError("failed to reconcile upstream channel models: " + err.Error())
+		logger.SysError("failed to reconcile channel model catalogue: " + err.Error())
 		return
 	}
-	for _, item := range missing {
-		if err := monitor.NotifyUpstreamModelMissing(channelRow.Id, channelRow.DisplayName(), item.Model, item.UpstreamModel); err != nil {
-			logger.SysError("failed to send missing upstream model alert: " + err.Error())
+	if len(missing) > 0 {
+		if err := monitor.NotifyChannelCatalogueChange(channel.Id, channel.DisplayName(), missing); err != nil {
+			logger.SysError("failed to send channel catalogue notification: " + err.Error())
 		}
 	}
 }
@@ -332,31 +365,6 @@ func runPersonalChannelHealthProbe(ownerID string, personalID string, row model.
 	}
 	if completeErr := model.CompleteChannelProbeBucket(model.DB, model.PersonalChannelIDPrefix+personalID, bucketStart, state, message, time.Now().Unix()); completeErr != nil {
 		logger.SysError("failed to complete personal channel health probe bucket: " + completeErr.Error())
-	}
-}
-
-func checkPersonalChannelModelAvailability(ownerID string, personalID string, channel *model.ChannelCandidate) {
-	if channel == nil || model.DB == nil {
-		return
-	}
-	connection, err := model.GetPersonalChannel(ownerID, personalID)
-	if err != nil || len(connection.Models) == 0 {
-		return
-	}
-	rows, _, err := fetchChannelModelsForAvailability(channel.GetProtocol(), channel.Key, channel.ResolveAPIBaseURL(""), client.DoPersonalProviderRequest)
-	if err != nil || len(rows) == 0 {
-		return
-	}
-	configured := model.BuildDefaultChannelModelsWithProtocol(connection.Models, channel.GetChannelProtocol())
-	missing, err := model.ReconcileChannelModelAvailability(model.DB, model.PersonalChannelIDPrefix+personalID, configured, rows, time.Now().Unix())
-	if err != nil {
-		logger.SysError("failed to reconcile personal upstream models: " + err.Error())
-		return
-	}
-	for _, item := range missing {
-		if err := monitor.NotifyUpstreamModelMissing(channel.Id, channel.DisplayName(), item.Model, item.UpstreamModel); err != nil {
-			logger.SysError("failed to send personal missing upstream model alert: " + err.Error())
-		}
 	}
 }
 

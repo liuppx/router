@@ -180,16 +180,8 @@ func inferUpstreamModelCardType(item openAIModelCard) string {
 }
 
 func fetchChannelModelsDetailed(protocol, key, baseURL, providerFilter string) ([]model.ChannelModel, channelModelFetchTrace, error) {
-	return fetchChannelModelsDetailedWithRequest(protocol, key, baseURL, providerFilter, client.HTTPClient.Do, true)
-}
-
-func fetchChannelModelsForAvailability(protocol, key, baseURL string, doRequest func(*http.Request) (*http.Response, error)) ([]model.ChannelModel, channelModelFetchTrace, error) {
-	return fetchChannelModelsDetailedWithRequest(protocol, key, baseURL, "", doRequest, false)
-}
-
-func fetchChannelModelsDetailedWithRequest(protocol, key, baseURL, providerFilter string, doRequest func(*http.Request) (*http.Response, error), useOfficialCatalog bool) ([]model.ChannelModel, channelModelFetchTrace, error) {
 	trace := channelModelFetchTrace{}
-	if useOfficialCatalog && usesProviderOfficialModelsForSync(protocol) {
+	if usesProviderOfficialModelsForSync(protocol) {
 		return fetchChannelModelsFromProviderOfficialData(protocol, providerFilter, trace)
 	}
 	trimmedKey := strings.TrimSpace(key)
@@ -207,18 +199,10 @@ func fetchChannelModelsDetailedWithRequest(protocol, key, baseURL, providerFilte
 	if err != nil {
 		return nil, trace, fmt.Errorf("创建请求失败")
 	}
-	switch relaychannel.NormalizeProtocolName(protocol) {
-	case "anthropic":
-		httpReq.Header.Set("x-api-key", trimmedKey)
-		httpReq.Header.Set("anthropic-version", "2023-06-01")
-	case "gemini":
-		httpReq.Header.Set("x-goog-api-key", trimmedKey)
-	default:
-		httpReq.Header.Set("Authorization", "Bearer "+trimmedKey)
-	}
+	setModelsRequestHeaders(httpReq, protocol, trimmedKey)
 	trace.RequestPayload = buildHTTPRequestPayloadForLog(httpReq.Method, modelsURL, httpReq.Header, nil)
 
-	resp, err := doRequest(httpReq)
+	resp, err := client.HTTPClient.Do(httpReq)
 	if err != nil {
 		trace.ResponsePayload = marshalJSONForLog(map[string]any{
 			"error": err.Error(),
@@ -431,4 +415,16 @@ func loadChannelSyncState(protocol string, key string, baseURL string, channelID
 		resolvedChannel.TestModel = strings.TrimSpace(testModel)
 	}
 	return resolvedChannel, keySource, nil
+}
+
+func setModelsRequestHeaders(httpReq *http.Request, protocol, trimmedKey string) {
+	switch relaychannel.NormalizeProtocolName(protocol) {
+	case "anthropic":
+		httpReq.Header.Set("x-api-key", trimmedKey)
+		httpReq.Header.Set("anthropic-version", "2023-06-01")
+	case "gemini":
+		httpReq.Header.Set("x-goog-api-key", trimmedKey)
+	default:
+		httpReq.Header.Set("Authorization", "Bearer "+trimmedKey)
+	}
 }
