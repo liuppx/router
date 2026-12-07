@@ -23,17 +23,21 @@ type ChannelMetricWindow struct {
 }
 
 type ChannelRuntimeMetrics struct {
-	SuccessCount   int64               `json:"success_count"`
-	FailureCount   int64               `json:"failure_count"`
-	RequestCount   int64               `json:"request_count"`
-	SuccessRate    float64             `json:"success_rate"`
-	AvgLatencyMs   int64               `json:"avg_latency_ms"`
-	LastObservedAt int64               `json:"last_observed_at"`
-	PromptTokens   int64               `json:"prompt_tokens"`
-	OutputTokens   int64               `json:"output_tokens"`
-	TotalTokens    int64               `json:"total_tokens"`
-	SpendQuota     int64               `json:"spend_quota"`
-	Points         []healthtrend.Point `json:"points"`
+	SuccessCount      int64               `json:"success_count"`
+	FailureCount      int64               `json:"failure_count"`
+	RequestCount      int64               `json:"request_count"`
+	SuccessRate       float64             `json:"success_rate"`
+	AvgLatencyMs      int64               `json:"avg_latency_ms"`
+	LastObservedAt    int64               `json:"last_observed_at"`
+	PromptTokens      int64               `json:"prompt_tokens"`
+	OutputTokens      int64               `json:"output_tokens"`
+	TotalTokens       int64               `json:"total_tokens"`
+	SpendQuota        int64               `json:"spend_quota"`
+	ProbeCount        int64               `json:"probe_count"`
+	ProbeSuccessCount int64               `json:"probe_success_count"`
+	ProbeFailureCount int64               `json:"probe_failure_count"`
+	ProbeMissedCount  int64               `json:"probe_missed_count"`
+	Points            []healthtrend.Point `json:"points"`
 }
 
 type ChannelRuntimeMetricQuery struct {
@@ -131,7 +135,7 @@ func LoadChannelRuntimeMetrics(query ChannelRuntimeMetricQuery) (map[string]Chan
 		return result, nil
 	}
 
-	bucketExpr := healthtrend.SQLBucketExpressionForInterval(LOG_DB, "created_at", window.IntervalSeconds)
+	bucketExpr := healthtrend.SQLBucketExpression(LOG_DB, "created_at")
 	dbQuery := LOG_DB.Table(EventLogsTableName).
 		Select(fmt.Sprintf(`
 			channel_id,
@@ -170,7 +174,9 @@ func LoadChannelRuntimeMetrics(query ChannelRuntimeMetricQuery) (map[string]Chan
 		return nil, err
 	}
 
-	aggregates := make(map[string][]healthtrend.Aggregate)
+	baseBuckets := make(map[string]map[int64]healthtrend.Aggregate)
+	trafficLatencyTotal := make(map[string]int64)
+	trafficLatencyCount := make(map[string]int64)
 	for _, row := range rows {
 		key := strings.TrimSpace(row.ChannelID)
 		if personalID := strings.TrimSpace(row.PersonalChannelID); personalID != "" {
@@ -186,20 +192,98 @@ func LoadChannelRuntimeMetrics(query ChannelRuntimeMetricQuery) (map[string]Chan
 		metrics.PromptTokens += row.PromptTokens
 		metrics.OutputTokens += row.OutputTokens
 		metrics.SpendQuota += row.SpendQuota
+		metrics.SuccessCount += row.SuccessCount
+		metrics.FailureCount += row.FailureCount
+		metrics.RequestCount += row.SuccessCount + row.FailureCount
+		trafficLatencyTotal[key] += row.LatencyTotal
+		trafficLatencyCount[key] += row.LatencyCount
 		result[key] = metrics
-		aggregates[key] = append(aggregates[key], healthtrend.Aggregate{
+		if baseBuckets[key] == nil {
+			baseBuckets[key] = make(map[int64]healthtrend.Aggregate)
+		}
+		baseBuckets[key][row.BucketStart] = healthtrend.Aggregate{
 			BucketStart: row.BucketStart, SuccessCount: row.SuccessCount, FailureCount: row.FailureCount,
-			LatencyTotal: row.LatencyTotal, LatencyCount: row.LatencyCount, LastObservedAt: row.LastObservedAt,
-		})
+			Source: "traffic", LatencyTotal: row.LatencyTotal, LatencyCount: row.LatencyCount, LastObservedAt: row.LastObservedAt,
+		}
+	}
+	if DB != nil && DB.Migrator().HasTable(&ChannelProbeObservation{}) {
+		type probeRow struct {
+			ChannelID   string `gorm:"column:channel_id"`
+			OwnerID     string `gorm:"column:owner_id"`
+			BucketStart int64  `gorm:"column:bucket_start"`
+			State       string `gorm:"column:state"`
+		}
+		probes := make([]probeRow, 0)
+		probeQuery := DB.Model(&ChannelProbeObservation{}).
+			Select("channel_id, owner_id, bucket_start, state").
+			Where("bucket_start BETWEEN ? AND ?", healthtrend.BucketStart(window.StartAt), window.EndAt)
+		if len(channelIDs) > 0 || len(personalIDs) > 0 {
+			probeChannelIDs := append(append([]string{}, channelIDs...), personalChannelIDs...)
+			probeQuery = probeQuery.Where("channel_id IN ?", probeChannelIDs)
+		}
+		if err := probeQuery.Find(&probes).Error; err != nil {
+			return nil, err
+		}
+		for _, probe := range probes {
+			key := strings.TrimSpace(probe.ChannelID)
+			if strings.TrimSpace(probe.OwnerID) != "" {
+				if userID := strings.TrimSpace(query.UserID); userID != "" && probe.OwnerID != userID {
+					continue
+				}
+				key = PersonalChannelIDPrefix + strings.TrimPrefix(key, PersonalChannelIDPrefix)
+			}
+			if _, ok := result[key]; !ok {
+				continue
+			}
+			if baseBuckets[key] == nil {
+				baseBuckets[key] = make(map[int64]healthtrend.Aggregate)
+			}
+			bucket := baseBuckets[key][probe.BucketStart]
+			bucket.BucketStart = probe.BucketStart
+			bucket.ProbeCount++
+			if bucket.SuccessCount+bucket.FailureCount == 0 {
+				bucket.Source = "probe"
+				switch probe.State {
+				case ChannelProbeObservationSuccess:
+					bucket.ProbeSuccess++
+				case ChannelProbeObservationFailure:
+					bucket.ProbeFailure++
+				case ChannelProbeObservationMissed:
+					bucket.ProbeMissed++
+				}
+			} else {
+				bucket.Source = "mixed"
+				if probe.State == ChannelProbeObservationSuccess {
+					bucket.ProbeSuccess++
+				}
+				if probe.State == ChannelProbeObservationFailure {
+					bucket.ProbeFailure++
+				}
+				if probe.State == ChannelProbeObservationMissed {
+					bucket.ProbeMissed++
+				}
+			}
+			baseBuckets[key][probe.BucketStart] = bucket
+		}
 	}
 	for key, metrics := range result {
-		metrics.Points = healthtrend.BuildPointsForWindow(window.StartAt, window.EndAt, window.IntervalSeconds, aggregates[key])
-		summary := healthtrend.Summarize(metrics.Points)
-		metrics.SuccessCount = summary.SuccessCount
-		metrics.FailureCount = summary.FailureCount
-		metrics.RequestCount = summary.TotalCount
-		metrics.AvgLatencyMs = summary.AvgLatencyMs
-		metrics.LastObservedAt = summary.LastObservedAt
+		aggregates := make([]healthtrend.Aggregate, 0, len(baseBuckets[key]))
+		for _, aggregate := range baseBuckets[key] {
+			aggregates = append(aggregates, aggregate)
+			metrics.ProbeCount += aggregate.ProbeCount
+			metrics.ProbeSuccessCount += aggregate.ProbeSuccess
+			metrics.ProbeFailureCount += aggregate.ProbeFailure
+			metrics.ProbeMissedCount += aggregate.ProbeMissed
+		}
+		metrics.Points = healthtrend.BuildPointsForWindow(window.StartAt, window.EndAt, window.IntervalSeconds, aggregates)
+		if trafficLatencyCount[key] > 0 {
+			metrics.AvgLatencyMs = trafficLatencyTotal[key] / trafficLatencyCount[key]
+		}
+		for _, point := range metrics.Points {
+			if point.LastObservedAt > metrics.LastObservedAt {
+				metrics.LastObservedAt = point.LastObservedAt
+			}
+		}
 		metrics.TotalTokens = metrics.PromptTokens + metrics.OutputTokens
 		if metrics.RequestCount > 0 {
 			metrics.SuccessRate = float64(metrics.SuccessCount) / float64(metrics.RequestCount)
@@ -215,15 +299,31 @@ func LoadChannelRuntimeMetrics(query ChannelRuntimeMetricQuery) (map[string]Chan
 func MergeChannelRuntimeMetrics(window ChannelMetricWindow, values ...ChannelRuntimeMetrics) ChannelRuntimeMetrics {
 	result := emptyChannelRuntimeMetrics(window)
 	aggregates := make([]healthtrend.Aggregate, 0)
+	latencyTotal := int64(0)
+	latencyCount := int64(0)
 	for _, metrics := range values {
+		result.SuccessCount += metrics.SuccessCount
+		result.FailureCount += metrics.FailureCount
+		result.RequestCount += metrics.RequestCount
 		result.PromptTokens += metrics.PromptTokens
 		result.OutputTokens += metrics.OutputTokens
 		result.SpendQuota += metrics.SpendQuota
+		result.ProbeCount += metrics.ProbeCount
+		result.ProbeSuccessCount += metrics.ProbeSuccessCount
+		result.ProbeFailureCount += metrics.ProbeFailureCount
+		result.ProbeMissedCount += metrics.ProbeMissedCount
 		for _, point := range metrics.Points {
+			latencyTotal += point.AvgLatencyMs * point.LatencyCount
+			latencyCount += point.LatencyCount
 			aggregates = append(aggregates, healthtrend.Aggregate{
 				BucketStart:    point.BucketStart,
 				SuccessCount:   point.SuccessCount,
 				FailureCount:   point.FailureCount,
+				ProbeCount:     point.ProbeCount,
+				ProbeSuccess:   point.ProbeSuccessCount,
+				ProbeFailure:   point.ProbeFailureCount,
+				ProbeMissed:    point.ProbeMissedCount,
+				Source:         point.Source,
 				LatencyTotal:   point.AvgLatencyMs * point.LatencyCount,
 				LatencyCount:   point.LatencyCount,
 				LastObservedAt: point.LastObservedAt,
@@ -231,12 +331,14 @@ func MergeChannelRuntimeMetrics(window ChannelMetricWindow, values ...ChannelRun
 		}
 	}
 	result.Points = healthtrend.BuildPointsForWindow(window.StartAt, window.EndAt, window.IntervalSeconds, aggregates)
-	summary := healthtrend.Summarize(result.Points)
-	result.SuccessCount = summary.SuccessCount
-	result.FailureCount = summary.FailureCount
-	result.RequestCount = summary.TotalCount
-	result.AvgLatencyMs = summary.AvgLatencyMs
-	result.LastObservedAt = summary.LastObservedAt
+	if latencyCount > 0 {
+		result.AvgLatencyMs = latencyTotal / latencyCount
+	}
+	for _, point := range result.Points {
+		if point.LastObservedAt > result.LastObservedAt {
+			result.LastObservedAt = point.LastObservedAt
+		}
+	}
 	result.TotalTokens = result.PromptTokens + result.OutputTokens
 	if result.RequestCount > 0 {
 		result.SuccessRate = float64(result.SuccessCount) / float64(result.RequestCount)

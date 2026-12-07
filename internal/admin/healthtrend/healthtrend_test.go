@@ -75,3 +75,21 @@ func TestSummarizePointsWeightsLatencyBySampleCount(t *testing.T) {
 		t.Fatalf("weighted avg latency=%d, want 463", summary.AvgLatencyMs)
 	}
 }
+
+func TestBuildPointsPreservesProbeSourceAlongsideTraffic(t *testing.T) {
+	points := BuildPointsForWindow(1800000000, 1800003599, 3600, []Aggregate{
+		{BucketStart: 1800000000, SuccessCount: 1, ProbeCount: 1, ProbeFailure: 1, Source: "mixed", LastObservedAt: 1800000010},
+		{BucketStart: 1800000300, FailureCount: 1, ProbeCount: 1, ProbeFailure: 1, Source: "probe", LastObservedAt: 1800000310},
+		{BucketStart: 1800000600, ProbeCount: 1, ProbeMissed: 1, Source: "probe", LastObservedAt: 1800000610},
+	})
+	if len(points) != 1 {
+		t.Fatalf("point count = %d, want 1", len(points))
+	}
+	point := points[0]
+	if point.Source != "mixed" || point.SuccessCount != 1 || point.FailureCount != 1 || point.TotalCount != 2 {
+		t.Fatalf("point = %+v, want traffic and probe observations in separate five-minute buckets", point)
+	}
+	if point.ProbeCount != 3 || point.ProbeFailureCount != 2 || point.ProbeMissedCount != 1 || point.State != StateWarning {
+		t.Fatalf("probe fields/state = %+v, want two failed probes, one missed probe and warning summary", point)
+	}
+}

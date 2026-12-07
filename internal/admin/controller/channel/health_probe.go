@@ -1,69 +1,26 @@
 package channel
 
 import (
-	"errors"
+	"context"
+	"math/rand"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/yeying-community/router/common/client"
 	"github.com/yeying-community/router/common/logger"
+	"github.com/yeying-community/router/internal/admin/healthtrend"
 	"github.com/yeying-community/router/internal/admin/model"
+	"github.com/yeying-community/router/internal/admin/monitor"
 	"gorm.io/gorm"
 )
 
 const (
-	channelHealthProbeScanInterval   = 5 * time.Minute
-	channelHealthProbeInitialSilence = 2 * time.Hour
-	channelHealthProbeSuccessSilence = 6 * time.Hour
-	channelHealthProbeFailureRetry   = 15 * time.Minute
-	channelHealthProbeBatchSize      = 10
+	channelHealthProbeScanInterval = 5 * time.Minute
+	channelHealthProbeScanLimit    = 1000
 )
 
 var channelHealthProbeWorkerOnce sync.Once
-
-type channelHealthSignal struct {
-	at     int64
-	failed bool
-}
-
-func latestChannelHealthSignal(db *gorm.DB, logDB *gorm.DB, row model.ChannelModel) (channelHealthSignal, error) {
-	result := channelHealthSignal{}
-	models := model.NormalizeChannelModelIDsPreserveOrder([]string{row.Model, row.UpstreamModel, row.PublishedModel})
-	if logDB != nil && len(models) > 0 {
-		logRow := model.Log{}
-		err := logDB.Model(&model.Log{}).
-			Where("channel_id = ?", strings.TrimSpace(row.ChannelId)).
-			Where("type = ? OR (type = ? AND LOWER(TRIM(relay_error_type)) <> ? AND LOWER(TRIM(relay_error_code)) <> ?)", model.LogTypeConsume, model.LogTypeRelayFailure, "client_abort", "request_aborted").
-			Where("request_model_name IN ? OR actual_model_name IN ? OR model_name IN ?", models, models, models).
-			Order("created_at desc").
-			First(&logRow).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return result, err
-		}
-		if err == nil {
-			result.at = logRow.CreatedAt
-			result.failed = logRow.Type == model.LogTypeRelayFailure &&
-				strings.TrimSpace(strings.ToLower(logRow.RelayErrorType)) != "client_abort" &&
-				strings.TrimSpace(strings.ToLower(logRow.RelayErrorCode)) != "request_aborted"
-		}
-	}
-	if db == nil || len(models) == 0 {
-		return result, nil
-	}
-	testRow := model.ChannelTest{}
-	err := db.Model(&model.ChannelTest{}).
-		Where("channel_id = ? AND model IN ?", strings.TrimSpace(row.ChannelId), models).
-		Order("tested_at desc, round desc").
-		First(&testRow).Error
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return result, err
-	}
-	if err == nil && testRow.TestedAt > result.at {
-		result.at = testRow.TestedAt
-		result.failed = model.NormalizeChannelTestStatus(testRow.Status) != model.ChannelTestStatusSupported || !testRow.Supported
-	}
-	return result, nil
-}
 
 func channelHealthProbeEndpointMatchesModel(row model.ChannelModel, endpointModel string) bool {
 	normalizedEndpointModel := strings.TrimSpace(endpointModel)
@@ -170,48 +127,56 @@ func selectChannelHealthProbeEndpoint(db *gorm.DB, row model.ChannelModel) (stri
 	return compatibleEndpoints[0], nil
 }
 
-func enqueueDueChannelHealthProbes(db *gorm.DB, logDB *gorm.DB, now int64, limit int, enqueue func(string, string, string) (bool, error)) (int, error) {
-	if db == nil || enqueue == nil {
-		return 0, nil
+func runChannelHealthProbeScan() {
+	if model.DB == nil {
+		return
 	}
-	if limit <= 0 {
-		limit = channelHealthProbeBatchSize
+	now := time.Now().Unix()
+	if _, err := model.MarkStaleChannelProbeBucketsMissed(model.DB, now); err != nil {
+		logger.SysError("failed to mark interrupted channel health probes as missed: " + err.Error())
 	}
+	bucketStart := healthtrend.BucketStart(now) - healthtrend.BucketIntervalSeconds
 	rows := make([]model.ChannelModel, 0)
-	if err := db.Model(&model.ChannelModel{}).
+	if err := model.DB.Model(&model.ChannelModel{}).
 		Where("publish_enabled = ? AND selected = ? AND type = ?", true, true, model.ProviderModelTypeText).
-		Order("published_at asc, channel_id asc, model asc").
-		Limit(1000).
+		Order("channel_id asc, model asc").
 		Find(&rows).Error; err != nil {
-		return 0, err
+		logger.SysError("channel health probe scan failed: " + err.Error())
+		return
+	}
+	modelsByChannel := make(map[string][]model.ChannelModel)
+	for _, row := range rows {
+		channelID := strings.TrimSpace(row.ChannelId)
+		if channelID != "" {
+			modelsByChannel[channelID] = append(modelsByChannel[channelID], row)
+		}
 	}
 	created := 0
-	for _, row := range rows {
-		if created >= limit {
+	for channelID, candidates := range modelsByChannel {
+		if created >= channelHealthProbeScanLimit || len(candidates) == 0 {
 			break
 		}
-		signal, err := latestChannelHealthSignal(db, logDB, row)
-		if err != nil {
-			return created, err
-		}
-		due := false
-		if signal.at <= 0 {
-			publishedAt := row.PublishedAt
-			if publishedAt <= 0 {
-				publishedAt = now - int64(channelHealthProbeInitialSilence/time.Second)
-			}
-			due = now-publishedAt >= int64(channelHealthProbeInitialSilence/time.Second)
-		} else {
-			interval := channelHealthProbeSuccessSilence
-			if signal.failed {
-				interval = channelHealthProbeFailureRetry
-			}
-			due = now-signal.at >= int64(interval/time.Second)
-		}
-		if !due {
+		channelRow, err := model.GetChannelById(channelID)
+		if err != nil || channelRow.Status != model.ChannelStatusEnabled {
 			continue
 		}
-		endpoint, err := selectChannelHealthProbeEndpoint(db, row)
+		checkPlatformChannelModelAvailability(channelRow)
+		if model.LOG_DB != nil {
+			var trafficCount int64
+			if err := model.LOG_DB.Model(&model.Log{}).
+				Where("channel_id = ? AND created_at >= ? AND created_at < ?", channelID, bucketStart, bucketStart+healthtrend.BucketIntervalSeconds).
+				Where("type IN ?", []int{model.LogTypeConsume, model.LogTypeRelayFailure}).
+				Where("type <> ? OR ((relay_error_type IS NULL OR LOWER(TRIM(relay_error_type)) <> ?) AND (relay_error_code IS NULL OR LOWER(TRIM(relay_error_code)) <> ?))", model.LogTypeRelayFailure, "client_abort", "request_aborted").
+				Count(&trafficCount).Error; err != nil {
+				logger.SysError("failed to check channel traffic before health probe: " + err.Error())
+				continue
+			}
+			if trafficCount > 0 {
+				continue
+			}
+		}
+		candidate := candidates[rand.Intn(len(candidates))]
+		endpoint, err := selectChannelHealthProbeEndpoint(model.DB, candidate)
 		if err != nil {
 			logger.SysError("failed to select channel health probe endpoint: " + err.Error())
 			continue
@@ -219,28 +184,179 @@ func enqueueDueChannelHealthProbes(db *gorm.DB, logDB *gorm.DB, now int64, limit
 		if endpoint == "" {
 			continue
 		}
-		createdNow, err := enqueue(strings.TrimSpace(row.ChannelId), strings.TrimSpace(row.Model), endpoint)
+		claimed, err := model.ClaimChannelProbeBucket(model.DB, channelID, "", bucketStart, candidate.Model, endpoint, now)
 		if err != nil {
-			logger.SysError("failed to enqueue channel health probe: " + err.Error())
+			logger.SysError("failed to claim channel health probe bucket: " + err.Error())
 			continue
 		}
-		if createdNow {
-			created++
+		if !claimed {
+			continue
 		}
+		created++
+		go func(channelID string, candidate model.ChannelModel, endpoint string, bucketStart int64) {
+			results, runErr := RunChannelModelVerifications(
+				context.Background(), channelID, "automatic_probe", candidate.Model, []string{candidate.Model},
+				[]channelModelTestTargetItem{{Model: candidate.Model, Endpoint: endpoint}}, "", "", "",
+			)
+			state := model.ChannelProbeObservationFailure
+			message := "探测未返回有效结果"
+			if runErr != nil {
+				logger.SysError("automatic channel probe failed: channel=" + channelID + " model=" + candidate.Model + " endpoint=" + endpoint)
+				message = "渠道模型探测失败"
+			} else if len(results) > 0 {
+				if results[0].Supported && model.NormalizeChannelTestStatus(results[0].Status) == model.ChannelTestStatusSupported {
+					state = model.ChannelProbeObservationSuccess
+					message = ""
+				} else {
+					message = "渠道模型探测失败"
+				}
+			}
+			if completeErr := model.CompleteChannelProbeBucket(model.DB, channelID, bucketStart, state, message, time.Now().Unix()); completeErr != nil {
+				logger.SysError("failed to complete channel health probe bucket: " + completeErr.Error())
+			}
+		}(channelID, candidate, endpoint, bucketStart)
 	}
-	return created, nil
-}
-
-func runChannelHealthProbeScan() {
-	created, err := enqueueDueChannelHealthProbes(model.DB, model.LOG_DB, time.Now().Unix(), channelHealthProbeBatchSize, func(channelID string, modelID string, endpoint string) (bool, error) {
-		return scheduleChannelModelVerification(channelID, modelID, endpoint, "automatic_probe")
-	})
-	if err != nil {
-		logger.SysError("channel health probe scan failed: " + err.Error())
-		return
-	}
+	personalCreated := schedulePersonalChannelHealthProbes(bucketStart, now, channelHealthProbeScanLimit-created)
+	created += personalCreated
 	if created > 0 {
 		logger.SysLogf("channel health probe scan scheduled %d verifications", created)
+	}
+}
+
+func schedulePersonalChannelHealthProbes(bucketStart int64, now int64, limit int) int {
+	if model.DB == nil || limit <= 0 {
+		return 0
+	}
+	connections, err := model.ListPersonalChannelsForAdmin()
+	if err != nil {
+		logger.SysError("failed to list personal channels for health probe: " + err.Error())
+		return 0
+	}
+	created := 0
+	for _, connection := range connections {
+		if created >= limit || connection.Status != model.PersonalChannelStatusEnabled || len(connection.Models) == 0 {
+			continue
+		}
+		personalCandidate, candidateErr := model.ResolvePersonalChannelCandidate(connection.UserId, model.PersonalChannelIDPrefix+connection.Id)
+		if candidateErr == nil {
+			checkPersonalChannelModelAvailability(connection.UserId, connection.Id, personalCandidate)
+		}
+		channelID := model.PersonalChannelIDPrefix + connection.Id
+		if model.LOG_DB != nil {
+			var trafficCount int64
+			if err := model.LOG_DB.Model(&model.Log{}).
+				Where("(channel_id = ? OR personal_provider_id = ?) AND created_at >= ? AND created_at < ?", channelID, connection.Id, bucketStart, bucketStart+healthtrend.BucketIntervalSeconds).
+				Where("type IN ?", []int{model.LogTypeConsume, model.LogTypeRelayFailure}).
+				Where("type <> ? OR ((relay_error_type IS NULL OR LOWER(TRIM(relay_error_type)) <> ?) AND (relay_error_code IS NULL OR LOWER(TRIM(relay_error_code)) <> ?))", model.LogTypeRelayFailure, "client_abort", "request_aborted").
+				Count(&trafficCount).Error; err != nil {
+				logger.SysError("failed to check personal channel traffic before health probe: " + err.Error())
+				continue
+			}
+			if trafficCount > 0 {
+				continue
+			}
+		}
+		rows := model.BuildDefaultChannelModelsWithProtocol(connection.Models, personalChannelProtocol(connection.Protocol))
+		if len(rows) == 0 {
+			continue
+		}
+		row := rows[rand.Intn(len(rows))]
+		row.ChannelId = channelID
+		row.Type = model.ProviderModelTypeText
+		row.PublishEnabled = true
+		row.Selected = true
+		endpoint, err := resolveChannelModelTestEndpointForRow(row)
+		if err != nil || endpoint == "" {
+			continue
+		}
+		claimed, err := model.ClaimChannelProbeBucket(model.DB, channelID, connection.UserId, bucketStart, row.Model, endpoint, now)
+		if err != nil {
+			logger.SysError("failed to claim personal channel health probe bucket: " + err.Error())
+			continue
+		}
+		if !claimed {
+			continue
+		}
+		created++
+		go runPersonalChannelHealthProbe(connection.UserId, connection.Id, row, endpoint, bucketStart)
+	}
+	return created
+}
+
+func personalChannelProtocol(protocol string) int {
+	channel := model.PlatformChannel{Protocol: strings.TrimSpace(protocol)}
+	return channel.GetChannelProtocol()
+}
+
+func checkPlatformChannelModelAvailability(channelRow *model.PlatformChannel) {
+	if channelRow == nil || model.DB == nil {
+		return
+	}
+	configured := channelRow.GetChannelModels()
+	if len(configured) == 0 {
+		return
+	}
+	rows, _, err := fetchChannelModelsForAvailability(channelRow.GetProtocol(), channelRow.Key, channelRow.ResolveAPIBaseURL(""), client.HTTPClient.Do)
+	if err != nil || len(rows) == 0 {
+		return
+	}
+	missing, err := model.ReconcileChannelModelAvailability(model.DB, channelRow.Id, configured, rows, time.Now().Unix())
+	if err != nil {
+		logger.SysError("failed to reconcile upstream channel models: " + err.Error())
+		return
+	}
+	for _, item := range missing {
+		if err := monitor.NotifyUpstreamModelMissing(channelRow.Id, channelRow.DisplayName(), item.Model, item.UpstreamModel); err != nil {
+			logger.SysError("failed to send missing upstream model alert: " + err.Error())
+		}
+	}
+}
+
+func runPersonalChannelHealthProbe(ownerID string, personalID string, row model.ChannelModel, endpoint string, bucketStart int64) {
+	channel, err := model.ResolvePersonalChannelCandidate(ownerID, model.PersonalChannelIDPrefix+personalID)
+	state := model.ChannelProbeObservationFailure
+	message := "个人渠道探测未完成"
+	if err == nil && channel != nil {
+		ctx, cancel := context.WithTimeout(withChannelHealthProbeContext(context.Background()), channelModelTestTaskTimeout)
+		defer cancel()
+		row.Endpoint = endpoint
+		result, _ := runSingleChannelModelTestWithContextAndStream(ctx, &channel.PlatformChannel, row, nil, "", imageEditTestInput{}, "")
+		if result.Supported && model.NormalizeChannelTestStatus(result.Status) == model.ChannelTestStatusSupported {
+			state = model.ChannelProbeObservationSuccess
+			message = ""
+		} else {
+			message = "个人渠道上游探测失败"
+		}
+	} else if err != nil {
+		message = "个人渠道配置或凭据不可用"
+	}
+	if completeErr := model.CompleteChannelProbeBucket(model.DB, model.PersonalChannelIDPrefix+personalID, bucketStart, state, message, time.Now().Unix()); completeErr != nil {
+		logger.SysError("failed to complete personal channel health probe bucket: " + completeErr.Error())
+	}
+}
+
+func checkPersonalChannelModelAvailability(ownerID string, personalID string, channel *model.ChannelCandidate) {
+	if channel == nil || model.DB == nil {
+		return
+	}
+	connection, err := model.GetPersonalChannel(ownerID, personalID)
+	if err != nil || len(connection.Models) == 0 {
+		return
+	}
+	rows, _, err := fetchChannelModelsForAvailability(channel.GetProtocol(), channel.Key, channel.ResolveAPIBaseURL(""), client.DoPersonalProviderRequest)
+	if err != nil || len(rows) == 0 {
+		return
+	}
+	configured := model.BuildDefaultChannelModelsWithProtocol(connection.Models, channel.GetChannelProtocol())
+	missing, err := model.ReconcileChannelModelAvailability(model.DB, model.PersonalChannelIDPrefix+personalID, configured, rows, time.Now().Unix())
+	if err != nil {
+		logger.SysError("failed to reconcile personal upstream models: " + err.Error())
+		return
+	}
+	for _, item := range missing {
+		if err := monitor.NotifyUpstreamModelMissing(channel.Id, channel.DisplayName(), item.Model, item.UpstreamModel); err != nil {
+			logger.SysError("failed to send personal missing upstream model alert: " + err.Error())
+		}
 	}
 }
 

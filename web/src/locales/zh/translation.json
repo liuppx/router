@@ -4803,6 +4803,8 @@
       "endpoint": "端点故障"
     },
     "runtime_faults": "运行时故障 {{count}} 个",
+    "missing_upstream_model": "模型缺失 {{count}} 个渠道",
+    "missing_upstream_model_hint": "上游模型目录中缺少该模型，已向管理员发送告警，涉及 {{count}} 个渠道。",
     "source": {
       "traffic": "真实调用",
       "probe": "渠道检测",
@@ -4824,6 +4826,8 @@
       "total_count": "样本数",
       "pass_rate": "成功率",
       "avg_latency": "平均延迟",
+      "probes": "后台探测",
+      "missed_probes": "漏检",
       "no_sample": "该时间窗口暂无调用或健康检测样本",
       "summary": {
         "bucket": "每个格子统计 5 分钟内真实请求或健康检测的成功、失败和平均延迟。"

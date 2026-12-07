@@ -139,6 +139,13 @@ func renameChannelPersistenceTables(tx *gorm.DB) error {
 func runMainVersionedMigrations(db *gorm.DB) error {
 	migrations := []versionedMigration{
 		{
+			Version:     "202612071200_channel_probe_observations",
+			Description: "persist idempotent five-minute channel health probe observations",
+			Up: func(tx *gorm.DB) error {
+				return tx.AutoMigrate(&ChannelProbeObservation{}, &ChannelModelAvailability{})
+			},
+		},
+		{
 			Version:     "202612011000_channel_circuit_breaker_recovery_target",
 			Description: "persist normalized insufficient-balance recovery target and probe state",
 			Up: func(tx *gorm.DB) error {

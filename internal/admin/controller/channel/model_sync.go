@@ -39,6 +39,12 @@ type openAIModelsResponse struct {
 	} `json:"error,omitempty"`
 }
 
+type geminiModelsResponse struct {
+	Models []struct {
+		Name string `json:"name"`
+	} `json:"models"`
+}
+
 type channelModelFetchTrace struct {
 	ModelsURL       string
 	RequestPayload  string
@@ -56,6 +62,11 @@ func resolveModelsURL(baseURL string, protocol string) string {
 		return resolvedBaseURL + "/compatible-mode/v1/models"
 	case "deepseek":
 		return deepseek.ModelsURL(resolvedBaseURL)
+	case "gemini":
+		if strings.HasSuffix(strings.ToLower(resolvedBaseURL), "/v1beta") || strings.HasSuffix(strings.ToLower(resolvedBaseURL), "/v1") {
+			return resolvedBaseURL + "/models"
+		}
+		return resolvedBaseURL + "/v1beta/models"
 	}
 	lower := strings.ToLower(resolvedBaseURL)
 	if strings.HasSuffix(lower, "/v1") ||
@@ -169,8 +180,16 @@ func inferUpstreamModelCardType(item openAIModelCard) string {
 }
 
 func fetchChannelModelsDetailed(protocol, key, baseURL, providerFilter string) ([]model.ChannelModel, channelModelFetchTrace, error) {
+	return fetchChannelModelsDetailedWithRequest(protocol, key, baseURL, providerFilter, client.HTTPClient.Do, true)
+}
+
+func fetchChannelModelsForAvailability(protocol, key, baseURL string, doRequest func(*http.Request) (*http.Response, error)) ([]model.ChannelModel, channelModelFetchTrace, error) {
+	return fetchChannelModelsDetailedWithRequest(protocol, key, baseURL, "", doRequest, false)
+}
+
+func fetchChannelModelsDetailedWithRequest(protocol, key, baseURL, providerFilter string, doRequest func(*http.Request) (*http.Response, error), useOfficialCatalog bool) ([]model.ChannelModel, channelModelFetchTrace, error) {
 	trace := channelModelFetchTrace{}
-	if usesProviderOfficialModelsForSync(protocol) {
+	if useOfficialCatalog && usesProviderOfficialModelsForSync(protocol) {
 		return fetchChannelModelsFromProviderOfficialData(protocol, providerFilter, trace)
 	}
 	trimmedKey := strings.TrimSpace(key)
@@ -192,12 +211,14 @@ func fetchChannelModelsDetailed(protocol, key, baseURL, providerFilter string) (
 	case "anthropic":
 		httpReq.Header.Set("x-api-key", trimmedKey)
 		httpReq.Header.Set("anthropic-version", "2023-06-01")
+	case "gemini":
+		httpReq.Header.Set("x-goog-api-key", trimmedKey)
 	default:
 		httpReq.Header.Set("Authorization", "Bearer "+trimmedKey)
 	}
 	trace.RequestPayload = buildHTTPRequestPayloadForLog(httpReq.Method, modelsURL, httpReq.Header, nil)
 
-	resp, err := client.HTTPClient.Do(httpReq)
+	resp, err := doRequest(httpReq)
 	if err != nil {
 		trace.ResponsePayload = marshalJSONForLog(map[string]any{
 			"error": err.Error(),
@@ -214,8 +235,27 @@ func fetchChannelModelsDetailed(protocol, key, baseURL, providerFilter string) (
 	trace.ResponsePayload = buildHTTPResponsePayloadForLog(resp.StatusCode, resp.Header, body)
 
 	var parsed openAIModelsResponse
-	if err := json.Unmarshal(body, &parsed); err != nil {
-		return nil, trace, fmt.Errorf("解析模型列表失败")
+	modelCandidates := make([]string, 0)
+	modelTypes := make(map[string]string)
+	if relaychannel.NormalizeProtocolName(protocol) == "gemini" {
+		var geminiParsed geminiModelsResponse
+		if err := json.Unmarshal(body, &geminiParsed); err != nil {
+			return nil, trace, fmt.Errorf("解析模型列表失败")
+		}
+		for _, item := range geminiParsed.Models {
+			name := strings.TrimPrefix(strings.TrimSpace(item.Name), "models/")
+			modelCandidates = append(modelCandidates, name)
+			modelTypes[name] = model.ProviderModelTypeText
+		}
+	} else {
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			return nil, trace, fmt.Errorf("解析模型列表失败")
+		}
+		for _, item := range parsed.Data {
+			id := strings.TrimSpace(item.ID)
+			modelCandidates = append(modelCandidates, id)
+			modelTypes[id] = inferUpstreamModelCardType(item)
+		}
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		message := fmt.Sprintf("模型列表请求失败（HTTP %d）", resp.StatusCode)
@@ -225,24 +265,16 @@ func fetchChannelModelsDetailed(protocol, key, baseURL, providerFilter string) (
 		return nil, trace, fmt.Errorf("%s", message)
 	}
 
-	modelCandidates := make([]string, 0, len(parsed.Data))
-	for _, item := range parsed.Data {
-		id := strings.TrimSpace(item.ID)
-		if id == "" {
-			continue
-		}
-		modelCandidates = append(modelCandidates, id)
-	}
+	modelCandidates = model.NormalizeChannelModelIDsPreserveOrder(modelCandidates)
 	providerByModel, err := model.LoadUniqueProviderMapByModels(modelCandidates)
 	if err != nil {
 		return nil, trace, fmt.Errorf("加载供应商模型信息失败: %w", err)
 	}
 
 	provider := commonutils.NormalizeProvider(providerFilter)
-	seen := make(map[string]struct{}, len(parsed.Data))
-	modelRows := make([]model.ChannelModel, 0, len(parsed.Data))
-	for _, item := range parsed.Data {
-		id := strings.TrimSpace(item.ID)
+	seen := make(map[string]struct{}, len(modelCandidates))
+	modelRows := make([]model.ChannelModel, 0, len(modelCandidates))
+	for _, id := range modelCandidates {
 		if id == "" {
 			continue
 		}
@@ -260,11 +292,15 @@ func fetchChannelModelsDetailed(protocol, key, baseURL, providerFilter string) (
 			continue
 		}
 		seen[id] = struct{}{}
+		modelType := modelTypes[id]
+		if modelType == "" {
+			modelType = model.ProviderModelTypeText
+		}
 		modelRows = append(modelRows, model.ChannelModel{
 			Model:         id,
 			UpstreamModel: id,
 			Provider:      resolvedProvider,
-			Type:          inferUpstreamModelCardType(item),
+			Type:          modelType,
 			Selected:      false,
 		})
 	}
