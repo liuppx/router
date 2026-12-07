@@ -4803,6 +4803,8 @@
       "endpoint": "Endpoint fault"
     },
     "runtime_faults": "{{count}} runtime fault(s)",
+    "missing_upstream_model": "Missing on {{count}} channel(s)",
+    "missing_upstream_model_hint": "The upstream model catalogue no longer lists this model. An administrator was alerted for {{count}} channel(s).",
     "source": {
       "traffic": "Live traffic",
       "probe": "Channel probe",
@@ -4824,6 +4826,8 @@
       "total_count": "Samples",
       "pass_rate": "Success Rate",
       "avg_latency": "Average Latency",
+      "probes": "Background probes",
+      "missed_probes": "Missed probes",
       "no_sample": "No call or health-check sample in this time window",
       "summary": {
         "bucket": "Each cell summarizes real request or health-check successes, failures, and average latency within 5 minutes."

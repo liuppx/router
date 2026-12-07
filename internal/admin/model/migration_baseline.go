@@ -28,6 +28,7 @@ func runMainBaselineMigrationWithDB(tx *gorm.DB) error {
 		&ChannelModel{},
 		&ChannelModelPriceComponent{},
 		&ChannelTest{},
+		&ChannelProbeObservation{},
 		&TopupOrder{},
 		&AsyncTask{},
 		&UserTask{},

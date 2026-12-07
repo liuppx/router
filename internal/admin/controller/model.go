@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -108,28 +109,29 @@ type UserModelStatusPoint = healthtrend.Point
 const userModelStatusFreshnessSeconds int64 = 2 * 60 * 60
 
 type UserModelStatusItem struct {
-	Model               string                  `json:"model"`
-	Provider            string                  `json:"provider"`
-	Tags                []string                `json:"tags"`
-	SupportedEndpoints  []string                `json:"supported_endpoints"`
-	LifecycleStatus     string                  `json:"lifecycle_status"`
-	AvailabilityStatus  string                  `json:"availability_status"`
-	HealthLevel         string                  `json:"health_level"`
-	HealthScore         int                     `json:"health_score"`
-	HealthSource        string                  `json:"health_source"`
-	ObservationState    string                  `json:"observation_state"`
-	ChannelCount        int                     `json:"channel_count"`
-	ChannelIDs          []string                `json:"channel_ids,omitempty"`
-	TestedChannelCount  int                     `json:"tested_channel_count"`
-	TestedEndpointCount int                     `json:"tested_endpoint_count"`
-	SupportedCount      int                     `json:"supported_count"`
-	UnsupportedCount    int                     `json:"unsupported_count"`
-	PassRate            float64                 `json:"pass_rate"`
-	AvgLatencyMs        int64                   `json:"avg_latency_ms"`
-	LastSignalAt        int64                   `json:"last_signal_at"`
-	RuntimeFaultCount   int                     `json:"runtime_fault_count"`
-	RuntimeFaults       []UserModelRuntimeFault `json:"runtime_faults,omitempty"`
-	HealthPoints        []UserModelStatusPoint  `json:"health_points"`
+	Model                       string                  `json:"model"`
+	Provider                    string                  `json:"provider"`
+	Tags                        []string                `json:"tags"`
+	SupportedEndpoints          []string                `json:"supported_endpoints"`
+	LifecycleStatus             string                  `json:"lifecycle_status"`
+	AvailabilityStatus          string                  `json:"availability_status"`
+	HealthLevel                 string                  `json:"health_level"`
+	HealthScore                 int                     `json:"health_score"`
+	HealthSource                string                  `json:"health_source"`
+	ObservationState            string                  `json:"observation_state"`
+	ChannelCount                int                     `json:"channel_count"`
+	ChannelIDs                  []string                `json:"channel_ids,omitempty"`
+	TestedChannelCount          int                     `json:"tested_channel_count"`
+	TestedEndpointCount         int                     `json:"tested_endpoint_count"`
+	SupportedCount              int                     `json:"supported_count"`
+	UnsupportedCount            int                     `json:"unsupported_count"`
+	PassRate                    float64                 `json:"pass_rate"`
+	AvgLatencyMs                int64                   `json:"avg_latency_ms"`
+	LastSignalAt                int64                   `json:"last_signal_at"`
+	RuntimeFaultCount           int                     `json:"runtime_fault_count"`
+	RuntimeFaults               []UserModelRuntimeFault `json:"runtime_faults,omitempty"`
+	MissingUpstreamChannelCount int                     `json:"missing_upstream_channel_count"`
+	HealthPoints                []UserModelStatusPoint  `json:"health_points"`
 }
 
 type UserModelRuntimeFault struct {
@@ -1224,101 +1226,19 @@ func loadUserModelStatusTrafficRows(channelIDs []string, modelNames []string, si
 	return rows, nil
 }
 
-func loadUserModelStatusTestRows(channelIDs []string, modelNames []string) (map[string][]model.ChannelTest, error) {
-	result := make(map[string][]model.ChannelTest)
-	normalizedChannelIDs := model.NormalizeChannelModelIDsPreserveOrder(channelIDs)
-	normalizedModels := model.NormalizeChannelModelIDsPreserveOrder(modelNames)
-	if len(normalizedChannelIDs) == 0 || len(normalizedModels) == 0 {
-		return result, nil
-	}
-	rows := make([]model.ChannelTest, 0)
-	if err := model.DB.Model(&model.ChannelTest{}).
-		Where("channel_id IN ? AND model IN ?", normalizedChannelIDs, normalizedModels).
-		Order("tested_at desc, round desc, sort_order asc, endpoint asc").
-		Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	normalizedRows := model.NormalizeChannelTestRows(rows)
-	sort.SliceStable(normalizedRows, func(i, j int) bool {
-		if normalizedRows[i].Model != normalizedRows[j].Model {
-			return normalizedRows[i].Model < normalizedRows[j].Model
-		}
-		if normalizedRows[i].TestedAt != normalizedRows[j].TestedAt {
-			return normalizedRows[i].TestedAt > normalizedRows[j].TestedAt
-		}
-		if normalizedRows[i].Round != normalizedRows[j].Round {
-			return normalizedRows[i].Round > normalizedRows[j].Round
-		}
-		return normalizedRows[i].Endpoint < normalizedRows[j].Endpoint
-	})
-	for _, row := range normalizedRows {
-		modelName := strings.TrimSpace(row.Model)
-		if modelName == "" {
-			continue
-		}
-		result[modelName] = append(result[modelName], row)
-	}
-	return result, nil
-}
-
-func buildUserModelStatusTestHealthAggregates(nowTs int64, rows []model.ChannelTest) []healthtrend.Aggregate {
-	start := healthtrend.WindowStart(nowTs)
-	if start <= 0 || len(rows) == 0 {
-		return []healthtrend.Aggregate{}
-	}
-	byBucket := make(map[int64]*healthtrend.Aggregate)
-	for _, row := range rows {
-		if row.TestedAt < start || row.TestedAt > nowTs {
-			continue
-		}
-		bucketStart := healthtrend.BucketStart(row.TestedAt)
-		if bucketStart <= 0 {
-			continue
-		}
-		agg := byBucket[bucketStart]
-		if agg == nil {
-			agg = &healthtrend.Aggregate{BucketStart: bucketStart}
-			byBucket[bucketStart] = agg
-		}
-		switch model.NormalizeChannelTestStatus(row.Status) {
-		case model.ChannelTestStatusSupported:
-			if row.Supported {
-				agg.SuccessCount++
-			} else {
-				agg.FailureCount++
-			}
-		case model.ChannelTestStatusSkipped:
-			// Encode skipped probes as mixed signal so the health strip shows
-			// a warning point without counting it as a hard unsupported result.
-			agg.SuccessCount++
-			agg.FailureCount++
-		default:
-			agg.FailureCount++
-		}
-		if row.LatencyMs > 0 {
-			agg.LatencyTotal += row.LatencyMs
-			agg.LatencyCount++
-		}
-		if row.TestedAt > agg.LastObservedAt {
-			agg.LastObservedAt = row.TestedAt
-		}
-	}
-	result := make([]healthtrend.Aggregate, 0, len(byBucket))
-	for _, agg := range byBucket {
-		if agg != nil {
-			result = append(result, *agg)
-		}
-	}
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].BucketStart < result[j].BucketStart
-	})
-	return result
-}
-
 func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error) {
 	resolved, err := buildPublishedModelStatusAvailableModels(ginRequestContext(c))
 	if err != nil {
 		return UserModelStatusPayload{}, err
+	}
+	personalConnections := []model.PersonalChannel{}
+	userID := strings.TrimSpace(c.GetString(ctxkey.Id))
+	if userID != "" && model.DB != nil && model.DB.Migrator().HasTable(&model.PersonalChannel{}) {
+		personalConnections, err = model.ListPersonalChannels(userID)
+		if err != nil {
+			return UserModelStatusPayload{}, err
+		}
+		resolved = addPersonalChannelModels(resolved, personalConnections, nil)
 	}
 	modelNames := resolved.ModelNames
 	providerByModel, err := loadRequestProviderMap(resolved)
@@ -1377,16 +1297,39 @@ func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error)
 			}
 		}
 	}
+	personalChannelIDsByModel := make(map[string][]string)
+	for _, connection := range personalConnections {
+		if connection.Status != model.PersonalChannelStatusEnabled {
+			continue
+		}
+		channelID := model.PersonalChannelIDPrefix + connection.Id
+		for _, modelName := range connection.Models {
+			modelName = strings.TrimSpace(modelName)
+			if modelName == "" {
+				continue
+			}
+			personalChannelIDsByModel[modelName] = append(personalChannelIDsByModel[modelName], channelID)
+			if _, exists := seenChannelIDs[channelID]; !exists {
+				seenChannelIDs[channelID] = struct{}{}
+				channelIDs = append(channelIDs, channelID)
+			}
+		}
+	}
+	for modelName, ids := range personalChannelIDsByModel {
+		channelIDsByModel[modelName] = model.NormalizeChannelModelIDsPreserveOrder(append(channelIDsByModel[modelName], ids...))
+		if channelIDSetByModel[modelName] == nil {
+			channelIDSetByModel[modelName] = make(map[string]struct{})
+		}
+		for _, channelID := range ids {
+			channelIDSetByModel[modelName][channelID] = struct{}{}
+		}
+	}
 
 	testModelNames := make([]string, 0, len(modelNames))
 	for _, modelName := range modelNames {
 		testModelNames = append(testModelNames, testModelCandidatesByModel[modelName]...)
 	}
 	testModelNames = model.NormalizeChannelModelIDsPreserveOrder(testModelNames)
-	testsByModel, err := loadUserModelStatusTestRows(channelIDs, testModelNames)
-	if err != nil {
-		return UserModelStatusPayload{}, err
-	}
 	nowTs := helper.GetTimestamp()
 	trafficRows, err := loadUserModelStatusTrafficRows(
 		channelIDs,
@@ -1396,11 +1339,33 @@ func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error)
 	if err != nil {
 		return UserModelStatusPayload{}, err
 	}
+	probeRowsByChannel := make(map[string][]model.ChannelProbeObservation)
+	if model.DB.Migrator().HasTable(&model.ChannelProbeObservation{}) && len(channelIDs) > 0 {
+		probeRows := make([]model.ChannelProbeObservation, 0)
+		if err := model.DB.Where("channel_id IN ? AND bucket_start >= ? AND bucket_start <= ?", channelIDs, healthtrend.WindowStart(nowTs), nowTs).
+			Order("bucket_start asc, channel_id asc").Find(&probeRows).Error; err != nil {
+			return UserModelStatusPayload{}, err
+		}
+		for _, row := range probeRows {
+			probeRowsByChannel[row.ChannelID] = append(probeRowsByChannel[row.ChannelID], row)
+		}
+	}
+	missingUpstreamByModel := make(map[string]map[string]struct{})
+	if model.DB.Migrator().HasTable(&model.ChannelModelAvailability{}) && len(channelIDs) > 0 {
+		missingRows := make([]model.ChannelModelAvailability, 0)
+		if err := model.DB.Where("channel_id IN ? AND state = ?", channelIDs, model.ChannelModelAvailabilityMissing).Find(&missingRows).Error; err != nil {
+			return UserModelStatusPayload{}, err
+		}
+		for _, row := range missingRows {
+			if missingUpstreamByModel[row.Model] == nil {
+				missingUpstreamByModel[row.Model] = make(map[string]struct{})
+			}
+			missingUpstreamByModel[row.Model][row.ChannelID] = struct{}{}
+		}
+	}
 
 	items := make([]UserModelStatusItem, 0, len(modelNames))
 	for _, modelName := range modelNames {
-		latencyTotal := int64(0)
-		latencyCount := int64(0)
 		testedChannels := make(map[string]struct{})
 		testedEndpoints := make(map[string]struct{})
 		// Reuse the same normalized (deduped, order-preserving) channel id list
@@ -1434,7 +1399,14 @@ func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error)
 		for _, candidate := range model.NormalizeChannelModelIDsPreserveOrder(testModelCandidatesByModel[modelName]) {
 			candidateSet[candidate] = struct{}{}
 		}
-		trafficAggregates := make([]healthtrend.Aggregate, 0)
+		missingChannels := make(map[string]struct{})
+		for candidate := range candidateSet {
+			for channelID := range missingUpstreamByModel[candidate] {
+				missingChannels[channelID] = struct{}{}
+			}
+		}
+		item.MissingUpstreamChannelCount = len(missingChannels)
+		trafficByChannelBucket := make(map[string]healthtrend.Aggregate)
 		for _, row := range trafficRows {
 			channelID := strings.TrimSpace(row.ChannelID)
 			if _, ok := channelIDSetByModel[modelName][channelID]; !ok {
@@ -1453,80 +1425,116 @@ func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error)
 			if channelID != "" && row.SuccessCount+row.FailureCount > 0 {
 				testedChannels[channelID] = struct{}{}
 			}
-			trafficAggregates = append(trafficAggregates, row.aggregate())
+			key := channelID + "::" + strconv.FormatInt(row.BucketStart, 10)
+			aggregate := trafficByChannelBucket[key]
+			aggregate.BucketStart = row.BucketStart
+			aggregate.SuccessCount += row.SuccessCount
+			aggregate.FailureCount += row.FailureCount
+			aggregate.LatencyTotal += row.LatencyTotal
+			aggregate.LatencyCount += row.LatencyCount
+			aggregate.Source = "traffic"
+			if row.LastObservedAt > aggregate.LastObservedAt {
+				aggregate.LastObservedAt = row.LastObservedAt
+			}
+			trafficByChannelBucket[key] = aggregate
 		}
-		item.HealthPoints = healthtrend.BuildPoints(nowTs, trafficAggregates)
-		trafficSummary := healthtrend.Summarize(item.HealthPoints)
-		if trafficSummary.TotalCount > 0 {
-			item.HealthSource = "traffic"
-			item.SupportedCount = int(trafficSummary.SuccessCount)
-			item.UnsupportedCount = int(trafficSummary.FailureCount)
-			item.AvgLatencyMs = trafficSummary.AvgLatencyMs
-			item.LastSignalAt = trafficSummary.LastObservedAt
+		modelAggregatesByBucket := make(map[int64]healthtrend.Aggregate)
+		for key, aggregate := range trafficByChannelBucket {
+			parts := strings.SplitN(key, "::", 2)
+			channelID := parts[0]
+			_ = channelID
+			combined := modelAggregatesByBucket[aggregate.BucketStart]
+			combined.BucketStart = aggregate.BucketStart
+			combined.SuccessCount += aggregate.SuccessCount
+			combined.FailureCount += aggregate.FailureCount
+			combined.LatencyTotal += aggregate.LatencyTotal
+			combined.LatencyCount += aggregate.LatencyCount
+			combined.LastObservedAt = max(combined.LastObservedAt, aggregate.LastObservedAt)
+			combined.Source = "traffic"
+			modelAggregatesByBucket[aggregate.BucketStart] = combined
+			if aggregate.SuccessCount+aggregate.FailureCount > 0 {
+				testedChannels[channelID] = struct{}{}
+			}
 		}
-		modelTestRows := make([]model.ChannelTest, 0)
-		for _, testModelName := range model.NormalizeChannelModelIDsPreserveOrder(testModelCandidatesByModel[modelName]) {
-			for _, row := range testsByModel[testModelName] {
-				if _, ok := channelIDSetByModel[modelName][strings.TrimSpace(row.ChannelId)]; !ok {
+		probeSuccess, probeFailure := 0, 0
+		for channelID := range channelIDSetByModel[modelName] {
+			trafficBuckets := make(map[int64]struct{})
+			for key, aggregate := range trafficByChannelBucket {
+				if strings.HasPrefix(key, channelID+"::") && aggregate.SuccessCount+aggregate.FailureCount > 0 {
+					trafficBuckets[aggregate.BucketStart] = struct{}{}
+				}
+			}
+			for _, probe := range probeRowsByChannel[channelID] {
+				if _, upstreamModelMissing := missingChannels[channelID]; upstreamModelMissing {
 					continue
 				}
-				modelTestRows = append(modelTestRows, row)
-			}
-		}
-		if trafficSummary.TotalCount == 0 {
-			testAggregates := buildUserModelStatusTestHealthAggregates(nowTs, modelTestRows)
-			if len(testAggregates) > 0 {
-				item.HealthSource = "probe"
-				item.HealthPoints = healthtrend.BuildPoints(nowTs, testAggregates)
-				item.LastSignalAt = healthtrend.Summarize(item.HealthPoints).LastObservedAt
-			}
-		}
-		sort.SliceStable(modelTestRows, func(i, j int) bool {
-			if modelTestRows[i].TestedAt != modelTestRows[j].TestedAt {
-				return modelTestRows[i].TestedAt > modelTestRows[j].TestedAt
-			}
-			if modelTestRows[i].Round != modelTestRows[j].Round {
-				return modelTestRows[i].Round > modelTestRows[j].Round
-			}
-			return modelTestRows[i].Endpoint < modelTestRows[j].Endpoint
-		})
-		if trafficSummary.TotalCount == 0 {
-			for _, row := range modelTestRows {
-				if row.TestedAt < nowTs-userModelStatusFreshnessSeconds {
+				if probe.CompletedAt <= 0 || probe.CompletedAt < nowTs-userModelStatusFreshnessSeconds {
 					continue
 				}
-				channelID := strings.TrimSpace(row.ChannelId)
-				if channelID != "" {
-					testedChannels[channelID] = struct{}{}
-				}
-				endpoint := model.NormalizeRequestedChannelModelEndpoint(row.Endpoint)
-				if endpoint != "" {
-					testedEndpoints[endpoint] = struct{}{}
-				}
-				if row.TestedAt > item.LastSignalAt {
-					item.LastSignalAt = row.TestedAt
-				}
-				switch model.NormalizeChannelTestStatus(row.Status) {
-				case model.ChannelTestStatusSupported:
-					if row.Supported {
-						item.SupportedCount++
-					} else {
-						item.UnsupportedCount++
+				if _, hasTraffic := trafficBuckets[probe.BucketStart]; hasTraffic {
+					aggregate := modelAggregatesByBucket[probe.BucketStart]
+					aggregate.BucketStart = probe.BucketStart
+					aggregate.Source = "mixed"
+					aggregate.ProbeCount++
+					if probe.State == model.ChannelProbeObservationSuccess {
+						aggregate.ProbeSuccess++
 					}
-				case model.ChannelTestStatusSkipped:
-					// Skipped tests are surfaced as warning points but should not count
-					// as hard unsupported assertions.
-				default:
-					item.UnsupportedCount++
+					if probe.State == model.ChannelProbeObservationFailure {
+						aggregate.ProbeFailure++
+					}
+				if probe.State == model.ChannelProbeObservationMissed {
+					aggregate.ProbeMissed++
 				}
-				if row.LatencyMs > 0 {
-					latencyTotal += row.LatencyMs
-					latencyCount++
+					modelAggregatesByBucket[probe.BucketStart] = aggregate
+					continue
+				}
+				aggregate := modelAggregatesByBucket[probe.BucketStart]
+				aggregate.BucketStart = probe.BucketStart
+				aggregate.Source = "probe"
+				aggregate.ProbeCount++
+				if probe.State == model.ChannelProbeObservationSuccess {
+					aggregate.SuccessCount++
+					aggregate.ProbeSuccess++
+					probeSuccess++
+				}
+				if probe.State == model.ChannelProbeObservationFailure {
+					aggregate.FailureCount++
+					aggregate.ProbeFailure++
+					probeFailure++
+				}
+				if probe.State == model.ChannelProbeObservationMissed {
+					aggregate.ProbeMissed++
+				}
+				if probe.CompletedAt > aggregate.LastObservedAt {
+					aggregate.LastObservedAt = probe.CompletedAt
+				}
+				modelAggregatesByBucket[probe.BucketStart] = aggregate
+				testedChannels[channelID] = struct{}{}
+				if probe.Endpoint != "" {
+					testedEndpoints[probe.Endpoint] = struct{}{}
 				}
 			}
 		}
-		if trafficSummary.TotalCount == 0 && latencyCount > 0 {
-			item.AvgLatencyMs = latencyTotal / latencyCount
+		modelAggregates := make([]healthtrend.Aggregate, 0, len(modelAggregatesByBucket))
+		for _, aggregate := range modelAggregatesByBucket {
+			modelAggregates = append(modelAggregates, aggregate)
+		}
+		item.HealthPoints = healthtrend.BuildPoints(nowTs, modelAggregates)
+		healthSummary := healthtrend.Summarize(item.HealthPoints)
+		if healthSummary.TotalCount > 0 || probeSuccess+probeFailure > 0 {
+			item.HealthSource = "probe"
+			for _, point := range item.HealthPoints {
+				if point.Source == "traffic" {
+					item.HealthSource = "traffic"
+				}
+				if point.Source == "mixed" {
+					item.HealthSource = "mixed"
+				}
+			}
+			item.SupportedCount = int(healthSummary.SuccessCount)
+			item.UnsupportedCount = int(healthSummary.FailureCount)
+			item.AvgLatencyMs = healthSummary.AvgLatencyMs
+			item.LastSignalAt = healthSummary.LastObservedAt
 		}
 		item.TestedChannelCount = len(testedChannels)
 		item.TestedEndpointCount = len(testedEndpoints)

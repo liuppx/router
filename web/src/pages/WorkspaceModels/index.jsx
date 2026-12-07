@@ -162,6 +162,7 @@ const normalizePayload = (payload) => {
       avg_latency_ms: toNumber(item?.avg_latency_ms),
       last_signal_at: toNumber(item?.last_signal_at),
       runtime_fault_count: toNumber(item?.runtime_fault_count),
+      missing_upstream_channel_count: toNumber(item?.missing_upstream_channel_count),
       runtime_faults: Array.isArray(item?.runtime_faults)
         ? item.runtime_faults.map((fault) => ({
             ...fault,
@@ -190,6 +191,11 @@ const normalizePayload = (payload) => {
             avg_latency_ms: toNumber(point?.avg_latency_ms),
             last_observed_at: toNumber(point?.last_observed_at),
             pass_rate: toNumber(point?.pass_rate),
+            source: String(point?.source || '').trim(),
+            probe_count: toNumber(point?.probe_count),
+            probe_success_count: toNumber(point?.probe_success_count),
+            probe_failure_count: toNumber(point?.probe_failure_count),
+            probe_missed_count: toNumber(point?.probe_missed_count),
           }))
         : [],
     })),
@@ -214,7 +220,8 @@ const buildHealthHistory = (points) => {
       .map((point) => ({
         ...point,
         state: normalizePointState(point),
-        observed: toNumber(point?.total_count) > 0,
+        observed:
+          toNumber(point?.total_count) + toNumber(point?.probe_count) > 0,
       })),
   ].map((point, index) => ({
     ...point,
@@ -258,6 +265,18 @@ const renderHealthPointTooltip = (point, stateLabel, t) => {
         <span>{t('workspace_models.tooltip.avg_latency')}</span>
         <strong>{latency > 0 ? `${latency} ms` : '-'}</strong>
       </div>
+      {toNumber(point?.probe_count) > 0 && (
+        <div className='workspace-model-health-tooltip-row'>
+          <span>{t('workspace_models.tooltip.probes')}</span>
+          <strong>{formatCount(point.probe_count)}</strong>
+        </div>
+      )}
+      {toNumber(point?.probe_missed_count) > 0 && (
+        <div className='workspace-model-health-tooltip-row'>
+          <span>{t('workspace_models.tooltip.missed_probes')}</span>
+          <strong>{formatCount(point.probe_missed_count)}</strong>
+        </div>
+      )}
       <div className='workspace-model-health-tooltip-summary'>
         {t('workspace_models.tooltip.summary.bucket')}
       </div>
@@ -765,6 +784,11 @@ const WorkspaceModels = ({ admin = false }) => {
                           {renderObservationTag(item.observation_state)}
                           {renderHealthSource(item.health_source)}
                           {renderRuntimeFaults(item)}
+                          {item.missing_upstream_channel_count > 0 && (
+                            <AppTag color='red' title={t('workspace_models.missing_upstream_model_hint', { count: item.missing_upstream_channel_count })}>
+                              {t('workspace_models.missing_upstream_model', { count: item.missing_upstream_channel_count })}
+                            </AppTag>
+                          )}
                           <AppTooltip title={t('log.drilldown.view')}>
                             <AppButton
                               type='button'

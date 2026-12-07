@@ -194,6 +194,20 @@ func NotifyChannelBalanceWarning(channelId string, channelName string, balance f
 	return nil
 }
 
+func NotifyUpstreamModelMissing(channelID string, channelName string, modelName string, upstreamModel string) error {
+	subject := "渠道上游模型已不存在"
+	content := message.EmailTemplate(subject, fmt.Sprintf(`
+		<p>您好！</p>
+		<p>发生时间：%s</p>
+		<p>渠道：<strong>%s</strong></p>
+		<p>标识：%s</p>
+		<p>已配置模型：<strong>%s</strong></p>
+		<p>上游模型：<strong>%s</strong></p>
+		<p>上游模型列表接口已不再返回该模型。请检查渠道模型映射和供应商模型变更。</p>
+	`, notificationOccurredAt(), notificationValue(channelName), notificationValue(channelID), notificationValue(modelName), notificationValue(upstreamModel)))
+	return notifyRootUser(subject, content)
+}
+
 func MetricDisableChannel(channelId string, successRate float64) {
 	model.UpdateChannelStatusById(channelId, model.ChannelStatusAutoDisabled)
 	logger.SysLog(fmt.Sprintf("channel #%s has been disabled due to low success rate: %.2f", channelId, successRate*100))

@@ -437,7 +437,7 @@ function PersonalRouting() {
             key={`${point.bucket_start || index}`}
             title={`${point.success_count || 0} 成功 / ${
               point.failure_count || 0
-            } 失败`}
+          } 失败${point.probe_count ? ` · 探测 ${point.probe_count}` : ''}${point.probe_missed_count ? ` · 漏检 ${point.probe_missed_count}` : ''}`}
             style={{
               background:
                 HEALTH_POINT_COLOR[point.state] || HEALTH_POINT_COLOR.unknown,
