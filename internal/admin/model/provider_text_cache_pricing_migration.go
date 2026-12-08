@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/yeying-community/router/common/helper"
@@ -88,12 +89,10 @@ var providerTextCachePricingRules = []providerTextCachePricingRule{
 	{Provider: "qwen", Model: "qwen3-coder-next", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
 	{Provider: "qwen", Model: "qwen3-coder-plus", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
 
-	// DeepSeek publishes explicit cache-hit input prices. Cache misses are the
-	// regular input price already stored on the provider model rows.
-	{Provider: "deepseek", Model: "deepseek-v4-flash", CacheReadRate: 0.02, SourceURL: providerTextCachePricingDeepSeekURL},
+	// Keep history for retired DeepSeek IDs. Supported IDs have explicit
+	// cache-hit prices in the catalog refresh.
 	{Provider: "deepseek", Model: "deepseek-chat", CacheReadRate: 0.02, SourceURL: providerTextCachePricingDeepSeekURL},
 	{Provider: "deepseek", Model: "deepseek-reasoner", CacheReadRate: 0.02, SourceURL: providerTextCachePricingDeepSeekURL},
-	{Provider: "deepseek", Model: "deepseek-v4-pro", CacheReadRate: 0.008333333333333333, SourceURL: providerTextCachePricingDeepSeekURL},
 
 	// Zhipu publishes context cache read pricing for the GLM text models below.
 	{Provider: "zhipu", Model: "glm-5.2", Condition: "mode=standard", CacheReadPrice: 0.002, SourceURL: providerTextCachePricingZhipuURL},
@@ -111,8 +110,13 @@ func upsertProviderTextCachePricingComponentsWithDB(db *gorm.DB) error {
 	})
 }
 
-func upsertProviderTextCachePricingComponentsInTransaction(db *gorm.DB) error {
+func upsertProviderTextCachePricingComponentsInTransaction(db *gorm.DB, providers ...string) error {
 	for _, rule := range providerTextCachePricingRules {
+		if len(providers) > 0 && !slices.ContainsFunc(providers, func(provider string) bool {
+			return strings.EqualFold(strings.TrimSpace(provider), rule.Provider)
+		}) {
+			continue
+		}
 		if err := upsertProviderTextCachePricingRuleWithDB(db, rule); err != nil {
 			return err
 		}

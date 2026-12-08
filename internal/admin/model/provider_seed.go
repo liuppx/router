@@ -263,7 +263,7 @@ func upsertProviderMigrationSeedsWithDB(db *gorm.DB, providers []string) error {
 				return err
 			}
 		}
-		return upsertProviderTextCachePricingComponentsInTransaction(tx)
+		return upsertProviderTextCachePricingComponentsInTransaction(tx, providers...)
 	})
 }
 
