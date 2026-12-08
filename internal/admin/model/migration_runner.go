@@ -2440,8 +2440,27 @@ func runMainVersionedMigrations(db *gorm.DB) error {
 				return upsertProviderMigrationProvidersWithDB(tx, "deepseek")
 			},
 		},
+		{
+			Version:     "202612081230_correct_deepseek_flash_channel_type",
+			Description: "correct DeepSeek Flash channel model type and default endpoint",
+			Up:          correctDeepSeekFlashChannelTypeWithDB,
+		},
 	}
 	return runVersionedMigrations(db, migrationScopeMain, migrations)
+}
+
+func correctDeepSeekFlashChannelTypeWithDB(tx *gorm.DB) error {
+	deepSeekChannels := tx.Session(&gorm.Session{NewDB: true}).
+		Model(&PlatformChannel{}).Select("id").Where("protocol = ?", "deepseek")
+	return tx.Model(&ChannelModel{}).
+		Where("channel_id IN (?) AND type = ?", deepSeekChannels, ProviderModelTypeImage).
+		Where("(upstream_model = ? OR (upstream_model = '' AND model = ?))", "deepseek-flash", "deepseek-flash").
+		Updates(map[string]any{
+			"type": ProviderModelTypeText,
+			"endpoint": gorm.Expr("CASE WHEN endpoint IN ? THEN endpoint ELSE ? END",
+				[]string{ChannelModelEndpointChat, ChannelModelEndpointMessages, ChannelModelEndpointResponses},
+				ChannelModelEndpointResponses),
+		}).Error
 }
 
 // migrateRedemptionGroupFaceValueWithDB upgrades the legacy redemption columns

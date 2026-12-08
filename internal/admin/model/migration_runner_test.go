@@ -8,6 +8,84 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestCorrectDeepSeekFlashChannelTypeRestoresTextEndpointCandidates(t *testing.T) {
+	db := newProviderMigrationTestDB(t)
+	if err := db.AutoMigrate(&PlatformChannel{}, &ChannelModel{}, &ChannelModelPriceComponent{}, &ChannelModelEndpoint{}, &ChannelModelEndpointTestResult{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := upsertProviderMigrationProvidersWithDB(db, "deepseek"); err != nil {
+		t.Fatal(err)
+	}
+	channels := []PlatformChannel{
+		{Id: "deepseek-01", Name: "deepseek-01", Protocol: "deepseek"},
+		{Id: "other-01", Name: "other-01", Protocol: "openai"},
+	}
+	if err := db.Create(&channels).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, channel := range channels {
+		if err := db.Create(&ChannelModel{
+			ChannelId: channel.Id, Model: "deepseek-flash", UpstreamModel: "deepseek-flash", Provider: "deepseek",
+			Type: ProviderModelTypeImage, Endpoint: ChannelModelEndpointImages, Selected: true,
+			PriceUnit: ProviderPriceUnitPer1KTokens,
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	explicit := []ChannelModelEndpoint{
+		{ChannelId: "deepseek-01", Model: "deepseek-flash", Endpoint: ChannelModelEndpointResponses, Enabled: true},
+		{ChannelId: "deepseek-01", Model: "deepseek-flash", Endpoint: ChannelModelEndpointChat, DisabledBy: "runtime", DisabledReason: "upstream unavailable", DisabledAt: 123},
+	}
+	if err := db.Create(&explicit).Error; err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := correctDeepSeekFlashChannelTypeWithDB(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var row ChannelModel
+	if err := db.Take(&row, "channel_id = ? AND model = ?", "deepseek-01", "deepseek-flash").Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Type != ProviderModelTypeText || row.Endpoint != ChannelModelEndpointResponses ||
+		!row.Selected || row.PublishEnabled || row.PriceUnit != ProviderPriceUnitPer1KTokens {
+		t.Fatalf("unexpected migrated channel model: %#v", row)
+	}
+	var other ChannelModel
+	if err := db.Take(&other, "channel_id = ? AND model = ?", "other-01", "deepseek-flash").Error; err != nil {
+		t.Fatal(err)
+	}
+	if other.Type != ProviderModelTypeImage || other.Endpoint != ChannelModelEndpointImages {
+		t.Fatalf("migration changed another protocol: %#v", other)
+	}
+	candidates, err := ListChannelModelEndpointCandidatesByChannelIDWithDB(db, "deepseek-01", "deepseek-flash", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byEndpoint := make(map[string]ChannelModelEndpoint, len(candidates))
+	for _, candidate := range candidates {
+		byEndpoint[candidate.Endpoint] = candidate
+	}
+	if len(byEndpoint) != 3 || !byEndpoint[ChannelModelEndpointResponses].Enabled {
+		t.Fatalf("unexpected endpoint candidates: %#v", candidates)
+	}
+	for _, path := range []string{ChannelModelEndpointChat, ChannelModelEndpointMessages} {
+		candidate, exists := byEndpoint[path]
+		if !exists || candidate.Enabled {
+			t.Fatalf("want disabled candidate %s, got %#v", path, candidates)
+		}
+		if err := ValidateManualChannelEndpointEnableWithDB(db, "deepseek-01", row, path); err != nil {
+			t.Fatalf("cannot enable %s: %v", path, err)
+		}
+	}
+	chat := byEndpoint[ChannelModelEndpointChat]
+	if chat.DisabledBy != "runtime" || chat.DisabledAt != 123 || chat.DisabledReason != "upstream unavailable" {
+		t.Fatalf("migration changed the recorded disabled state: %#v", chat)
+	}
+}
+
 func TestEnsureProcurementCostTablesWithDBRepairsMissingCostPerUnitColumn(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {

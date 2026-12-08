@@ -114,9 +114,7 @@ func normalizeChannelModelTypeHint(raw string) string {
 func inferUpstreamModelCardType(item openAIModelCard) string {
 	candidates := []string{
 		item.Type,
-		item.Modality,
 		item.Architecture.Type,
-		item.Architecture.Modality,
 	}
 	for _, candidate := range candidates {
 		if normalized := normalizeChannelModelTypeHint(candidate); normalized != "" {
@@ -124,44 +122,37 @@ func inferUpstreamModelCardType(item openAIModelCard) string {
 		}
 	}
 
-	fallback := ""
-	multiValueCandidates := [][]string{
-		item.OutputModalities,
-		item.Architecture.OutputModalities,
+	if outputType := inferModelTypeFromModalities(item.OutputModalities, item.Architecture.OutputModalities); outputType != "" {
+		return outputType
+	}
+	for _, candidate := range []string{item.Modality, item.Architecture.Modality} {
+		if normalized := normalizeChannelModelTypeHint(candidate); normalized != "" {
+			return normalized
+		}
+	}
+	if inputType := inferModelTypeFromModalities(
 		item.Modalities,
 		item.Architecture.Modalities,
 		item.InputModalities,
 		item.Architecture.InputModalities,
-	}
-	for _, values := range multiValueCandidates {
-		for _, value := range values {
-			if normalized := normalizeChannelModelTypeHint(value); normalized != "" {
-				switch normalized {
-				case model.ProviderModelTypeVideo:
-					return normalized
-				case model.ProviderModelTypeImage, model.ProviderModelTypeAudio:
-					if fallback == "" || fallback == model.ProviderModelTypeText {
-						fallback = normalized
-					}
-				case model.ProviderModelTypeText:
-					if fallback == "" {
-						fallback = normalized
-					}
-				}
-			}
-		}
-	}
-	if fallback != "" {
-		return fallback
+	); inputType != "" {
+		return inputType
 	}
 
-	fallback = ""
+	capabilities := make([]string, 0, len(item.Capabilities))
 	for key, raw := range item.Capabilities {
-		enabled, ok := raw.(bool)
-		if !ok || !enabled {
-			continue
+		if enabled, ok := raw.(bool); ok && enabled {
+			capabilities = append(capabilities, key)
 		}
-		if normalized := normalizeChannelModelTypeHint(key); normalized != "" {
+	}
+	return inferModelTypeFromModalities(capabilities)
+}
+
+func inferModelTypeFromModalities(groups ...[]string) string {
+	fallback := ""
+	for _, values := range groups {
+		for _, value := range values {
+			normalized := normalizeChannelModelTypeHint(value)
 			switch normalized {
 			case model.ProviderModelTypeVideo:
 				return normalized
