@@ -68,6 +68,9 @@ func defaultProviderModelDeleted(provider string, modelName string) bool {
 		return modelName == "claude-3-5-haiku-20241022" || modelName == "claude-opus-4-1-20250805"
 	case "moonshot":
 		return modelName == "kimi-k2.5"
+	case "deepseek":
+		// https://api-docs.deepseek.com/zh-cn/updates
+		return modelName == "deepseek-chat" || modelName == "deepseek-reasoner"
 	case "google":
 		switch modelName {
 		case "gemini-live-2.5-flash-preview", "gemini-2.5-flash-image-preview",
@@ -159,6 +162,7 @@ func defaultProviderModelStatus(provider string, modelName string) string {
 		// https://api-docs.deepseek.com/quick_start/pricing
 		switch modelName {
 		case "deepseek-v4-flash",
+			"deepseek-v4-flash-vision-exp",
 			"deepseek-chat",
 			"deepseek-reasoner":
 			return ProviderModelStatusDeprecated

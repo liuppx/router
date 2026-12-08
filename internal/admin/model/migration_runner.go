@@ -2433,6 +2433,13 @@ func runMainVersionedMigrations(db *gorm.DB) error {
 			Description: "refresh official Gemini models, lifecycle states, and standard pricing",
 			Up:          refreshGoogleGeminiCatalogWithDB,
 		},
+		{
+			Version:     "202612081200_refresh_deepseek_catalog",
+			Description: "refresh official DeepSeek models, lifecycle states, and peak pricing",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "deepseek")
+			},
+		},
 	}
 	return runVersionedMigrations(db, migrationScopeMain, migrations)
 }

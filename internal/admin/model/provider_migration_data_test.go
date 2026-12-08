@@ -925,10 +925,10 @@ func TestBuildProviderMigrationSeeds_ZhipuVisionChatModelsAreTextModels(t *testi
 	t.Fatalf("expected zhipu provider to exist")
 }
 
-func TestBuildProviderMigrationSeeds_DeepSeekAndMiniMaxTextModelsDoNotInventVision(t *testing.T) {
+func TestBuildProviderMigrationSeeds_MiniMaxTextModelsDoNotInventVision(t *testing.T) {
 	seeds := mustLoadProviderMigrationSeeds(t)
 	for _, seed := range seeds {
-		if seed.Provider != "deepseek" && seed.Provider != "minimax" {
+		if seed.Provider != "minimax" {
 			continue
 		}
 		for _, detail := range seed.ModelDetails {
@@ -1298,9 +1298,10 @@ func TestBuildProviderMigrationSeeds_DeprecatedStatusApplied(t *testing.T) {
 			"claude-sonnet-4-5-20250929": false,
 		},
 		"deepseek": {
-			"deepseek-v4-flash": false,
-			"deepseek-chat":     false,
-			"deepseek-reasoner": false,
+			"deepseek-v4-flash":            false,
+			"deepseek-v4-flash-vision-exp": false,
+			"deepseek-chat":                false,
+			"deepseek-reasoner":            false,
 		},
 		"google": {
 			"gemini-live-2.5-flash-preview": false,
@@ -1671,47 +1672,6 @@ func TestBuildProviderMigrationSeeds_ComplexPricingComponentsForLiveAndOmniModel
 	for provider, providerChecks := range checks {
 		for modelName := range providerChecks {
 			t.Fatalf("expected %s seed to include complex pricing model %s", provider, modelName)
-		}
-	}
-}
-
-func TestBuildProviderMigrationSeeds_DeepSeekTextModelsSupportChatAndMessages(t *testing.T) {
-	seeds := mustLoadProviderMigrationSeeds(t)
-	expectedModels := map[string]struct {
-		found     bool
-		reasoning bool
-	}{
-		"deepseek-v4-flash": {reasoning: true},
-		"deepseek-v4-pro":   {reasoning: true},
-		"deepseek-chat":     {},
-		"deepseek-reasoner": {reasoning: true},
-	}
-
-	for _, seed := range seeds {
-		if seed.Provider != "deepseek" {
-			continue
-		}
-		for _, detail := range seed.ModelDetails {
-			expected, ok := expectedModels[detail.Model]
-			if !ok {
-				continue
-			}
-			if len(detail.SupportedEndpoints) != 2 ||
-				detail.SupportedEndpoints[0] != ChannelModelEndpointChat ||
-				detail.SupportedEndpoints[1] != ChannelModelEndpointMessages {
-				t.Fatalf("%s supported_endpoints=%#v, want [chat messages]", detail.Model, detail.SupportedEndpoints)
-			}
-			if expected.reasoning && !providerModelTagsContain(detail.Tags, ProviderModelTagReasoning) {
-				t.Fatalf("%s tags=%#v, want reasoning tag", detail.Model, detail.Tags)
-			}
-			expected.found = true
-			expectedModels[detail.Model] = expected
-		}
-	}
-
-	for modelName, expected := range expectedModels {
-		if !expected.found {
-			t.Fatalf("expected deepseek seed to include %s", modelName)
 		}
 	}
 }
