@@ -1,10 +1,32 @@
 package channel
 
 import (
+	"encoding/json"
 	"testing"
 
 	adminmodel "github.com/yeying-community/router/internal/admin/model"
 )
+
+func TestInferUpstreamModelCardTypePrioritizesOutputModalities(t *testing.T) {
+	tests := []struct{ name, card, want string }{
+		{"DeepSeek Flash", `{"id":"deepseek-flash","input_modalities":["text","image"],"output_modalities":["text"]}`, adminmodel.ProviderModelTypeText},
+		{"vision chat architecture", `{"architecture":{"modality":"text+image->text","output_modalities":["text"]}}`, adminmodel.ProviderModelTypeText},
+		{"image generation", `{"input_modalities":["text"],"output_modalities":["image"]}`, adminmodel.ProviderModelTypeImage},
+		{"explicit transcription type", `{"type":"transcription","input_modalities":["audio"],"output_modalities":["text"]}`, adminmodel.ProviderModelTypeAudio},
+		{"legacy image hint", `{"modality":"image"}`, adminmodel.ProviderModelTypeImage},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var card openAIModelCard
+			if err := json.Unmarshal([]byte(tt.card), &card); err != nil {
+				t.Fatal(err)
+			}
+			if got := inferUpstreamModelCardType(card); got != tt.want {
+				t.Fatalf("model type = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
 
 func TestResolveModelsURL_AliRootBaseURLUsesCompatibleModelsEndpoint(t *testing.T) {
 	got := resolveModelsURL("https://dashscope.aliyuncs.com", "ali")
