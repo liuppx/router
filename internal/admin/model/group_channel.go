@@ -35,12 +35,27 @@ func listGroupChannelsWithDB(db *gorm.DB, groupID string, enabledOnly bool) ([]G
 	}
 	groupID = strings.TrimSpace(groupID)
 
+	channelRows, err := listGroupChannelRowsWithDB(db, groupID)
+	if err != nil {
+		return nil, err
+	}
+	boundSet := make(map[string]struct{}, len(channelRows))
+	for _, row := range channelRows {
+		if row.Enabled {
+			boundSet[strings.TrimSpace(row.ChannelId)] = struct{}{}
+		}
+	}
+	boundChannelIDs := make([]string, 0, len(boundSet))
+	for channelID := range boundSet {
+		boundChannelIDs = append(boundChannelIDs, channelID)
+	}
+	sort.Strings(boundChannelIDs)
 	channels := make([]ChannelCandidate, 0)
 	query := db.
 		Select("id", "name", "protocol", "status", "created_time").
 		Order("created_time desc")
 	if enabledOnly {
-		query = query.Where("status = ?", ChannelStatusEnabled)
+		query = query.Where("status = ? OR id IN ?", ChannelStatusEnabled, boundChannelIDs)
 	}
 	if err := query.Find(&channels).Error; err != nil {
 		return nil, err
@@ -53,11 +68,6 @@ func listGroupChannelsWithDB(db *gorm.DB, groupID string, enabledOnly bool) ([]G
 		return nil, err
 	}
 
-	channelRows, err := listGroupChannelRowsWithDB(db, groupID)
-	if err != nil {
-		return nil, err
-	}
-	boundSet := make(map[string]struct{}, len(channelRows))
 	priorityByChannelID := make(map[string]*int64, len(channelRows))
 	billingRatioByChannelID := make(map[string]float64, len(channelRows))
 	updatedByChannelID := make(map[string]int64, len(channelRows))
@@ -66,7 +76,9 @@ func listGroupChannelsWithDB(db *gorm.DB, groupID string, enabledOnly bool) ([]G
 		if normalized == "" {
 			continue
 		}
-		boundSet[normalized] = struct{}{}
+		if row.Enabled {
+			boundSet[normalized] = struct{}{}
+		}
 		priority := row.Priority
 		priorityByChannelID[normalized] = &priority
 		billingRatioByChannelID[normalized] = normalizeGroupBillingRatio(row.BillingRatio)
@@ -81,17 +93,42 @@ func listGroupChannelsWithDB(db *gorm.DB, groupID string, enabledOnly bool) ([]G
 			continue
 		}
 		_, bound := boundSet[channelID]
+		modelOptions := buildGroupChannelModelOptions(&channel.PlatformChannel)
+		if channel.Status != ChannelStatusEnabled {
+			modelOptions = []GroupChannelModelOption{}
+		}
 		items = append(items, GroupChannelItem{
 			Id:           channelID,
 			Name:         channel.DisplayName(),
 			Protocol:     channel.GetProtocol(),
 			Status:       channel.Status,
 			Models:       strings.TrimSpace(channel.Models),
-			ModelOptions: buildGroupChannelModelOptions(&channel.PlatformChannel),
+			ModelOptions: modelOptions,
 			Bound:        bound,
 			Priority:     resolveGroupChannelPriority(bound, priorityByChannelID[channelID], channel.Priority),
 			BillingRatio: helperFloat64Pointer(resolveGroupChannelBillingRatio(bound, billingRatioByChannelID[channelID])),
 			Updated:      resolveGroupChannelUpdatedAt(bound, updatedByChannelID[channelID], channel.CreatedTime),
+		})
+	}
+	listedChannelIDs := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		listedChannelIDs[item.Id] = struct{}{}
+	}
+	for _, row := range channelRows {
+		channelID := strings.TrimSpace(row.ChannelId)
+		if !row.Enabled || channelID == "" {
+			continue
+		}
+		if _, exists := listedChannelIDs[channelID]; exists {
+			continue
+		}
+		items = append(items, GroupChannelItem{
+			Id:           channelID,
+			Status:       ChannelStatusUnknown,
+			Bound:        true,
+			Priority:     helperInt64Pointer(&row.Priority),
+			BillingRatio: helperFloat64Pointer(normalizeGroupBillingRatio(row.BillingRatio)),
+			Updated:      row.UpdatedAt,
 		})
 	}
 	return items, nil
@@ -110,12 +147,38 @@ func ReplaceGroupChannelsWithItems(groupID string, items []GroupChannelItem) err
 }
 
 func replaceGroupChannelsWithDB(db *gorm.DB, groupID string, channelIDs []string) error {
-	items := make([]GroupChannelItem, 0, len(channelIDs))
-	for _, channelID := range normalizeChannelIDList(channelIDs) {
+	normalizedIDs := normalizeChannelIDList(channelIDs)
+	selected := make(map[string]struct{}, len(normalizedIDs))
+	items := make([]GroupChannelItem, 0, len(normalizedIDs))
+	for _, channelID := range normalizedIDs {
+		selected[channelID] = struct{}{}
 		items = append(items, GroupChannelItem{
 			Id:    channelID,
 			Bound: true,
 		})
+	}
+	existingRows, err := listGroupChannelRowsWithDB(db, groupID)
+	if err != nil {
+		return err
+	}
+	existingIDs := make([]string, 0, len(existingRows))
+	for _, row := range existingRows {
+		existingIDs = append(existingIDs, row.ChannelId)
+	}
+	existingChannels, err := loadChannelsByIDWithDB(db, existingIDs)
+	if err != nil {
+		return err
+	}
+	for _, row := range existingRows {
+		channelID := strings.TrimSpace(row.ChannelId)
+		if _, ok := selected[channelID]; ok {
+			continue
+		}
+		channel := existingChannels[channelID]
+		if channel == nil || channel.Status != ChannelStatusEnabled {
+			continue
+		}
+		items = append(items, GroupChannelItem{Id: channelID, Bound: false})
 	}
 	return replaceGroupChannelsWithItemsDB(db, groupID, items)
 }
@@ -149,12 +212,14 @@ func replaceGroupChannelsWithItemsDB(db *gorm.DB, groupID string, items []GroupC
 	}
 	channelsByID := make(map[string]ChannelCandidate, len(normalizedChannelIDs))
 	if len(normalizedChannelIDs) > 0 {
-		enabledChannels, err := loadEnabledChannelsByIDWithDB(db, normalizedChannelIDs)
+		channels, err := loadChannelsByIDWithDB(db, normalizedChannelIDs)
 		if err != nil {
 			return err
 		}
-		for channelID, channel := range enabledChannels {
-			channelsByID[channelID] = *channel
+		for channelID, channel := range channels {
+			if channel.Status == ChannelStatusEnabled {
+				channelsByID[channelID] = *NewPlatformChannelCandidate(channel)
+			}
 		}
 	}
 
@@ -167,7 +232,31 @@ func replaceGroupChannelsWithItemsDB(db *gorm.DB, groupID string, items []GroupC
 	if err != nil {
 		return err
 	}
-	rows := make([]GroupModelChannel, 0)
+	groupBindings, err := listGroupChannelRowsWithDB(db, groupID)
+	if err != nil {
+		return err
+	}
+	boundChannelIDs := make(map[string]struct{}, len(groupBindings))
+	for _, binding := range groupBindings {
+		if binding.Enabled {
+			boundChannelIDs[strings.TrimSpace(binding.ChannelId)] = struct{}{}
+		}
+	}
+	existingRoutes := make([]GroupModelChannel, 0)
+	if err := db.Where(groupCol+" = ?", groupID).Find(&existingRoutes).Error; err != nil {
+		return err
+	}
+	rows := make([]GroupModelChannel, 0, len(existingRoutes))
+	for _, route := range existingRoutes {
+		channelID := strings.TrimSpace(route.ChannelId)
+		if _, bound := boundChannelIDs[channelID]; !bound {
+			continue
+		}
+		if _, active := channelsByID[channelID]; active {
+			continue
+		}
+		rows = append(rows, route)
+	}
 	for _, id := range normalizedChannelIDs {
 		channel, ok := channelsByID[id]
 		if !ok {

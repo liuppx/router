@@ -366,7 +366,7 @@ func UpdateGroupModels(c *gin.Context) {
 		})
 		return
 	}
-	if err := groupsvc.ReplaceModels(id, req.ChannelIDs, req.Models, req.ChannelIDs != nil); err != nil {
+	if err := groupsvc.ReplaceModels(id, req.ChannelIDs, req.Models, false); err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
 			"message": err.Error(),
