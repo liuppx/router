@@ -46,6 +46,11 @@ API.interceptors.request.use(
       } catch (e) {
         // ignore json parse error
       }
+      if (config.url === '/api/v1/public/user/self' &&
+          (!config.headers.Authorization ||
+            (config.profileSession != null && config.headers.Authorization === `Bearer ${token}`))) {
+        config.profileSession = localStorage.getItem('user');
+      }
       if (token && !config.headers['Authorization']) {
         config.headers['Authorization'] = `Bearer ${token}`;
       }
@@ -105,12 +110,24 @@ API.interceptors.response.use(
             if (refreshStatus > 0) {
               error.response = { status: refreshStatus };
             }
-          } else if (typeof window !== 'undefined') {
+          } else if (typeof window !== 'undefined' && config.profileSession == null) {
             localStorage.removeItem('user');
             localStorage.removeItem(WEB3_TOKEN_STORAGE_KEY);
             localStorage.removeItem('wallet_token_expires_at');
           }
         }
+      }
+    }
+    if (error?.response?.status === 401 && config?.profileSession != null) {
+      const walletToken = getStoredAccessToken();
+      if (localStorage.getItem('user') === config.profileSession &&
+          (!walletToken || config.headers.Authorization === `Bearer ${walletToken}`)) {
+        localStorage.removeItem('user');
+        localStorage.removeItem(WEB3_TOKEN_STORAGE_KEY);
+        localStorage.removeItem('wallet_token_expires_at');
+        window.dispatchEvent(new Event('router:session-expired'));
+      } else if (localStorage.getItem('user')) {
+        return Promise.reject(error);
       }
     }
     if (!config?.skipErrorHandler) {
