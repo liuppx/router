@@ -215,7 +215,16 @@ func selectPinnedResponsesChannel(c *gin.Context, userID string, userGroup strin
 	var channel *model.ChannelCandidate
 	var err error
 	if model.IsPersonalChannelCandidateID(channelID) {
+		if c.GetString(ctxkey.SpecificChannelId) != "" || (c.GetString(ctxkey.PersonalRoutePolicy) == model.RoutePolicyGroupOrder && !model.TokenAllowsPersonalGroup(model.RoutePolicyGroupOrder, c.GetStringSlice(ctxkey.TokenGroupOrder))) {
+			return nil, false
+		}
+		if c.GetString(ctxkey.PersonalRoutePolicy) == model.RoutePolicyGroupOrder {
+			userGroup = model.PersonalDefaultGroupID
+		}
 		channel, err = model.ResolvePersonalChannelCandidate(userID, channelID)
+		if err == nil && requestModel != "" && !personalCandidateSupportsRequest(channel, requestModel, requestPath) {
+			return nil, false
+		}
 	} else if model.IsCommunityOfferChannelID(channelID) {
 		channel, err = model.ResolveCommunityOfferChannel(model.CommunityOfferIDFromChannelID(channelID), requestModel, requestPath)
 	} else {
@@ -307,6 +316,68 @@ func orderEntitlementSources(sources []model.UserEntitlementSource, order []stri
 	return unique
 }
 
+// Keep the private source out of entitlement/billing queries. The candidate
+// lookup intersects the token order with the live owner and group state.
+func routeSourcesForModel(c *gin.Context, sources []model.UserEntitlementSource) []model.UserEntitlementSource {
+	if c.GetString(ctxkey.PersonalRoutePolicy) == model.RoutePolicyGroupOrder &&
+		c.GetString(ctxkey.SpecificChannelId) == "" && supportsPersonalProviderRoute(c.Request.URL.Path) &&
+		model.TokenAllowsPersonalGroup(model.RoutePolicyGroupOrder, c.GetStringSlice(ctxkey.TokenGroupOrder)) {
+		sources = append(sources, model.UserEntitlementSource{GroupID: model.PersonalDefaultGroupID, SourceType: model.PersonalChannelSourceType, SourceID: c.GetString(ctxkey.Id), SourceName: "个人默认分组"})
+	}
+	return sources
+}
+
+func personalCandidateSupportsRequest(channel *model.ChannelCandidate, name, path string) bool {
+	switch relaymode.GetByPath(path) {
+	case relaymode.Completions, relaymode.Moderations:
+		path = model.ChannelModelEndpointChat
+	}
+	endpoint := model.NormalizeRequestedChannelModelEndpoint(path)
+	for _, row := range channel.ChannelModels {
+		if name == row.Model && row.Endpoint == endpoint && model.IsChannelModelEndpointRouteSupported(channel.GetChannelProtocol(), row.Type, endpoint) {
+			return true
+		}
+	}
+	return false
+}
+
+func listRouteCandidates(c *gin.Context, groupID, requestModel string) ([]*model.ChannelCandidate, model.ChannelCandidateStats, error) {
+	if groupID != model.PersonalDefaultGroupID {
+		return model.CacheListSatisfiedChannelsForRequestWithStats(groupID, requestModel, c.Request.URL.Path)
+	}
+	channels, err := model.ListPersonalChannelCandidatesForModel(c.GetString(ctxkey.Id), requestModel)
+	if err != nil {
+		return nil, model.ChannelCandidateStats{}, err
+	}
+	stats := model.ChannelCandidateStats{ListedCount: len(channels)}
+	eligible := channels[:0]
+	for _, channel := range channels {
+		if personalCandidateSupportsRequest(channel, requestModel, c.Request.URL.Path) {
+			eligible = append(eligible, channel)
+		}
+	}
+	stats.EndpointFilteredCount = len(eligible)
+	return eligible, stats, nil
+}
+
+func SelectGroupRetryChannel(c *gin.Context, group, name string, excluded map[string]struct{}) (*model.ChannelCandidate, model.SatisfiedChannelSelectionStats, error) {
+	if group != model.PersonalDefaultGroupID {
+		return model.CacheSelectRandomSatisfiedChannelForRequestExcluding(group, name, c.Request.URL.Path, false, excluded)
+	}
+	channels, _, err := listRouteCandidates(c, group, name)
+	if err != nil {
+		return nil, model.SatisfiedChannelSelectionStats{}, err
+	}
+	policyValue, _ := c.Get(ctxkey.ProviderRoutingPolicy)
+	policy, _ := policyValue.(routing.ProviderRoutingPolicy)
+	channels, _ = applyProviderRoutingPolicy(channels, name, policy)
+	channel, stats := model.SelectRandomSatisfiedChannelWithStats(channels, false, excluded)
+	if channel == nil {
+		return nil, stats, model.ErrNoChannelCandidate
+	}
+	return channel, stats, nil
+}
+
 // Recheck the remaining groups against live entitlements before entering them.
 // Keep the initial group and channel on the context until a candidate is selected.
 func NextEntitlementGroupChannel(c *gin.Context, requestModel string, allowed func(*model.ChannelCandidate) bool) (*model.ChannelCandidate, error) {
@@ -319,7 +390,7 @@ func NextEntitlementGroupChannel(c *gin.Context, requestModel string, allowed fu
 		return nil, err
 	}
 	byGroup := make(map[string]model.UserEntitlementSource)
-	for _, s := range payload.ByModel[requestModel] {
+	for _, s := range routeSourcesForModel(c, payload.ByModel[requestModel]) {
 		if previous, ok := byGroup[s.GroupID]; !ok || previous.Priority > s.Priority {
 			byGroup[s.GroupID] = s
 		}
@@ -328,10 +399,10 @@ func NextEntitlementGroupChannel(c *gin.Context, requestModel string, allowed fu
 	policy, _ := policyValue.(routing.ProviderRoutingPolicy)
 	for index, groupID := range remaining {
 		source, ok := byGroup[groupID]
-		if !ok {
+		if !ok || (groupID != model.PersonalDefaultGroupID && tokenMonetaryQuotaExhausted(c)) {
 			continue
 		}
-		candidates, _, err := model.CacheListSatisfiedChannelsForRequestWithStats(groupID, requestModel, c.Request.URL.Path)
+		candidates, _, err := listRouteCandidates(c, groupID, requestModel)
 		if errors.Is(err, model.ErrNoChannelCandidate) {
 			continue
 		}
@@ -381,10 +452,12 @@ func SelectEntitlementChannelForRequest(ctx context.Context, c *gin.Context, use
 		}
 		candidateSources = payload.ByModel[strings.TrimSpace(requestModel)]
 	}
+	candidateSources = routeSourcesForModel(c, candidateSources)
 	ordered := c.GetBool(ctxkey.OrderedGroupRouting)
-	if ordered {
+	if ordered || c.GetString(ctxkey.PersonalRoutePolicy) == model.RoutePolicyGroupOrder {
 		candidateSources = orderEntitlementSources(candidateSources, c.GetStringSlice(ctxkey.TokenGroupOrder))
 	}
+	var quotaBlocked bool
 	var lastStats model.ChannelCandidateStats
 	var lastErr error
 	for index := range candidateSources {
@@ -396,7 +469,7 @@ func SelectEntitlementChannelForRequest(ctx context.Context, c *gin.Context, use
 		if pinnedChannel, ok := selectPinnedResponsesChannel(c, userID, groupID, requestModel, requestPath); ok {
 			return pinnedChannel, groupID, source, nil
 		}
-		candidates, stats, err := model.CacheListSatisfiedChannelsForRequestWithStats(groupID, requestModel, requestPath)
+		candidates, stats, err := listRouteCandidates(c, groupID, requestModel)
 		lastStats = stats
 		if err != nil {
 			if !errors.Is(err, model.ErrNoChannelCandidate) {
@@ -426,6 +499,10 @@ func SelectEntitlementChannelForRequest(ctx context.Context, c *gin.Context, use
 			logger.RelayWarnf(ctx, "DISTRIBUTE decision=skip reason=no_available_channel user_id=%s group=%s model=%s endpoint=%s listed_candidates=%d endpoint_filtered_candidates=%d", userID, groupID, requestModel, requestPath, stats.ListedCount, stats.EndpointFilteredCount)
 			continue
 		}
+		if groupID != model.PersonalDefaultGroupID && c.GetString(ctxkey.PersonalRoutePolicy) == model.RoutePolicyGroupOrder && tokenMonetaryQuotaExhausted(c) {
+			quotaBlocked = true
+			continue
+		}
 		if ordered {
 			remaining := make([]string, 0, len(candidateSources)-index-1)
 			for _, next := range candidateSources[index+1:] {
@@ -435,6 +512,9 @@ func SelectEntitlementChannelForRequest(ctx context.Context, c *gin.Context, use
 		}
 		recordRouteDecision(c, "automatic", groupID, requestModel, requestPath, candidates, stats.FilteredCandidates, channel, "priority_random")
 		return channel, groupID, source, nil
+	}
+	if quotaBlocked {
+		return nil, "", nil, errTokenQuotaExhausted
 	}
 	message := fmt.Sprintf("当前权益下对于模型 %s 无可用渠道", requestModel)
 	if strings.TrimSpace(initialGroup) != "" {
@@ -625,6 +705,10 @@ func Distribute() func(c *gin.Context) {
 					}
 				}
 				channel, _ = selectPinnedResponsesChannel(c, userId, userGroup, requestModel, c.Request.URL.Path)
+				if channel != nil && model.IsPersonalChannelCandidateID(channel.Id) && personalPolicy == model.RoutePolicyGroupOrder {
+					userGroup = model.PersonalDefaultGroupID
+					entitlementSource = &model.UserEntitlementSource{GroupID: userGroup, SourceType: model.PersonalChannelSourceType, SourceID: userId, SourceName: "个人默认分组"}
+				}
 				if channel == nil {
 					// A personal or community-offer pin is intentionally fixed to that
 					// exact upstream; failing it over to a different provider would be
@@ -695,7 +779,11 @@ func Distribute() func(c *gin.Context) {
 				}
 			}
 			if channel == nil {
-				if groupErr := resolveEntitlement(); groupErr != nil {
+				var groupErr error
+				if personalPolicy != model.RoutePolicyGroupOrder || !model.TokenAllowsPersonalGroup(personalPolicy, c.GetStringSlice(ctxkey.TokenGroupOrder)) {
+					groupErr = resolveEntitlement()
+				}
+				if groupErr != nil {
 					if personalSupported && personalPolicy == model.PersonalRoutePolicyCommunityFirst {
 						channel, err = selectPersonalChannel("personal_provider_fallback", "community_entitlement_unavailable")
 					}
@@ -712,6 +800,10 @@ func Distribute() func(c *gin.Context) {
 					}
 					if err != nil {
 						statusCode := http.StatusServiceUnavailable
+						if errors.Is(err, errTokenQuotaExhausted) {
+							statusCode = http.StatusForbidden
+							c.Set(ctxkey.RelayErrorCode, "token_quota_exhausted")
+						}
 						message := err.Error()
 						if strings.HasPrefix(message, "state_incompatible: ") {
 							statusCode = http.StatusBadRequest
@@ -741,6 +833,8 @@ func Distribute() func(c *gin.Context) {
 		c.Next()
 	}
 }
+
+var errTokenQuotaExhausted = errors.New("该令牌额度已用尽")
 
 // TokenAuth stores this snapshot before distribution. Enforce the monetary
 // limit only after a community channel has been selected, because private
@@ -776,7 +870,7 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.ChannelCandid
 	}
 	c.Set(ctxkey.ChannelModelConfigs, channel.GetSelectedChannelModels())
 	mapping := channel.GetModelMapping()
-	if groupID := c.GetString(ctxkey.Group); groupID != "" {
+	if groupID := c.GetString(ctxkey.Group); groupID != "" && groupID != model.PersonalDefaultGroupID {
 		if override := model.CacheGetGroupModelMapping(groupID, modelName, channel.Id); len(override) > 0 {
 			if mapping == nil {
 				mapping = make(map[string]string, len(override))

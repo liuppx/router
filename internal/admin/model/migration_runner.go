@@ -2445,6 +2445,11 @@ func runMainVersionedMigrations(db *gorm.DB) error {
 			Description: "correct DeepSeek Flash channel model type and default endpoint",
 			Up:          correctDeepSeekFlashChannelTypeWithDB,
 		},
+		{
+			Version:     "202612091200_personal_default_groups",
+			Description: "enable private default groups for existing active personal channel owners",
+			Up:          migratePersonalDefaultGroups,
+		},
 	}
 	return runVersionedMigrations(db, migrationScopeMain, migrations)
 }

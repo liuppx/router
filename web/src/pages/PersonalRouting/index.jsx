@@ -106,6 +106,8 @@ function PersonalRouting() {
   const [routeModelOptions, setRouteModelOptions] = useState([]);
   const [quota, setQuota] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [groupEnabled, setGroupEnabled] = useState(null);
+  const [savingGroup, setSavingGroup] = useState(false);
   const [loadError, setLoadError] = useState('');
   const loadVersion = useRef(0);
   const [modalOpen, setModalOpen] = useState(false);
@@ -156,6 +158,7 @@ function PersonalRouting() {
         throw new Error(quotaResponse.data?.message);
       if (!modelsResponse.data?.success)
         throw new Error(modelsResponse.data?.message);
+      setGroupEnabled(modelsResponse.data.personal_default_group_enabled);
       setConnections(
         Array.isArray(connectionResponse.data?.data)
           ? connectionResponse.data.data
@@ -460,15 +463,33 @@ function PersonalRouting() {
     />
   ) : null;
 
+  const toggleGroup = async (_, { checked }) => {
+    setSavingGroup(true);
+    try {
+      const { data } = await API.put('/api/v1/public/personal/groups/default', { enabled: checked });
+      if (!data?.success) throw new Error(data?.message);
+      setGroupEnabled(data.data.enabled);
+      await load();
+    } catch (error) {
+      showError(error.message || '更新个人分组失败');
+    } finally {
+      setSavingGroup(false);
+    }
+  };
+
   const providers = (
     <AppSection
       className='personal-routing-section personal-channel-section'
       title={
         <span className='personal-routing-section-title'>
-          渠道运行情况
-          <InfoHint label='渠道运行数据说明'>
-            运行数据来自真实调用。验证连接只检查地址和 API Key。
+          个人默认分组
+          <InfoHint label='个人默认分组说明'>
+            启用后可在令牌中选择本组。空闲渠道会自动探测，消耗自己的上游额度。
           </InfoHint>
+          {typeof groupEnabled === 'boolean' && (
+            <AppSwitch aria-label='启用个人默认分组' checked={groupEnabled}
+              disabled={loading || Boolean(loadError)} loading={savingGroup} onChange={toggleGroup} />
+          )}
         </span>
       }
       extra={
@@ -645,7 +666,7 @@ function PersonalRouting() {
           <span className='personal-routing-section-title'>
             模型路由规则
             <InfoHint label='模型路由规则说明'>
-              可为单个模型指定来源策略。Token 的来源限制优先，模型规则不能放宽限制。
+              适用于沿用来源策略的令牌。按分组顺序路由的令牌直接使用自己的分组配置。
             </InfoHint>
           </span>
         }

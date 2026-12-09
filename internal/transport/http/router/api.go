@@ -138,6 +138,8 @@ func SetApiRouter(engine *gin.Engine) {
 			publicTokenRoute.DELETE("/:id", token.DeleteToken)
 		}
 
+		publicRouter.GET("/personal/groups/default", middleware.UserAuth(), personalchannel.GetDefaultGroup)
+		publicRouter.PUT("/personal/groups/default", middleware.UserAuth(), personalchannel.UpdateDefaultGroup)
 		registerPersonalChannelRoutes(publicRouter.Group("/personal/channels"))
 
 		publisherRoute := publicRouter.Group("/publisher")

@@ -579,9 +579,12 @@ func resolveRequestAvailableModels(c *gin.Context) (requestAvailableModels, erro
 		return requestAvailableModels{}, err
 	}
 	resolved = buildEntitlementAvailableModels(payload, requestedModels)
+	if !model.TokenAllowsPersonalGroup(c.GetString(ctxkey.PersonalRoutePolicy), c.GetStringSlice(ctxkey.TokenGroupOrder)) {
+		return resolved, nil
+	}
 	connections := []model.PersonalChannel{}
 	if model.DB != nil && model.DB.Migrator().HasTable(&model.PersonalChannel{}) {
-		connections, err = model.ListPersonalChannels(userID)
+		connections, err = model.ListRoutablePersonalChannels(userID)
 		if err != nil {
 			return requestAvailableModels{}, err
 		}
@@ -921,12 +924,12 @@ func loadRequestSupportedEndpoints(resolved requestAvailableModels) (map[string]
 func personalModelsForRequest(c *gin.Context) ([]OpenAIModels, error) {
 	userID := strings.TrimSpace(c.GetString(ctxkey.Id))
 	policy := model.NormalizePersonalRoutePolicy(c.GetString(ctxkey.PersonalRoutePolicy))
-	if userID == "" || policy == model.PersonalRoutePolicyCommunityOnly ||
+	if userID == "" || !model.TokenAllowsPersonalGroup(policy, c.GetStringSlice(ctxkey.TokenGroupOrder)) ||
 		model.DB == nil || !model.DB.Migrator().HasTable(&model.PersonalChannel{}) {
 		return nil, nil
 	}
 
-	connections, err := model.ListPersonalChannels(userID)
+	connections, err := model.ListRoutablePersonalChannels(userID)
 	if err != nil {
 		return nil, err
 	}
@@ -1234,7 +1237,7 @@ func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error)
 	personalConnections := []model.PersonalChannel{}
 	userID := strings.TrimSpace(c.GetString(ctxkey.Id))
 	if userID != "" && model.DB != nil && model.DB.Migrator().HasTable(&model.PersonalChannel{}) {
-		personalConnections, err = model.ListPersonalChannels(userID)
+		personalConnections, err = model.ListRoutablePersonalChannels(userID)
 		if err != nil {
 			return UserModelStatusPayload{}, err
 		}
@@ -1734,13 +1737,18 @@ func GetUserAvailableModels(c *gin.Context) {
 	_, providerSpecified := urlValues["provider"]
 	provider := strings.ToLower(strings.TrimSpace(urlValues.Get("provider")))
 	if !providerSpecified {
-		// Preserve the original list payload when no provider filter is specified.
+		enabled, err := model.PersonalDefaultGroupEnabled(id)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{
-			"success": true,
-			"message": "",
-			"data":    payload.Models,
-			"items":   payload.Items,
-			"sources": payload.Sources,
+			"success":                        true,
+			"message":                        "",
+			"data":                           payload.Models,
+			"items":                          payload.Items,
+			"sources":                        payload.Sources,
+			"personal_default_group_enabled": enabled,
 		})
 		return
 	}

@@ -348,7 +348,7 @@ func schedulePersonalChannelHealthProbes(bucketStart int64, now int64, limit int
 	if model.DB == nil || limit <= 0 {
 		return 0
 	}
-	connections, err := model.ListPersonalChannelsForAdmin()
+	connections, err := model.ListPersonalChannelsForProbes()
 	if err != nil {
 		logger.SysError("failed to list personal channels for health probe: " + err.Error())
 		return 0
@@ -359,13 +359,10 @@ func schedulePersonalChannelHealthProbes(bucketStart int64, now int64, limit int
 			continue
 		}
 		personalCandidate, candidateErr := model.ResolvePersonalChannelCandidate(connection.UserId, model.PersonalChannelIDPrefix+connection.Id)
-		if candidateErr == nil {
-			// The public-address-only dialer revalidates the host on every connection;
-			// pagination only adds query parameters to this validated base URL.
-			if client.ValidatePersonalProviderBaseURL(personalCandidate.ResolveAPIBaseURL("")) == nil {
-				checkChannelModelAvailability(&personalCandidate.PlatformChannel, personalCandidate.ChannelModels, client.PersonalProviderHTTPClient.Do)
-			}
+		if candidateErr != nil || client.ValidatePersonalProviderBaseURL(personalCandidate.ResolveAPIBaseURL("")) != nil {
+			continue
 		}
+		checkChannelModelAvailability(&personalCandidate.PlatformChannel, personalCandidate.ChannelModels, client.PersonalProviderHTTPClient.Do)
 		channelID := model.PersonalChannelIDPrefix + connection.Id
 		if model.LOG_DB != nil {
 			var trafficCount int64

@@ -559,6 +559,7 @@ paths:
     post:
       tags: [Public Token]
       summary: Create API token
+      description: New tokens default to group_order. Include personal_default in group_route_order to use the owner's enabled personal group alongside entitled platform group IDs.
       requestBody: { $ref: "#/components/requestBodies/JSONBody" }
       responses:
         "200": { $ref: "#/components/responses/APIResponse" }
@@ -591,6 +592,27 @@ paths:
         - $ref: "#/components/parameters/IDPath"
       responses:
         "200": { $ref: "#/components/responses/APIResponse" }
+  /api/v1/public/personal/groups/default:
+    get:
+      tags: [Personal Provider Routing]
+      summary: Read the current user's personal default group
+      responses:
+        "200": { $ref: "#/components/responses/APIResponse" }
+    put:
+      tags: [Personal Provider Routing]
+      summary: Enable or disable the current user's personal default group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/APIResponse" }
+        "400": { description: Missing or invalid enabled field }
   /api/v1/public/personal/channels/connections:
     get:
       tags: [Personal Provider Routing]

@@ -12,6 +12,7 @@ import (
 	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/ctxkey"
 	"github.com/yeying-community/router/internal/admin/model"
+	_ "github.com/yeying-community/router/internal/admin/repository/group"
 	"github.com/yeying-community/router/internal/relay/responsestate"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -23,7 +24,7 @@ func newPersonalProviderRoutingTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&model.PersonalChannel{}, &model.PersonalChannelModelRoute{}, &model.CommunityOfferModelRoute{}); err != nil {
+	if err := db.AutoMigrate(&model.PersonalChannel{}, &model.PersonalDefaultGroup{}, &model.PersonalChannelModelRoute{}, &model.CommunityOfferModelRoute{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	previousDB := model.DB
@@ -37,6 +38,9 @@ func newPersonalProviderRoutingTestDB(t *testing.T) *gorm.DB {
 		config.JWTSecret = previousSecret
 		config.JWTFallbackSecrets = previousFallbacks
 	})
+	if err := model.SetPersonalDefaultGroupEnabled("user-a", true); err != nil {
+		t.Fatal(err)
+	}
 	return db
 }
 
@@ -216,5 +220,95 @@ func TestResetConflictingResponsesStateStripsPinnedIdentifiers(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "\"content\":\"hi\"") {
 		t.Fatalf("rewritten body dropped replayable content: %s", string(raw))
+	}
+}
+
+func TestOrderedPersonalGroupUsesLiveOwnerAndTokenSelection(t *testing.T) {
+	db := newPersonalProviderRoutingTestDB(t)
+	if err := db.AutoMigrate(&model.UserPackageSubscription{}, &model.GroupCatalog{}, &model.UserBalanceLot{}, &model.Redemption{}, &model.GroupModel{}); err != nil {
+		t.Fatal(err)
+	}
+	connection := &model.PersonalChannel{UserId: "user-a", Name: "self", Protocol: "openai", Models: []string{"private-model"}}
+	if err := model.CreatePersonalChannel(connection, "test-key"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(owner string, order []string, selected bool) {
+		t.Helper()
+		c, response := newPersonalProviderRelayContext(t, "private-model", model.RoutePolicyGroupOrder)
+		c.Set(ctxkey.Id, owner)
+		c.Request.URL.Path = model.ChannelModelEndpointResponses
+		c.Set(ctxkey.TokenGroupOrder, order)
+		Distribute()(c)
+		if selected {
+			if response.Code != 200 || c.GetString(ctxkey.Group) != model.PersonalDefaultGroupID || c.GetString(ctxkey.PersonalChannelID) != connection.Id || c.GetString(ctxkey.EntitlementSourceType) != model.PersonalChannelSourceType {
+				t.Fatalf("expected owner personal channel, got status=%d group=%q channel=%q body=%s", response.Code, c.GetString(ctxkey.Group), c.GetString(ctxkey.ChannelId), response.Body.String())
+			}
+		} else if response.Code < 400 || c.GetString(ctxkey.ChannelId) != "" || strings.Contains(response.Body.String(), "no such table") {
+			t.Fatalf("unexpected denied route: %d %s", response.Code, response.Body.String())
+		}
+	}
+	order := []string{"group-a", model.PersonalDefaultGroupID, "group-b"}
+	check("user-a", order, true)
+	chat, _ := newPersonalProviderRelayContext(t, "private-model", model.RoutePolicyGroupOrder)
+	chat.Set(ctxkey.TokenGroupOrder, order)
+	Distribute()(chat)
+	if chat.GetString(ctxkey.ChannelId) != "" {
+		t.Fatal("Responses-only personal channel selected for chat completions")
+	}
+	check("user-a", nil, false)
+	if err := model.SetPersonalDefaultGroupEnabled("user-b", true); err != nil {
+		t.Fatal(err)
+	}
+	check("user-b", order, false)
+	if err := model.SetPersonalDefaultGroupEnabled("user-a", false); err != nil {
+		t.Fatal(err)
+	}
+	check("user-a", order, false)
+	if err := model.SetPersonalDefaultGroupEnabled("user-a", true); err != nil {
+		t.Fatal(err)
+	}
+	check("user-a", order, true)
+}
+
+func TestMixedGroupFallbackUsesServingOwnerAndEntitlement(t *testing.T) {
+	db := newPersonalProviderRoutingTestDB(t)
+	if err := db.AutoMigrate(&model.UserPackageSubscription{}, &model.GroupCatalog{}, &model.UserBalanceLot{}, &model.Redemption{}, &model.GroupModel{}, &model.GroupModelChannel{}, &model.PlatformChannel{}, &model.ChannelModel{}, &model.ChannelModelEndpoint{}, &model.ChannelModelEndpointTestResult{}, &model.ChannelModelPriceComponent{}); err != nil {
+		t.Fatal(err)
+	}
+	const name = "gpt-4o"
+	for _, id := range []string{"a", "b"} {
+		for _, row := range []any{
+			&model.GroupCatalog{Id: id, Name: id, Enabled: true},
+			&model.UserPackageSubscription{Id: "sub-" + id, UserID: "user-a", GroupID: id, PackageID: "package-" + id},
+			&model.GroupModel{Group: id, Model: name, Enabled: true, Provider: "openai"},
+			&model.GroupModelChannel{Group: id, Model: name, ChannelId: "platform-" + id, UpstreamModel: name},
+			&model.PlatformChannel{Id: "platform-" + id, Name: id, Status: model.ChannelStatusEnabled, Protocol: "openai"},
+			&model.ChannelModel{ChannelId: "platform-" + id, Model: name, Endpoint: model.ChannelModelEndpointResponses, Selected: true, PublishEnabled: true},
+			&model.ChannelModelEndpoint{ChannelId: "platform-" + id, Model: name, Endpoint: model.ChannelModelEndpointResponses, Enabled: true},
+		} {
+			if err := db.Create(row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	private := &model.PersonalChannel{UserId: "user-a", Name: "mine", Protocol: "openai", Models: []string{name}}
+	if err := model.CreatePersonalChannel(private, "private-test-key"); err != nil {
+		t.Fatal(err)
+	}
+	c, response := newPersonalProviderRelayContext(t, name, model.RoutePolicyGroupOrder)
+	c.Set(ctxkey.TokenUnlimitedQuota, true)
+	c.Request.URL.Path = model.ChannelModelEndpointResponses
+	c.Set(ctxkey.TokenGroupOrder, []string{"a", model.PersonalDefaultGroupID, "b"})
+	Distribute()(c)
+	if response.Code != 200 || c.GetString(ctxkey.Group) != "a" {
+		t.Fatalf("initial selection %s %s", c.GetString(ctxkey.Group), response.Body.String())
+	}
+	for _, want := range []struct{ groupID, channelID, sourceID string }{
+		{model.PersonalDefaultGroupID, model.PersonalChannelIDPrefix + private.Id, "user-a"}, {"b", "platform-b", "sub-b"},
+	} {
+		next, err := NextEntitlementGroupChannel(c, name, func(*model.ChannelCandidate) bool { return true })
+		if err != nil || next == nil || next.Id != want.channelID || c.GetString(ctxkey.Group) != want.groupID || c.GetString(ctxkey.EntitlementSourceId) != want.sourceID {
+			t.Fatalf("next channel=%v group=%s source=%s err=%v", next != nil, c.GetString(ctxkey.Group), c.GetString(ctxkey.EntitlementSourceId), err)
+		}
 	}
 }

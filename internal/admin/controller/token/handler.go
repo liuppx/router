@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -160,7 +161,7 @@ func GetToken(c *gin.Context) {
 
 var listTokenUserEntitlementSourcesFn = model.ListUserEntitlementSources
 
-func validateTokenGroupRouteOrder(userID string, groupIDs []string) error {
+func validateTokenGroupRouteOrder(userID string, groupIDs []string, currentOrder []string) error {
 	sources, err := listTokenUserEntitlementSourcesFn(strings.TrimSpace(userID))
 	if err != nil {
 		return err
@@ -171,6 +172,21 @@ func validateTokenGroupRouteOrder(userID string, groupIDs []string) error {
 		if groupID != "" {
 			allowed[groupID] = struct{}{}
 		}
+	}
+	for i := range groupIDs {
+		groupIDs[i] = strings.TrimSpace(groupIDs[i])
+	}
+	if slices.Contains(groupIDs, model.PersonalDefaultGroupID) {
+		if !slices.Contains(currentOrder, model.PersonalDefaultGroupID) {
+			enabled, err := model.PersonalDefaultGroupEnabled(userID)
+			if err != nil {
+				return err
+			}
+			if !enabled {
+				return fmt.Errorf("请先启用个人默认分组")
+			}
+		}
+		allowed[model.PersonalDefaultGroupID] = struct{}{}
 	}
 	seen := make(map[string]struct{}, len(groupIDs))
 	for _, groupID := range groupIDs {
@@ -270,7 +286,7 @@ func validateToken(c *gin.Context, token model.Token) error {
 	if token.RemainRequestCount < 0 {
 		return fmt.Errorf("请求次数不能为负数")
 	}
-	if policy := strings.TrimSpace(token.RoutePolicy); policy != "" && !model.IsPersonalRoutePolicy(policy) {
+	if policy := strings.TrimSpace(token.RoutePolicy); policy != "" && policy != model.RoutePolicyGroupOrder && !model.IsPersonalRoutePolicy(policy) {
 		return fmt.Errorf("路由策略无效")
 	}
 	if token.Subnet != nil && *token.Subnet != "" {
@@ -278,6 +294,24 @@ func validateToken(c *gin.Context, token model.Token) error {
 		if err != nil {
 			return fmt.Errorf("无效的网段：%s", err.Error())
 		}
+	}
+	return nil
+}
+
+func sameTokenModels(left, right *string) bool {
+	var a, b string
+	if left != nil {
+		a = strings.TrimSpace(*left)
+	}
+	if right != nil {
+		b = strings.TrimSpace(*right)
+	}
+	return a == b
+}
+
+func validateTokenOrderPolicy(policy string, order []string) error {
+	if model.NormalizePersonalRoutePolicy(policy) != model.RoutePolicyGroupOrder && slices.Contains(order, model.PersonalDefaultGroupID) {
+		return fmt.Errorf("个人默认分组需要使用分组顺序策略")
 	}
 	return nil
 }
@@ -301,22 +335,25 @@ func validateTokenModelEntitlement(ctx context.Context, userID string, token mod
 		}
 		availableModels[normalizedModel] = struct{}{}
 	}
-	personalModels, err := model.ListPersonalChannelModels(normalizedUserID)
-	if err != nil {
-		return err
+	if model.TokenAllowsPersonalGroup(token.RoutePolicy, token.GroupRouteOrder) {
+		personalModels, err := model.ListPersonalChannelModels(normalizedUserID)
+		if err != nil {
+			return err
+		}
+		for _, modelName := range personalModels {
+			availableModels[modelName] = struct{}{}
+		}
 	}
-	for _, modelName := range personalModels {
-		availableModels[modelName] = struct{}{}
-	}
+
 	if len(availableModels) == 0 {
-		return fmt.Errorf("当前账号暂无可用模型，请先购买套餐或充值后再创建令牌")
+		return fmt.Errorf("当前路由范围暂无可用模型，请选择有可用渠道的个人分组或获取平台权益")
 	}
 	if token.Models == nil || strings.TrimSpace(*token.Models) == "" {
 		return nil
 	}
 	requestedModels := model.NormalizeChannelModelIDsPreserveOrder(strings.Split(*token.Models, ","))
 	if len(requestedModels) == 0 {
-		return fmt.Errorf("当前账号暂无可用模型，请先购买套餐或充值后再创建令牌")
+		return fmt.Errorf("当前路由范围暂无可用模型，请选择有可用渠道的个人分组或获取平台权益")
 	}
 	missingModels := make([]string, 0)
 	for _, modelName := range requestedModels {
@@ -340,6 +377,9 @@ func AddToken(c *gin.Context) {
 		})
 		return
 	}
+	if token.RoutePolicy == "" {
+		token.RoutePolicy = model.RoutePolicyGroupOrder
+	}
 	normalizeTokenRequestCountLimit(&token)
 	err = validateToken(c, token)
 	if err != nil {
@@ -351,12 +391,14 @@ func AddToken(c *gin.Context) {
 	}
 	userID := c.GetString(ctxkey.Id)
 	if token.GroupRouteOrder != nil {
-		if err := validateTokenGroupRouteOrder(userID, token.GroupRouteOrder); err != nil {
+		if err := validateTokenGroupRouteOrder(userID, token.GroupRouteOrder, nil); err != nil {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": fmt.Sprintf("分组顺序无效：%s", err.Error())})
 			return
 		}
 	}
-	err = validateTokenModelEntitlement(c.Request.Context(), userID, token)
+	if err = validateTokenOrderPolicy(token.RoutePolicy, token.GroupRouteOrder); err == nil {
+		err = validateTokenModelEntitlement(c.Request.Context(), userID, token)
+	}
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
@@ -436,12 +478,6 @@ func UpdateToken(c *gin.Context) {
 		})
 		return
 	}
-	if token.GroupRouteOrder != nil {
-		if err := validateTokenGroupRouteOrder(userId, token.GroupRouteOrder); err != nil {
-			c.JSON(http.StatusOK, gin.H{"success": false, "message": fmt.Sprintf("分组顺序无效：%s", err.Error())})
-			return
-		}
-	}
 	normalizeTokenRequestCountLimit(&token)
 	err = validateToken(c, token)
 	if err != nil {
@@ -459,6 +495,20 @@ func UpdateToken(c *gin.Context) {
 		})
 		return
 	}
+	if token.RoutePolicy == "" {
+		token.RoutePolicy = cleanToken.RoutePolicy
+	}
+	cleanToken.GroupRouteOrder, err = model.ListTokenGroupRouteOrder(cleanToken.Id)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+	if statusOnly == "" && token.GroupRouteOrder != nil {
+		if err := validateTokenGroupRouteOrder(userId, token.GroupRouteOrder, cleanToken.GroupRouteOrder); err != nil {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": fmt.Sprintf("分组顺序无效：%s", err.Error())})
+			return
+		}
+	}
 	if token.Status == model.TokenStatusEnabled {
 		if cleanToken.Status == model.TokenStatusExpired && cleanToken.ExpiredTime <= helper.GetTimestamp() && cleanToken.ExpiredTime != -1 {
 			c.JSON(http.StatusOK, gin.H{
@@ -475,12 +525,30 @@ func UpdateToken(c *gin.Context) {
 			return
 		}
 	}
-	if statusOnly == "" || token.Status == model.TokenStatusEnabled {
+	if statusOnly == "" {
+		order := token.GroupRouteOrder
+		if order == nil {
+			order = cleanToken.GroupRouteOrder
+		}
+		if err := validateTokenOrderPolicy(token.RoutePolicy, order); err != nil {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+			return
+		}
+	}
+	// Offline groups keep their saved model scope. Recheck access when the
+	// scope changes or the owner explicitly re-enables the token.
+	scopeChanged := !sameTokenModels(token.Models, cleanToken.Models) || token.RoutePolicy != cleanToken.RoutePolicy ||
+		(token.GroupRouteOrder != nil && !slices.Equal(token.GroupRouteOrder, cleanToken.GroupRouteOrder))
+	if (statusOnly == "" && scopeChanged) || (statusOnly != "" && token.Status == model.TokenStatusEnabled) {
 		nextToken := *cleanToken
 		if statusOnly != "" {
 			nextToken.Status = token.Status
 		} else {
 			nextToken.Models = token.Models
+			nextToken.RoutePolicy = token.RoutePolicy
+			if token.GroupRouteOrder != nil {
+				nextToken.GroupRouteOrder = token.GroupRouteOrder
+			}
 		}
 		err = validateTokenModelEntitlement(c.Request.Context(), userId, nextToken)
 		if err != nil {
@@ -530,8 +598,6 @@ func UpdateToken(c *gin.Context) {
 	}
 	if statusOnly == "" && token.GroupRouteOrder != nil {
 		cleanToken.GroupRouteOrder = append([]string{}, token.GroupRouteOrder...)
-	} else if statusOnly != "" {
-		cleanToken.GroupRouteOrder, _ = model.ListTokenGroupRouteOrder(cleanToken.Id)
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

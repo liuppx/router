@@ -133,6 +133,22 @@ func UpdateAdminToken(c *gin.Context) {
 		})
 		return
 	}
+	if token.RoutePolicy == "" {
+		token.RoutePolicy = cleanToken.RoutePolicy
+	}
+	if cleanToken.RoutePolicy == model.RoutePolicyGroupOrder || token.RoutePolicy == model.RoutePolicyGroupOrder {
+		cleanToken.GroupRouteOrder, err = model.ListTokenGroupRouteOrder(cleanToken.Id)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+			return
+		}
+	}
+	if statusOnly == "" {
+		if err := validateTokenOrderPolicy(token.RoutePolicy, cleanToken.GroupRouteOrder); err != nil {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+			return
+		}
+	}
 	if token.Status == model.TokenStatusEnabled {
 		if cleanToken.Status == model.TokenStatusExpired && cleanToken.ExpiredTime <= helper.GetTimestamp() && cleanToken.ExpiredTime != -1 {
 			c.JSON(http.StatusOK, gin.H{
@@ -149,12 +165,14 @@ func UpdateAdminToken(c *gin.Context) {
 			return
 		}
 	}
-	if statusOnly == "" || token.Status == model.TokenStatusEnabled {
+	scopeChanged := !sameTokenModels(token.Models, cleanToken.Models) || token.RoutePolicy != cleanToken.RoutePolicy
+	if (statusOnly == "" && scopeChanged) || (statusOnly != "" && token.Status == model.TokenStatusEnabled) {
 		nextToken := *cleanToken
 		if statusOnly != "" {
 			nextToken.Status = token.Status
 		} else {
 			nextToken.Models = token.Models
+			nextToken.RoutePolicy = token.RoutePolicy
 		}
 		if err := validateTokenModelEntitlement(c.Request.Context(), cleanToken.UserId, nextToken); err != nil {
 			c.JSON(http.StatusOK, gin.H{
