@@ -14,10 +14,76 @@ func newChannelHealthProbeTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&model.ChannelModel{}, &model.ChannelModelEndpoint{}, &model.ProviderModel{}, &model.ChannelTest{}, &model.Log{}); err != nil {
+	if err := db.AutoMigrate(
+		&model.ChannelModel{}, &model.ChannelModelEndpoint{}, &model.ProviderModel{}, &model.ChannelTest{}, &model.Log{},
+		&model.GroupCatalog{}, &model.GroupModel{}, &model.GroupChannel{}, &model.GroupModelChannel{},
+	); err != nil {
 		t.Fatalf("auto migrate: %v", err)
 	}
 	return db
+}
+
+func TestListEnabledGroupHealthProbeModelsUsesActiveServiceEdges(t *testing.T) {
+	db := newChannelHealthProbeTestDB(t)
+	groups := []model.GroupCatalog{
+		{Id: "group-active", Name: "active", Enabled: true},
+		{Id: "group-disabled", Name: "disabled", Enabled: false},
+	}
+	if err := db.Create(&groups).Error; err != nil {
+		t.Fatalf("create groups: %v", err)
+	}
+	groupModels := []model.GroupModel{
+		{Group: "group-active", Model: "gpt-5.5", Enabled: true},
+		{Group: "group-disabled", Model: "claude-sonnet-4-6", Enabled: true},
+	}
+	if err := db.Create(&groupModels).Error; err != nil {
+		t.Fatalf("create group models: %v", err)
+	}
+	groupChannels := []model.GroupChannel{
+		{Group: "group-active", ChannelId: "channel-active", Enabled: true},
+		{Group: "group-active", ChannelId: "channel-binding-disabled", Enabled: false},
+		{Group: "group-disabled", ChannelId: "channel-disabled-group", Enabled: true},
+	}
+	if err := db.Create(&groupChannels).Error; err != nil {
+		t.Fatalf("create group channels: %v", err)
+	}
+	bindings := []model.GroupModelChannel{
+		{Group: "group-active", Model: "gpt-5.5", ChannelId: "channel-active"},
+		{Group: "group-active", Model: "gpt-5.5", ChannelId: "channel-binding-disabled"},
+		{Group: "group-disabled", Model: "claude-sonnet-4-6", ChannelId: "channel-disabled-group"},
+		{Group: "group-active", Model: "unconfigured-model", ChannelId: "channel-active"},
+	}
+	if err := db.Create(&bindings).Error; err != nil {
+		t.Fatalf("create group-model-channel bindings: %v", err)
+	}
+	channelModels := []model.ChannelModel{
+		{ChannelId: "channel-active", Model: "gpt-5.5", Selected: true, PublishEnabled: true},
+		{ChannelId: "channel-binding-disabled", Model: "gpt-5.5", Selected: true, PublishEnabled: true},
+		{ChannelId: "channel-disabled-group", Model: "claude-sonnet-4-6", Selected: true, PublishEnabled: true},
+		{ChannelId: "channel-active", Model: "unconfigured-model", Selected: true, PublishEnabled: true},
+		{ChannelId: "channel-active", Model: "runtime-disabled-model", Selected: true, PublishEnabled: true, DisabledAt: 100, DisabledReason: "temporarily disabled"},
+		{ChannelId: "channel-active", Model: "unpublished-model", Selected: true, PublishEnabled: false},
+	}
+	if err := db.Create(&channelModels).Error; err != nil {
+		t.Fatalf("create channel models: %v", err)
+	}
+
+	rows, err := listEnabledGroupHealthProbeModels(db)
+	if err != nil {
+		t.Fatalf("list eligible probe models: %v", err)
+	}
+	if len(rows) != 1 || rows[0].ChannelId != "channel-active" || rows[0].Model != "gpt-5.5" {
+		t.Fatalf("eligible models = %#v, want only active group supply edge", rows)
+	}
+}
+
+func TestPersonalHealthProbeKeepsConfiguredModelType(t *testing.T) {
+	rows := buildPersonalChannelHealthProbeModels(model.PersonalChannel{
+		Id: "personal-1", Protocol: "openai", Models: []string{"gpt-image-1"},
+	})
+	if len(rows) != 1 || rows[0].Type != model.ProviderModelTypeImage || rows[0].ChannelId != "personal:personal-1" {
+		t.Fatalf("personal image probe models = %#v, want image type and personal candidate id", rows)
+	}
 }
 
 func addHealthProbeEndpointFixture(t *testing.T, db *gorm.DB, channelID string, modelID string, provider string, endpoint string) {

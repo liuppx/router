@@ -201,7 +201,7 @@ func Relay(c *gin.Context) {
 		if isExplicitUpstreamTransportError(bizErr) && transportRetries >= config.RetryTimes {
 			break
 		}
-		channel, selectionStats, err := dbmodel.CacheSelectRandomSatisfiedChannelForRequestExcluding(group, originalModel, requestPath, false, failedChannelIDs)
+		channel, selectionStats, err := middleware.SelectGroupRetryChannel(c, group, originalModel, failedChannelIDs)
 		if errors.Is(err, dbmodel.ErrNoChannelCandidate) && len(c.GetStringSlice(ctxkey.RemainingRouteGroups)) > 0 {
 			next, nextErr := middleware.NextEntitlementGroupChannel(c, originalModel, func(candidate *dbmodel.ChannelCandidate) bool {
 				_, alreadyFailed := failedChannelIDs[candidate.Id]

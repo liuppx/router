@@ -105,6 +105,10 @@ func ApplyGroupModelChannelBillingRatios(rows []GroupModelChannel, overrides map
 }
 
 func GetRouteBillingRatio(group string, modelName string, channelID string) BillingRatioBreakdown {
+	// Self-supplied capacity has no consumer-side platform price.
+	if IsPersonalChannelCandidateID(channelID) {
+		return BillingRatioBreakdown{}
+	}
 	groupChannelRatio := GetGroupChannelBillingRatio(group, channelID)
 	modelChannelRatio := GetGroupModelChannelBillingRatio(group, modelName, channelID)
 	return BillingRatioBreakdown{

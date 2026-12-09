@@ -44,6 +44,8 @@ import {
   AppTextarea,
 } from '../../router-ui';
 
+const PERSONAL_GROUP = 'personal_default';
+
 const EditToken = ({ admin = false } = {}) => {
   const { t } = useTranslation();
   const location = useLocation();
@@ -64,7 +66,8 @@ const EditToken = ({ admin = false } = {}) => {
     return normalized.startsWith('/') ? normalized : '';
   })();
   const [loading, setLoading] = useState(isDetailMode);
-  const [modelOptions, setModelOptions] = useState([]);
+  const [allModelOptions, setAllModelOptions] = useState([]);
+  const [personalGroupEnabled, setPersonalGroupEnabled] = useState(false);
   const [availableGroups, setAvailableGroups] = useState([]);
   const [groupRouteOrder, setGroupRouteOrder] = useState([]);
   const [persistedGroupRouteOrder, setPersistedGroupRouteOrder] = useState([]);
@@ -89,7 +92,7 @@ const EditToken = ({ admin = false } = {}) => {
     unlimited_request_count: true,
     used_request_count: 0,
     models: [],
-    route_policy: 'personal_first',
+    route_policy: 'group_order',
     auto_failover: true,
     subnet: '',
     status: 1,
@@ -116,9 +119,23 @@ const EditToken = ({ admin = false } = {}) => {
     JSON.stringify(inputs) !== JSON.stringify(persistedInputs) ||
     JSON.stringify(groupRouteOrder) !== JSON.stringify(persistedGroupRouteOrder)
   ));
+  const orderedPolicy = inputs.route_policy === 'group_order';
+  const personalSelected = groupRouteOrder.includes(PERSONAL_GROUP);
+  const modelOptions = useMemo(() => {
+    const includesPersonal = orderedPolicy ? personalSelected : inputs.route_policy !== 'community_only';
+    if (admin || includesPersonal) return allModelOptions;
+    return allModelOptions.flatMap((option) => {
+      const sources = option.sources.filter((source) => source.source_type !== 'personal_provider');
+      return option.sources.length && !sources.length ? [] : [{ ...option, sources }];
+    });
+  }, [admin, allModelOptions, inputs.route_policy, orderedPolicy, personalSelected]);
   const allModelValues = modelOptions.map((option) => option.value);
   const orderedGroupOptions = useMemo(() => {
     const byId = new Map(availableGroups.map((group) => [group.id, group]));
+    if (orderedPolicy && personalSelected) {
+      byId.set(PERSONAL_GROUP, { id: PERSONAL_GROUP, name: t(personalGroupEnabled
+        ? 'token.edit.personal_group' : 'token.edit.personal_group_off') });
+    }
     const preferred = groupRouteOrder.filter((groupId) => byId.has(groupId));
     const seen = new Set(preferred);
     const order = [
@@ -126,9 +143,10 @@ const EditToken = ({ admin = false } = {}) => {
       ...availableGroups.map((group) => group.id).filter((id) => !seen.has(id)),
     ];
     return order.map((id) => byId.get(id)).filter(Boolean);
-  }, [availableGroups, groupRouteOrder]);
+  }, [availableGroups, groupRouteOrder, orderedPolicy, personalSelected, personalGroupEnabled, t]);
 
   const routePolicyOptions = [
+    { value: 'group_order', label: t('token.edit.group_routes_title') },
     { value: 'personal_first', label: '自用渠道优先，供给渠道回退' },
     { value: 'personal_only', label: '仅自用渠道' },
     { value: 'community_only', label: '仅供给渠道' },
@@ -400,6 +418,31 @@ const EditToken = ({ admin = false } = {}) => {
 
   const renderGroupRouteOrder = (readOnly = false) => (
     <div className='router-token-group-route'>
+      {isDetailMode && persistedInputs.route_policy !== 'group_order' && (
+        <AppField label={t('token.edit.route_policy')}>
+          <AppSelect name='route_policy' options={routePolicyOptions} value={inputs.route_policy}
+            disabled={readOnly} onChange={(_, { value }) => {
+              handleInputChange(null, { name: 'route_policy', value });
+              if (value !== 'group_order') setGroupRouteOrder(groupRouteOrder.filter((id) => id !== PERSONAL_GROUP));
+            }} />
+        </AppField>
+      )}
+      {orderedPolicy && (personalGroupEnabled || personalSelected) && (
+        <AppField label={t('token.edit.personal_group')}>
+          <AppSwitch aria-label={t('token.edit.personal_group')} checked={personalSelected}
+            disabled={readOnly}
+            onChange={(_, { checked }) => {
+              const ids = orderedGroupOptions.map((group) => group.id);
+              setGroupRouteOrder(checked ? [...ids, PERSONAL_GROUP] : ids.filter((id) => id !== PERSONAL_GROUP));
+              if (!checked && !unrestrictedModels) {
+                const privateOnly = new Set(allModelOptions.filter((option) =>
+                  option.sources.length > 0 && option.sources.every((source) => source.source_type === 'personal_provider')
+                ).map((option) => option.value));
+                setInputs((prev) => ({ ...prev, models: prev.models.filter((id) => !privateOnly.has(id)) }));
+              }
+            }} />
+        </AppField>
+      )}
       <AppField label={t('token.edit.auto_failover')} hint={t('token.edit.auto_failover_hint')}>
         <AppSwitch
           name='auto_failover'
@@ -605,6 +648,7 @@ const EditToken = ({ admin = false } = {}) => {
       let res = await API.get(`/api/v1/public/user/models/available`);
       const { success, message, data } = res.data || {};
       if (success && data) {
+        setPersonalGroupEnabled(res.data.personal_default_group_enabled === true);
         const groupById = new Map();
         (Array.isArray(res.data?.sources) ? res.data.sources : []).forEach((source) => {
           const id = (source?.group_id || '').toString().trim();
@@ -641,14 +685,7 @@ const EditToken = ({ admin = false } = {}) => {
             sources: Array.isArray(item?.sources) ? item.sources : [],
           };
         });
-        setModelOptions(options);
-        if (isCreateMode) {
-          setUnrestrictedModels(options.length > 0);
-          setInputs((prev) => ({
-            ...prev,
-            models: options.map((option) => option.value),
-          }));
-        }
+        setAllModelOptions(options);
       } else {
         showError(message || 'Failed to load models');
       }
@@ -727,13 +764,15 @@ const EditToken = ({ admin = false } = {}) => {
     } else {
       localInputs.expired_time = -1;
     }
-    if (!unrestrictedModels && localInputs.models.length === 0 && modelOptions.length > 0) {
+    if (!unrestrictedModels && localInputs.models.length === 0) {
       showError(t('token.edit.messages.models_required'));
       return;
     }
     localInputs.models = unrestrictedModels ? '' : localInputs.models.join(',');
     const orderedGroupIDs = orderedGroupOptions.map((group) => group.id);
-    const groupOrderPayload = admin ? {} : { group_route_order: orderedGroupIDs };
+    delete localInputs.group_route_order;
+    const orderChanged = JSON.stringify(groupRouteOrder) !== JSON.stringify(persistedGroupRouteOrder);
+    const groupOrderPayload = !admin && (isCreateMode || orderChanged) ? { group_route_order: orderedGroupIDs } : {};
     let res;
     if (isDetailMode) {
       const normalizedTokenId = (tokenId || '').toString().trim();
@@ -1210,17 +1249,6 @@ const EditToken = ({ admin = false } = {}) => {
                   <label>{t('token.edit.models')}</label>
                   {renderModelScopeControls(false)}
                 </div>
-                <AppFormRow>
-                  <AppField label='默认模型路由' hint='模型规则可调整优先级；仅个人或仅社区不会被模型规则放宽'>
-                    <AppSelect
-                      className='router-section-dropdown'
-                      name='route_policy'
-                      options={routePolicyOptions}
-                      value={inputs.route_policy}
-                      onChange={handleInputChange}
-                    />
-                  </AppField>
-                </AppFormRow>
                 {!admin ? (
                   <AppDetailSection title={t('token.edit.group_routes_title')}>
                     {renderGroupRouteOrder(false)}
@@ -1423,18 +1451,12 @@ const EditToken = ({ admin = false } = {}) => {
                       />
                     </AppField>
                   </AppFormRow>
-                  <AppFormRow>
-                    <AppField label='默认模型路由' hint='模型规则可调整优先级；仅个人或仅社区不会被模型规则放宽'>
-                      <AppSelect
-                        className='router-section-dropdown'
-                        name='route_policy'
-                        options={routePolicyOptions}
-                        value={inputs.route_policy}
-                        onChange={handleInputChange}
-                        disabled={basicReadonly}
-                      />
+                  {admin && persistedInputs.route_policy !== 'group_order' && (
+                    <AppField label={t('token.edit.route_policy')}>
+                      <AppSelect name='route_policy' options={routePolicyOptions.filter((item) => item.value !== 'group_order')}
+                        value={inputs.route_policy} disabled={basicReadonly} onChange={handleInputChange} />
                     </AppField>
-                  </AppFormRow>
+                  )}
                   <AppFormRow className='router-token-expire-row'>
                     <AppField label={t('token.edit.expire_time')}>
                       <AppSelect

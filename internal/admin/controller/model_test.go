@@ -535,7 +535,7 @@ func TestListModelsScopesPersonalConnectionsToTheTokenOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { sqlDB.Close() })
-	if err := db.AutoMigrate(&model.PersonalChannel{}, &model.PersonalChannelModelRoute{}); err != nil {
+	if err := db.AutoMigrate(&model.PersonalChannel{}, &model.PersonalDefaultGroup{}, &model.PersonalChannelModelRoute{}); err != nil {
 		t.Fatal(err)
 	}
 	connections := []model.PersonalChannel{
@@ -552,6 +552,12 @@ func TestListModelsScopesPersonalConnectionsToTheTokenOwner(t *testing.T) {
 	previousDB := model.DB
 	model.DB = db
 	t.Cleanup(func() { model.DB = previousDB })
+
+	for _, owner := range []string{"owner", "other-owner"} {
+		if err := model.SetPersonalDefaultGroupEnabled(owner, true); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)

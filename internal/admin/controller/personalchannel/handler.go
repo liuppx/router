@@ -12,6 +12,30 @@ import (
 	"gorm.io/gorm"
 )
 
+func GetDefaultGroup(c *gin.Context) {
+	enabled, err := model.PersonalDefaultGroupEnabled(c.GetString(ctxkey.Id))
+	if err != nil {
+		respondConnectionError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"id": model.PersonalDefaultGroupID, "enabled": enabled}})
+}
+
+func UpdateDefaultGroup(c *gin.Context) {
+	var input struct {
+		Enabled *bool `json:"enabled" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请指定分组启用状态"})
+		return
+	}
+	if err := model.SetPersonalDefaultGroupEnabled(c.GetString(ctxkey.Id), *input.Enabled); err != nil {
+		respondConnectionError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"id": model.PersonalDefaultGroupID, "enabled": *input.Enabled}})
+}
+
 type connectionInput struct {
 	Name     string   `json:"name"`
 	Protocol string   `json:"protocol"`

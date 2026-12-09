@@ -136,7 +136,7 @@ func TestValidateTokenGroupRouteOrderRequiresEveryEntitledGroup(t *testing.T) {
 	}
 	t.Cleanup(func() { listTokenUserEntitlementSourcesFn = previous })
 
-	if err := validateTokenGroupRouteOrder("user-1", []string{"group-b", "group-a"}); err != nil {
+	if err := validateTokenGroupRouteOrder("user-1", []string{"group-b", "group-a"}, nil); err != nil {
 		t.Fatalf("valid complete order rejected: %v", err)
 	}
 	for _, groupIDs := range [][]string{
@@ -144,7 +144,7 @@ func TestValidateTokenGroupRouteOrderRequiresEveryEntitledGroup(t *testing.T) {
 		{"group-a", "group-a", "group-b"},
 		{"group-a", "group-c"},
 	} {
-		if err := validateTokenGroupRouteOrder("user-1", groupIDs); err == nil {
+		if err := validateTokenGroupRouteOrder("user-1", groupIDs, nil); err == nil {
 			t.Errorf("invalid order %v was accepted", groupIDs)
 		}
 	}

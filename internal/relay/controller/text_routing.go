@@ -224,7 +224,7 @@ func resolveChannelTextUpstream(meta *meta.Meta, originModelName string, actualM
 	}
 	requestEndpoint := resolveRequestedTextEndpoint(meta)
 	if row, ok := adminmodel.FindSelectedChannelModelConfig(meta.ChannelModelConfigs, originModelName, actualModelName); ok {
-		if strings.TrimSpace(meta.CommunityOfferID) != "" && requestEndpoint == adminmodel.ChannelModelEndpointEmbeddings &&
+		if (meta.CommunityOfferID != "" || meta.PersonalChannelID != "") && requestEndpoint == adminmodel.ChannelModelEndpointEmbeddings &&
 			adminmodel.NormalizeRequestedChannelModelEndpoint(row.Endpoint) == adminmodel.ChannelModelEndpointEmbeddings {
 			return relaymode.Embeddings, adminmodel.ChannelModelEndpointEmbeddings, nil
 		}

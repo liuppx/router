@@ -128,6 +128,107 @@ func selectChannelHealthProbeEndpoint(db *gorm.DB, row model.ChannelModel) (stri
 	return compatibleEndpoints[0], nil
 }
 
+func listEnabledGroupHealthProbeModels(db *gorm.DB) ([]model.ChannelModel, error) {
+	if db == nil {
+		return nil, nil
+	}
+	var groups []model.GroupCatalog
+	if err := db.Where("enabled = ?", true).Find(&groups).Error; err != nil {
+		return nil, err
+	}
+	if len(groups) == 0 {
+		return []model.ChannelModel{}, nil
+	}
+	groupIDs := make([]string, 0, len(groups))
+	for _, group := range groups {
+		if id := strings.TrimSpace(group.Id); id != "" {
+			groupIDs = append(groupIDs, id)
+		}
+	}
+	if len(groupIDs) == 0 {
+		return []model.ChannelModel{}, nil
+	}
+
+	var enabledModels []model.GroupModel
+	if err := db.Where("\"group\" IN ? AND enabled = ?", groupIDs, true).Find(&enabledModels).Error; err != nil {
+		return nil, err
+	}
+	enabledModelKeys := make(map[string]struct{}, len(enabledModels))
+	for _, row := range enabledModels {
+		enabledModelKeys[strings.TrimSpace(row.Group)+"\x00"+strings.TrimSpace(row.Model)] = struct{}{}
+	}
+	if len(enabledModelKeys) == 0 {
+		return []model.ChannelModel{}, nil
+	}
+
+	var enabledGroupChannels []model.GroupChannel
+	if err := db.Where("\"group\" IN ? AND enabled = ?", groupIDs, true).Find(&enabledGroupChannels).Error; err != nil {
+		return nil, err
+	}
+	enabledGroupChannelKeys := make(map[string]struct{}, len(enabledGroupChannels))
+	for _, row := range enabledGroupChannels {
+		enabledGroupChannelKeys[strings.TrimSpace(row.Group)+"\x00"+strings.TrimSpace(row.ChannelId)] = struct{}{}
+	}
+	if len(enabledGroupChannelKeys) == 0 {
+		return []model.ChannelModel{}, nil
+	}
+
+	var bindings []model.GroupModelChannel
+	if err := db.Where("\"group\" IN ?", groupIDs).Find(&bindings).Error; err != nil {
+		return nil, err
+	}
+	eligibleChannelModels := make(map[string]map[string]struct{})
+	for _, binding := range bindings {
+		groupID := strings.TrimSpace(binding.Group)
+		modelName := strings.TrimSpace(binding.Model)
+		channelID := strings.TrimSpace(binding.ChannelId)
+		if groupID == "" || modelName == "" || channelID == "" {
+			continue
+		}
+		if _, ok := enabledModelKeys[groupID+"\x00"+modelName]; !ok {
+			continue
+		}
+		if _, ok := enabledGroupChannelKeys[groupID+"\x00"+channelID]; !ok {
+			continue
+		}
+		upstreamModel := strings.TrimSpace(binding.UpstreamModel)
+		if upstreamModel == "" {
+			upstreamModel = modelName
+		}
+		if eligibleChannelModels[channelID] == nil {
+			eligibleChannelModels[channelID] = make(map[string]struct{})
+		}
+		eligibleChannelModels[channelID][upstreamModel] = struct{}{}
+	}
+	if len(eligibleChannelModels) == 0 {
+		return []model.ChannelModel{}, nil
+	}
+	channelIDs := make([]string, 0, len(eligibleChannelModels))
+	for channelID := range eligibleChannelModels {
+		channelIDs = append(channelIDs, channelID)
+	}
+
+	rows := make([]model.ChannelModel, 0)
+	if err := db.Where("channel_id IN ? AND publish_enabled = ? AND selected = ?", channelIDs, true, true).
+		Order("channel_id asc, model asc").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	activeRows := make([]model.ChannelModel, 0, len(rows))
+	for _, row := range rows {
+		if row.DisabledAt > 0 || strings.TrimSpace(row.DisabledReason) != "" {
+			continue
+		}
+		allowedUpstreamModels := eligibleChannelModels[strings.TrimSpace(row.ChannelId)]
+		if _, ok := allowedUpstreamModels[strings.TrimSpace(row.Model)]; !ok {
+			if _, ok := allowedUpstreamModels[strings.TrimSpace(row.UpstreamModel)]; !ok {
+				continue
+			}
+		}
+		activeRows = append(activeRows, row)
+	}
+	return activeRows, nil
+}
+
 func runChannelHealthProbeScan() {
 	if model.DB == nil {
 		return
@@ -140,11 +241,8 @@ func runChannelHealthProbeScan() {
 	if err := model.PruneUnpublishedChannelAvailability(model.DB); err != nil {
 		logger.SysError("failed to prune unpublished model observations: " + err.Error())
 	}
-	rows := make([]model.ChannelModel, 0)
-	if err := model.DB.Model(&model.ChannelModel{}).
-		Where("publish_enabled = ? AND selected = ?", true, true).
-		Order("channel_id asc, model asc").
-		Find(&rows).Error; err != nil {
+	rows, err := listEnabledGroupHealthProbeModels(model.DB)
+	if err != nil {
 		logger.SysError("channel health probe scan failed: " + err.Error())
 		return
 	}
@@ -188,11 +286,21 @@ func runChannelHealthProbeScan() {
 				continue
 			}
 		}
-		candidate := textCandidates[rand.Intn(len(textCandidates))]
-		endpoint, err := selectChannelHealthProbeEndpoint(model.DB, candidate)
-		if err != nil {
-			logger.SysError("failed to select channel health probe endpoint: " + err.Error())
-			continue
+		startIndex := rand.Intn(len(textCandidates))
+		var candidate model.ChannelModel
+		endpoint := ""
+		for offset := 0; offset < len(textCandidates); offset++ {
+			index := (startIndex + offset) % len(textCandidates)
+			candidate = textCandidates[index]
+			selectedEndpoint, endpointErr := selectChannelHealthProbeEndpoint(model.DB, candidate)
+			if endpointErr != nil {
+				logger.SysError("failed to select channel health probe endpoint: " + endpointErr.Error())
+				continue
+			}
+			if selectedEndpoint != "" {
+				endpoint = selectedEndpoint
+				break
+			}
 		}
 		if endpoint == "" {
 			continue
@@ -240,7 +348,7 @@ func schedulePersonalChannelHealthProbes(bucketStart int64, now int64, limit int
 	if model.DB == nil || limit <= 0 {
 		return 0
 	}
-	connections, err := model.ListPersonalChannelsForAdmin()
+	connections, err := model.ListPersonalChannelsForProbes()
 	if err != nil {
 		logger.SysError("failed to list personal channels for health probe: " + err.Error())
 		return 0
@@ -251,13 +359,10 @@ func schedulePersonalChannelHealthProbes(bucketStart int64, now int64, limit int
 			continue
 		}
 		personalCandidate, candidateErr := model.ResolvePersonalChannelCandidate(connection.UserId, model.PersonalChannelIDPrefix+connection.Id)
-		if candidateErr == nil {
-			// The public-address-only dialer revalidates the host on every connection;
-			// pagination only adds query parameters to this validated base URL.
-			if client.ValidatePersonalProviderBaseURL(personalCandidate.ResolveAPIBaseURL("")) == nil {
-				checkChannelModelAvailability(&personalCandidate.PlatformChannel, personalCandidate.ChannelModels, client.PersonalProviderHTTPClient.Do)
-			}
+		if candidateErr != nil || client.ValidatePersonalProviderBaseURL(personalCandidate.ResolveAPIBaseURL("")) != nil {
+			continue
 		}
+		checkChannelModelAvailability(&personalCandidate.PlatformChannel, personalCandidate.ChannelModels, client.PersonalProviderHTTPClient.Do)
 		channelID := model.PersonalChannelIDPrefix + connection.Id
 		if model.LOG_DB != nil {
 			var trafficCount int64
@@ -273,15 +378,11 @@ func schedulePersonalChannelHealthProbes(bucketStart int64, now int64, limit int
 				continue
 			}
 		}
-		rows := model.BuildDefaultChannelModelsWithProtocol(connection.Models, personalChannelProtocol(connection.Protocol))
+		rows := buildPersonalChannelHealthProbeModels(connection)
 		if len(rows) == 0 {
 			continue
 		}
 		row := rows[rand.Intn(len(rows))]
-		row.ChannelId = channelID
-		row.Type = model.ProviderModelTypeText
-		row.PublishEnabled = true
-		row.Selected = true
 		endpoint, err := resolveChannelModelTestEndpointForRow(row)
 		if err != nil || endpoint == "" {
 			continue
@@ -303,6 +404,17 @@ func schedulePersonalChannelHealthProbes(bucketStart int64, now int64, limit int
 func personalChannelProtocol(protocol string) int {
 	channel := model.PlatformChannel{Protocol: strings.TrimSpace(protocol)}
 	return channel.GetChannelProtocol()
+}
+
+func buildPersonalChannelHealthProbeModels(connection model.PersonalChannel) []model.ChannelModel {
+	rows := model.BuildDefaultChannelModelsWithProtocol(connection.Models, personalChannelProtocol(connection.Protocol))
+	channelID := model.PersonalChannelIDPrefix + strings.TrimSpace(connection.Id)
+	for index := range rows {
+		rows[index].ChannelId = channelID
+		rows[index].PublishEnabled = true
+		rows[index].Selected = true
+	}
+	return rows
 }
 
 func checkChannelModelAvailability(channel *model.PlatformChannel, configured []model.ChannelModel, doRequest func(*http.Request) (*http.Response, error)) {
