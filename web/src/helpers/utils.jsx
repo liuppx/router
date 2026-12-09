@@ -139,12 +139,13 @@ export function showError(error, options = {}) {
       }
       switch (error.response.status) {
         case 401:
+          if (window.location.pathname.replace(/\/$/, '') === '/login') return;
           toast.error(i18n.t('common.session_expired'), mergedErrorOptions);
           {
             const loginPath = buildLoginPath(window.location);
-            window.location.href = `${loginPath}${
+            window.location.replace(`${loginPath}${
               loginPath.includes('?') ? '&' : '?'
-            }expired=${Date.now()}`;
+            }expired=${Date.now()}`);
           }
           break;
         case 429:

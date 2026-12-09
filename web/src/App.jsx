@@ -651,6 +651,8 @@ function App() {
         if (pendingUser === requestedUser) pendingUser = undefined;
       }
     };
+    const expireSession = () => userDispatch({ type: 'logout' });
+    window.addEventListener('router:session-expired', expireSession);
     recover();
     window.addEventListener('router:retry-profile', recover);
     window.addEventListener('focus', recover);
@@ -660,6 +662,7 @@ function App() {
     const timer = window.setInterval(recover, 10 * 60 * 1000);
     return () => {
       disposed = true;
+      window.removeEventListener('router:session-expired', expireSession);
       window.removeEventListener('router:retry-profile', recover);
       window.removeEventListener('focus', recover);
       window.removeEventListener('online', recover);
