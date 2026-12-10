@@ -129,6 +129,7 @@ if (isMobile()) {
 
 export function showError(error, options = {}) {
   if (!error) return;
+  if (error.silentNetworkFailure) return;
   console.error(error);
   const mergedErrorOptions = { ...showErrorOptions, ...options };
   if (error.message) {

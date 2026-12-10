@@ -5,6 +5,8 @@ export const reducer = (state, action) => {
       return { user: action.payload, verified: false };
     case 'verificationFailed':
       return { ...state, verificationFailed: true };
+    case 'verificationPending':
+      return { ...state, verificationFailed: false };
     case 'login':
       return {
         ...state,
