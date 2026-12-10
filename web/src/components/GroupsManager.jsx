@@ -1746,11 +1746,13 @@ const GroupsManager = ({ detailGroupId = '' }) => {
                 const channelID = (item?.id || '').toString().trim();
                 return (
                   <div className='router-inline-actions router-table-actions-icon-compact'>
-                    <AppTableActionButton
-                      icon='eye'
-                      title={t('group_manage.buttons.view_channel')}
-                      onClick={() => openChannelDetailFromCurrentPage(channelID)}
-                    />
+                    {item?.status === 0 ? null : (
+                      <AppTableActionButton
+                        icon='eye'
+                        title={t('group_manage.buttons.view_channel')}
+                        onClick={() => openChannelDetailFromCurrentPage(channelID)}
+                      />
+                    )}
                     <AppPopconfirm
                       title={t('group_manage.buttons.confirm_remove_channel')}
                       okButtonProps={{ danger: true }}

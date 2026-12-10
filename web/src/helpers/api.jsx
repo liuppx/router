@@ -11,14 +11,31 @@ export const API = axios.create({
 });
 
 const NETWORK_RETRY_DELAYS_MS = [400, 1200];
+const PROFILE_SESSION_URL = '/api/v1/public/user/self';
+
+function isTransientNetworkFailure(error) {
+  const status = Number(error?.response?.status || 0);
+  return (
+    ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(error?.code) ||
+    status === 408 ||
+    status === 425 ||
+    status === 429 ||
+    status >= 500
+  );
+}
 
 function isRetryableNetworkRead(error, config) {
   const method = String(config?.method || 'get').toLowerCase();
-  const isNetworkFailure =
-    error?.code === 'ERR_NETWORK' ||
-    error?.code === 'ECONNABORTED';
+  const isNetworkFailure = [
+    'ERR_NETWORK',
+    'ECONNABORTED',
+    'ETIMEDOUT',
+  ].includes(error?.code);
+  const isTransientProfileFailure =
+    config?.url === PROFILE_SESSION_URL &&
+    isTransientNetworkFailure(error);
   return (
-    isNetworkFailure &&
+    (isNetworkFailure || isTransientProfileFailure) &&
     Boolean(config) &&
     method === 'get' &&
     !config?.skipNetworkRetry &&
@@ -79,6 +96,12 @@ API.interceptors.response.use(
         return API.request(config);
       }
     }
+    if (
+      config?.url === PROFILE_SESSION_URL &&
+      isTransientNetworkFailure(error)
+    ) {
+      error.silentNetworkFailure = true;
+    }
 
     if (status === 401 && config && !config._retry) {
       const token = getStoredAccessToken();
@@ -104,12 +127,14 @@ API.interceptors.response.use(
             refreshStatus === 401 ||
             refreshStatus === 403;
           if (!refreshRejected) {
-            error = new Error('Network Error');
+            error = new Error('Session recovery pending');
             error.name = 'AxiosError';
             error.config = config;
+            error.silentNetworkFailure = true;
             if (refreshStatus > 0) {
               error.response = { status: refreshStatus };
             }
+            window.dispatchEvent(new Event('router:session-recovery-needed'));
           } else if (typeof window !== 'undefined' && config.profileSession == null) {
             localStorage.removeItem('user');
             localStorage.removeItem(WEB3_TOKEN_STORAGE_KEY);

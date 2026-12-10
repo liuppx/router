@@ -47,41 +47,7 @@ func listGroupChannelRowsWithDB(db *gorm.DB, groupID string) ([]GroupChannel, er
 	if len(rows) == 0 {
 		return rows, nil
 	}
-	channelIDs := make([]string, 0, len(rows))
-	for _, row := range rows {
-		channelID := strings.TrimSpace(row.ChannelId)
-		if channelID == "" {
-			continue
-		}
-		channelIDs = append(channelIDs, channelID)
-	}
-	channelIDs = normalizeChannelIDList(channelIDs)
-	if len(channelIDs) == 0 {
-		return []GroupChannel{}, nil
-	}
-	channelsByID, err := loadChannelsByIDWithDB(db, channelIDs)
-	if err != nil {
-		return nil, err
-	}
-	filtered := make([]GroupChannel, 0, len(rows))
-	orphanIDs := make([]string, 0)
-	for _, row := range rows {
-		channelID := strings.TrimSpace(row.ChannelId)
-		if channelID == "" {
-			continue
-		}
-		if _, ok := channelsByID[channelID]; !ok {
-			orphanIDs = append(orphanIDs, channelID)
-			continue
-		}
-		filtered = append(filtered, row)
-	}
-	if len(orphanIDs) > 0 {
-		if err := db.Where(groupCol+" = ? AND channel_id IN ?", groupCatalog.Id, orphanIDs).Delete(&GroupChannel{}).Error; err != nil {
-			return nil, err
-		}
-	}
-	return filtered, nil
+	return rows, nil
 }
 
 func listGroupBoundChannelIDsWithDB(db *gorm.DB, groupID string) ([]string, error) {
@@ -135,19 +101,6 @@ func replaceGroupChannelRowsWithItemsDB(db *gorm.DB, groupID string, items []Gro
 	groupID = groupCatalog.Id
 
 	normalizedItems := normalizeGroupChannelItems(items)
-	now := helper.GetTimestamp()
-	channelIDs := make([]string, 0, len(normalizedItems))
-	for _, item := range normalizedItems {
-		if !item.Bound {
-			continue
-		}
-		channelIDs = append(channelIDs, item.Id)
-	}
-	channelIDs = normalizeChannelIDList(channelIDs)
-	channelsByID, err := loadChannelsByIDWithDB(db, channelIDs)
-	if err != nil {
-		return err
-	}
 	existingRows, err := listGroupChannelRowsWithDB(db, groupID)
 	if err != nil {
 		return err
@@ -161,16 +114,33 @@ func replaceGroupChannelRowsWithItemsDB(db *gorm.DB, groupID string, items []Gro
 		existingByChannelID[channelID] = row
 	}
 
-	rows := make([]GroupChannel, 0, len(channelIDs))
+	channelIDs := make([]string, 0, len(normalizedItems))
+	for _, item := range normalizedItems {
+		if item.Bound {
+			channelIDs = append(channelIDs, item.Id)
+		}
+	}
+	channelsByID, err := loadChannelsByIDWithDB(db, channelIDs)
+	if err != nil {
+		return err
+	}
+	now := helper.GetTimestamp()
 	for _, item := range normalizedItems {
 		if !item.Bound {
+			if err := db.Where(`"group" = ? AND channel_id = ?`, groupID, item.Id).Delete(&GroupChannel{}).Error; err != nil {
+				return err
+			}
 			continue
 		}
 		channel, ok := channelsByID[item.Id]
 		if !ok {
+			if _, exists := existingByChannelID[item.Id]; exists {
+				continue
+			}
 			return fmt.Errorf("渠道不存在: %s", item.Id)
 		}
-		if channel.Status != ChannelStatusEnabled {
+		_, alreadyBound := existingByChannelID[item.Id]
+		if channel.Status != ChannelStatusEnabled && !alreadyBound {
 			return fmt.Errorf("渠道未启用: %s", item.Id)
 		}
 		existing, hasExisting := existingByChannelID[item.Id]
@@ -179,7 +149,7 @@ func replaceGroupChannelRowsWithItemsDB(db *gorm.DB, groupID string, items []Gro
 		if hasExisting && existing.CreatedAt > 0 {
 			createdAt = existing.CreatedAt
 		}
-		rows = append(rows, GroupChannel{
+		row := GroupChannel{
 			Group:        groupID,
 			ChannelId:    item.Id,
 			Enabled:      true,
@@ -187,17 +157,17 @@ func replaceGroupChannelRowsWithItemsDB(db *gorm.DB, groupID string, items []Gro
 			BillingRatio: normalizeGroupChannelItemBillingRatio(item.BillingRatio),
 			CreatedAt:    createdAt,
 			UpdatedAt:    now,
-		})
+		}
+		if err := db.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "group"}, {Name: "channel_id"}},
+			DoUpdates: clause.AssignmentColumns([]string{
+				"enabled", "priority", "billing_ratio", "updated_at",
+			}),
+		}).Create(&row).Error; err != nil {
+			return err
+		}
 	}
-
-	groupCol := `"group"`
-	if err := db.Where(groupCol+" = ?", groupID).Delete(&GroupChannel{}).Error; err != nil {
-		return err
-	}
-	if len(rows) == 0 {
-		return nil
-	}
-	return db.Create(&rows).Error
+	return nil
 }
 
 func syncGroupChannelRowsByChannelIDsDB(db *gorm.DB, groupID string, channelIDs []string) error {
@@ -211,10 +181,6 @@ func syncGroupChannelRowsByChannelIDsDB(db *gorm.DB, groupID string, channelIDs 
 	groupID = groupCatalog.Id
 
 	normalizedChannelIDs := normalizeChannelIDList(channelIDs)
-	if len(normalizedChannelIDs) == 0 {
-		groupCol := `"group"`
-		return db.Where(groupCol+" = ?", groupID).Delete(&GroupChannel{}).Error
-	}
 	existingRows, err := listGroupChannelRowsWithDB(db, groupID)
 	if err != nil {
 		return err
@@ -226,6 +192,35 @@ func syncGroupChannelRowsByChannelIDsDB(db *gorm.DB, groupID string, channelIDs 
 			continue
 		}
 		existingByChannelID[channelID] = row
+	}
+	existingIDs := make([]string, 0, len(existingRows))
+	for _, row := range existingRows {
+		existingIDs = append(existingIDs, row.ChannelId)
+	}
+	existingChannels, err := loadChannelsByIDWithDB(db, existingIDs)
+	if err != nil {
+		return err
+	}
+	selected := make(map[string]struct{}, len(normalizedChannelIDs))
+	for _, channelID := range normalizedChannelIDs {
+		selected[channelID] = struct{}{}
+	}
+	groupCol := `"group"`
+	for _, row := range existingRows {
+		channelID := strings.TrimSpace(row.ChannelId)
+		if _, ok := selected[channelID]; ok {
+			continue
+		}
+		channel := existingChannels[channelID]
+		if channel == nil || channel.Status != ChannelStatusEnabled {
+			continue
+		}
+		if err := db.Where(groupCol+" = ? AND channel_id = ?", groupID, channelID).Delete(&GroupChannel{}).Error; err != nil {
+			return err
+		}
+	}
+	if len(normalizedChannelIDs) == 0 {
+		return nil
 	}
 	channelsByID, err := loadChannelsByIDWithDB(db, normalizedChannelIDs)
 	if err != nil {
@@ -239,6 +234,9 @@ func syncGroupChannelRowsByChannelIDsDB(db *gorm.DB, groupID string, channelIDs 
 			return fmt.Errorf("渠道不存在: %s", channelID)
 		}
 		if channel.Status != ChannelStatusEnabled {
+			if _, alreadyBound := existingByChannelID[channelID]; alreadyBound {
+				continue
+			}
 			return fmt.Errorf("渠道未启用: %s", channelID)
 		}
 		existing, hasExisting := existingByChannelID[channelID]
@@ -263,10 +261,6 @@ func syncGroupChannelRowsByChannelIDsDB(db *gorm.DB, groupID string, channelIDs 
 			CreatedAt:    createdAt,
 			UpdatedAt:    now,
 		})
-	}
-	groupCol := `"group"`
-	if err := db.Where(groupCol+" = ?", groupID).Delete(&GroupChannel{}).Error; err != nil {
-		return err
 	}
 	if len(rows) == 0 {
 		return nil

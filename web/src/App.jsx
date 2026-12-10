@@ -615,6 +615,24 @@ function App() {
   useEffect(() => {
     let pendingUser;
     let disposed = false;
+    let retryTimer;
+    let retryDelayIndex = 0;
+    const retryDelays = [1000, 2500, 5000, 10000, 30000];
+    const clearRecoveryRetry = () => {
+      if (retryTimer) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    };
+    const scheduleRecoveryRetry = () => {
+      if (disposed || retryTimer) return;
+      const delay = retryDelays[Math.min(retryDelayIndex, retryDelays.length - 1)];
+      retryDelayIndex = Math.min(retryDelayIndex + 1, retryDelays.length - 1);
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        recover({ type: 'session-retry' });
+      }, delay);
+    };
     const recover = async (event) => {
       if (document.visibilityState && document.visibilityState !== 'visible') {
         return;
@@ -626,7 +644,13 @@ function App() {
       resumeRecoveryAtRef.current = now;
 
       const requestedUser = readUserFromStorage()?.id;
-      if (!requestedUser || pendingUser === requestedUser) return;
+      if (!requestedUser) {
+        clearRecoveryRetry();
+        retryDelayIndex = 0;
+        return;
+      }
+      if (pendingUser === requestedUser) return;
+      clearRecoveryRetry();
       pendingUser = requestedUser;
       const stillCurrent = () => !disposed && requestedUser === readUserFromStorage()?.id;
       try {
@@ -639,6 +663,8 @@ function App() {
           userDispatch({ type: 'verificationFailed' });
           return;
         }
+        clearRecoveryRetry();
+        retryDelayIndex = 0;
         const cachedUser = readUserFromStorage();
         const token = getStoredAccessToken() || cachedUser?.token;
         const user = token ? { ...data, token } : data;
@@ -646,15 +672,35 @@ function App() {
         localStorage.setItem('user', JSON.stringify(user));
         userDispatch({ type: 'login', payload: user });
       } catch (error) {
-        if (stillCurrent()) userDispatch({ type: 'verificationFailed' });
+        if (!stillCurrent()) return;
+        const status = Number(error?.response?.status || 0);
+        const transientFailure =
+          error?.silentNetworkFailure ||
+          ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(error?.code) ||
+          status === 408 ||
+          status === 425 ||
+          status === 429 ||
+          status >= 500 ||
+          !error?.response;
+        if (transientFailure) {
+          userDispatch({ type: 'verificationPending' });
+          scheduleRecoveryRetry();
+        } else {
+          userDispatch({ type: 'verificationFailed' });
+        }
       } finally {
         if (pendingUser === requestedUser) pendingUser = undefined;
       }
     };
-    const expireSession = () => userDispatch({ type: 'logout' });
+    const expireSession = () => {
+      clearRecoveryRetry();
+      retryDelayIndex = 0;
+      userDispatch({ type: 'logout' });
+    };
     window.addEventListener('router:session-expired', expireSession);
     recover();
     window.addEventListener('router:retry-profile', recover);
+    window.addEventListener('router:session-recovery-needed', recover);
     window.addEventListener('focus', recover);
     window.addEventListener('online', recover);
     window.addEventListener('router:permissions-changed', recover);
@@ -662,8 +708,10 @@ function App() {
     const timer = window.setInterval(recover, 10 * 60 * 1000);
     return () => {
       disposed = true;
+      clearRecoveryRetry();
       window.removeEventListener('router:session-expired', expireSession);
       window.removeEventListener('router:retry-profile', recover);
+      window.removeEventListener('router:session-recovery-needed', recover);
       window.removeEventListener('focus', recover);
       window.removeEventListener('online', recover);
       window.removeEventListener('router:permissions-changed', recover);
