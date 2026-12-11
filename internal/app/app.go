@@ -77,18 +77,19 @@ func Run() {
 		go model.SyncOptions(config.SyncFrequency)
 		go model.SyncChannelCache(config.SyncFrequency)
 	}
-	if config.BatchUpdateEnabled {
-		logger.SysLog("batch update enabled with interval " + strconv.Itoa(config.BatchUpdateInterval) + "s")
-		model.InitBatchUpdater()
-	}
 	if config.EnableMetric {
 		logger.SysLog("metric enabled, will disable channel if too much request failed")
 		monitor.StartMetricMonitor()
 	}
 	openai.InitTokenEncoders()
 	client.Init()
+	pollCtx, stopPolling := context.WithCancel(context.Background())
+	defer stopPolling()
+	executionCtx, stopExecuting := context.WithCancel(context.Background())
+	defer stopExecuting()
+	var workersDone <-chan struct{}
 	if config.IsMasterNode {
-		task.StartAsyncTaskWorkers()
+		workersDone = task.StartAsyncTaskWorkers(pollCtx, executionCtx)
 		channelcontroller.StartChannelHealthProbeWorker()
 		billingsvc.StartFXAutoSyncWorker()
 		billingsvc.StartChannelBillingAutoRefreshWorker()
@@ -139,12 +140,21 @@ func Run() {
 			logger.FatalLog("failed to start HTTP server: " + err.Error())
 		}
 	case sig := <-stopSignals:
+		stopPolling()
 		logger.SysLogf("received %s, shutting down HTTP server", sig)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := httpServer.Shutdown(shutdownCtx); err != nil {
 			logger.SysError("HTTP server graceful shutdown failed: " + err.Error())
 			_ = httpServer.Close()
+		}
+		if workersDone != nil {
+			select {
+			case <-workersDone:
+			case <-shutdownCtx.Done():
+				stopExecuting()
+				logger.SysLog("shutdown deadline reached, unfinished tasks will expire")
+			}
 		}
 	}
 }

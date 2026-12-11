@@ -84,6 +84,10 @@ func InitDB() {
 		return
 	}
 	logger.SysLog("database migrated")
+	if err := openSchedulerDB(common.SQLDSN); err != nil {
+		logger.FatalLog("failed to connect scheduler to database: " + err.Error())
+		return
+	}
 	if err = SyncModelPricingCatalogWithDB(DB); err != nil {
 		logger.SysError("failed to sync model pricing catalog: " + err.Error())
 	}
@@ -189,6 +193,11 @@ func closeDB(db *gorm.DB) error {
 }
 
 func CloseDB() error {
+	if schedulerDB != nil {
+		if err := closeDB(schedulerDB); err != nil {
+			return err
+		}
+	}
 	if LOG_DB != DB {
 		err := closeDB(LOG_DB)
 		if err != nil {

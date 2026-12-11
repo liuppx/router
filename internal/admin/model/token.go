@@ -111,10 +111,6 @@ func IncreaseTokenQuota(id string, quota int64) error {
 	return mustTokenRepo().IncreaseTokenQuota(id, quota)
 }
 
-func increaseTokenQuota(id string, quota int64) error {
-	return mustTokenRepo().IncreaseTokenQuotaDirect(id, quota)
-}
-
 func DecreaseTokenQuota(id string, quota int64) error {
 	return mustTokenRepo().DecreaseTokenQuota(id, quota)
 }
@@ -159,10 +155,6 @@ func ConsumeTokenRequestCount(tokenId string, requestCount int64) error {
 		return errors.New("令牌请求次数不足")
 	}
 	return InvalidateTokenCache(token.Key)
-}
-
-func decreaseTokenQuota(id string, quota int64) error {
-	return mustTokenRepo().DecreaseTokenQuotaDirect(id, quota)
 }
 
 func PreConsumeTokenQuota(tokenId string, quota int64) (err error) {

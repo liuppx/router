@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -61,7 +62,7 @@ func refreshAllChannelsBilling() error {
 			time.Sleep(config.RequestInterval)
 			continue
 		}
-		if _, _, err := refreshAndPersistChannelBillingEntitlements(channel, profile, "批量自动刷新账务"); err != nil {
+		if _, _, err := refreshAndPersistChannelBillingEntitlements(context.Background(), channel, profile, "批量自动刷新账务"); err != nil {
 			time.Sleep(config.RequestInterval)
 			continue
 		}

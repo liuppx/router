@@ -177,6 +177,7 @@ func persistChannelModelTests(channelID string, taskID string, results []model.C
 		return err
 	}
 	if len(restoredModels) > 0 || len(restoredEndpoints) > 0 {
+		model.InvalidateChannelCache()
 		notifyAutoRestoredCapabilities(normalizedChannelID, restoredModels, restoredEndpoints)
 	}
 	if err := model.RefreshGroupModelChannelsForChannelWithDB(model.DB, normalizedChannelID); err != nil {

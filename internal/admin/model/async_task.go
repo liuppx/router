@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -26,24 +27,39 @@ const (
 	AsyncTaskStatusCanceled  = "canceled"
 )
 
+const asyncTaskLeaseSeconds = 60
+
+var ErrAsyncTaskLeaseLost = errors.New("async task lease expired or ownership changed")
+
+// Use the primary database clock for both granting and validating ownership.
+func databaseUnixTime(db *gorm.DB) string {
+	if db.Dialector.Name() == "sqlite" {
+		return "CAST(strftime('%s','now') AS bigint)"
+	}
+	return "floor(extract(epoch from clock_timestamp()))::bigint"
+}
+
 type AsyncTask struct {
-	Id           string `json:"id" gorm:"type:char(36);primaryKey"`
-	Type         string `json:"type" gorm:"type:varchar(64);index"`
-	Status       string `json:"status" gorm:"type:varchar(32);index"`
-	DedupeKey    string `json:"dedupe_key" gorm:"type:varchar(255);index"`
-	ChannelId    string `json:"channel_id,omitempty" gorm:"type:char(36);index"`
-	ChannelName  string `json:"channel_name,omitempty" gorm:"-"`
-	Model        string `json:"model,omitempty" gorm:"type:varchar(255);index"`
-	Endpoint     string `json:"endpoint,omitempty" gorm:"type:varchar(255);default:''"`
-	Payload      string `json:"payload,omitempty" gorm:"type:text"`
-	Result       string `json:"result,omitempty" gorm:"type:text"`
-	ErrorMessage string `json:"error_message,omitempty" gorm:"type:text"`
-	CreatedBy    string `json:"created_by,omitempty" gorm:"type:char(36);index"`
-	TraceID      string `json:"trace_id,omitempty" gorm:"type:varchar(64);default:'';index"`
-	Attempt      int    `json:"attempt" gorm:"default:1"`
-	CreatedAt    int64  `json:"created_at" gorm:"bigint;index"`
-	StartedAt    int64  `json:"started_at,omitempty" gorm:"bigint"`
-	FinishedAt   int64  `json:"finished_at,omitempty" gorm:"bigint"`
+	LeaseToken      string `json:"-" gorm:"type:varchar(32);not null;default:''"`
+	LeaseExpiresAt  int64  `json:"-" gorm:"not null;default:0;index:idx_admin_task_active_lease,where:status = 'running'"`
+	CancelRequested bool   `json:"cancel_requested,omitempty" gorm:"not null;default:false"`
+	Id              string `json:"id" gorm:"type:char(36);primaryKey"`
+	Type            string `json:"type" gorm:"type:varchar(64);index"`
+	Status          string `json:"status" gorm:"type:varchar(32);index"`
+	DedupeKey       string `json:"dedupe_key" gorm:"type:varchar(255);index"`
+	ChannelId       string `json:"channel_id,omitempty" gorm:"type:char(36);index"`
+	ChannelName     string `json:"channel_name,omitempty" gorm:"-"`
+	Model           string `json:"model,omitempty" gorm:"type:varchar(255);index"`
+	Endpoint        string `json:"endpoint,omitempty" gorm:"type:varchar(255);default:''"`
+	Payload         string `json:"payload,omitempty" gorm:"type:text"`
+	Result          string `json:"result,omitempty" gorm:"type:text"`
+	ErrorMessage    string `json:"error_message,omitempty" gorm:"type:text"`
+	CreatedBy       string `json:"created_by,omitempty" gorm:"type:char(36);index"`
+	TraceID         string `json:"trace_id,omitempty" gorm:"type:varchar(64);default:'';index"`
+	Attempt         int    `json:"attempt" gorm:"default:1"`
+	CreatedAt       int64  `json:"created_at" gorm:"bigint;index"`
+	StartedAt       int64  `json:"started_at,omitempty" gorm:"bigint"`
+	FinishedAt      int64  `json:"finished_at,omitempty" gorm:"bigint"`
 }
 
 type AsyncTaskFilter struct {
@@ -350,6 +366,12 @@ func CreateOrReuseAsyncTaskWithDB(db *gorm.DB, task AsyncTask) (AsyncTask, bool,
 	created := task
 	reused := false
 	err := db.Transaction(func(tx *gorm.DB) error {
+		// A row lock cannot cover a dedupe key that has never been enqueued.
+		if tx.Dialector.Name() == "postgres" {
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(719881, hashtext(?))", task.DedupeKey).Error; err != nil {
+				return err
+			}
+		}
 		existing := AsyncTask{}
 		result := tx.
 			Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -387,7 +409,7 @@ func ClaimNextPendingAsyncTaskWithDB(db *gorm.DB) (*AsyncTask, error) {
 		result := tx.
 			Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 			Where("status = ?", AsyncTaskStatusPending).
-			Order("created_at asc").
+			Order("created_at asc, id asc").
 			Limit(1).
 			Find(&row)
 		if result.Error != nil {
@@ -396,17 +418,15 @@ func ClaimNextPendingAsyncTaskWithDB(db *gorm.DB) (*AsyncTask, error) {
 		if result.RowsAffected == 0 {
 			return nil
 		}
-		now := helper.GetTimestamp()
-		if err := tx.Model(&AsyncTask{}).
-			Where("id = ? AND status = ?", row.Id, AsyncTaskStatusPending).
-			Updates(map[string]any{
-				"status":     AsyncTaskStatusRunning,
-				"started_at": now,
-			}).Error; err != nil {
-			return err
+		now := databaseUnixTime(tx)
+		result = tx.Model(&row).Clauses(clause.Returning{}).
+			Where("status = ?", AsyncTaskStatusPending).Updates(map[string]any{
+			"status": AsyncTaskStatusRunning, "started_at": gorm.Expr(now),
+			"lease_token": random.GetUUID(), "lease_expires_at": gorm.Expr(now+" + ?", asyncTaskLeaseSeconds),
+		})
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
 		}
-		row.Status = AsyncTaskStatusRunning
-		row.StartedAt = now
 		normalizeAsyncTaskRow(&row)
 		claimed = &row
 		return nil
@@ -417,26 +437,39 @@ func ClaimNextPendingAsyncTaskWithDB(db *gorm.DB) (*AsyncTask, error) {
 	return claimed, nil
 }
 
-func FinishAsyncTaskWithDB(db *gorm.DB, taskID string, status string, result string, errorMessage string) error {
+func ownedAsyncTask(db *gorm.DB, task *AsyncTask) *gorm.DB {
+	return db.Model(&AsyncTask{}).Where("id = ? AND status = ? AND lease_token <> '' AND lease_token = ? AND lease_expires_at > "+databaseUnixTime(db), task.Id, AsyncTaskStatusRunning, task.LeaseToken)
+}
+
+func checkTaskLease(result *gorm.DB) error {
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrAsyncTaskLeaseLost
+	}
+	return nil
+}
+
+func RenewAsyncTaskWithDB(db *gorm.DB, task *AsyncTask) (bool, error) {
+	var renewed AsyncTask
+	result := ownedAsyncTask(db, task).Model(&renewed).Clauses(clause.Returning{Columns: []clause.Column{{Name: "cancel_requested"}}}).
+		UpdateColumn("lease_expires_at", gorm.Expr(databaseUnixTime(db)+" + ?", asyncTaskLeaseSeconds))
+	return renewed.CancelRequested, checkTaskLease(result)
+}
+
+func FinishAsyncTaskWithDB(db *gorm.DB, task *AsyncTask, status string, result string, errorMessage string) error {
 	if db == nil {
 		return fmt.Errorf("database handle is nil")
-	}
-	normalizedTaskID := strings.TrimSpace(taskID)
-	if normalizedTaskID == "" {
-		return gorm.ErrRecordNotFound
 	}
 	normalizedStatus := NormalizeAsyncTaskStatus(status)
 	if !IsAsyncTaskTerminalStatus(normalizedStatus) {
 		return fmt.Errorf("任务状态不支持结束: %s", status)
 	}
-	return db.Model(&AsyncTask{}).
-		Where("id = ?", normalizedTaskID).
-		Updates(map[string]any{
-			"status":        normalizedStatus,
-			"result":        strings.TrimSpace(result),
-			"error_message": strings.TrimSpace(errorMessage),
-			"finished_at":   helper.GetTimestamp(),
-		}).Error
+	return checkTaskLease(ownedAsyncTask(db, task).Updates(map[string]any{
+		"status": normalizedStatus, "result": strings.TrimSpace(result), "error_message": strings.TrimSpace(errorMessage),
+		"finished_at": gorm.Expr(databaseUnixTime(db)), "lease_token": "", "lease_expires_at": 0,
+	}))
 }
 
 func CancelAsyncTaskWithDB(db *gorm.DB, taskID string) (AsyncTask, error) {
@@ -466,7 +499,8 @@ func CancelAsyncTaskWithDB(db *gorm.DB, taskID string) (AsyncTask, error) {
 				}).Error
 		}
 		if row.Status == AsyncTaskStatusRunning {
-			return fmt.Errorf("运行中的任务暂不支持取消")
+			row.CancelRequested = true
+			return tx.Model(&AsyncTask{}).Where("id = ?", row.Id).UpdateColumn("cancel_requested", true).Error
 		}
 		return fmt.Errorf("当前任务状态不允许取消")
 	})
@@ -501,25 +535,14 @@ func RetryAsyncTaskWithDB(db *gorm.DB, taskID string) (AsyncTask, bool, error) {
 	return CreateOrReuseAsyncTaskWithDB(db, nextTask)
 }
 
-func FailRunningAsyncTasksWithDB(db *gorm.DB, errorMessage string) (int64, error) {
-	if db == nil {
-		return 0, fmt.Errorf("database handle is nil")
-	}
-	message := strings.TrimSpace(errorMessage)
-	if message == "" {
-		message = "任务在服务重启前未完成，已标记失败"
-	}
-	result := db.Model(&AsyncTask{}).
-		Where("status = ?", AsyncTaskStatusRunning).
+func FailExpiredAsyncTasksWithDB(db *gorm.DB) (int64, error) {
+	now := databaseUnixTime(db)
+	result := db.Model(&AsyncTask{}).Where("status = ? AND lease_expires_at <= "+now, AsyncTaskStatusRunning).
 		Updates(map[string]any{
-			"status":        AsyncTaskStatusFailed,
-			"error_message": message,
-			"finished_at":   helper.GetTimestamp(),
+			"status": AsyncTaskStatusFailed, "error_message": "执行节点租约已过期，请核对上游执行结果后重试",
+			"finished_at": gorm.Expr(now), "lease_token": "", "lease_expires_at": 0,
 		})
-	if result.Error != nil {
-		return 0, result.Error
-	}
-	return result.RowsAffected, nil
+	return result.RowsAffected, result.Error
 }
 
 func hydrateAsyncTaskChannelNames(db *gorm.DB, rows []*AsyncTask) error {

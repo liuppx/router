@@ -35,7 +35,7 @@ func runChannelBillingAutoRefreshWorker() {
 
 	for {
 		if shouldRunChannelBillingAutoRefreshNow() {
-			runChannelBillingAutoRefreshOnce()
+			model.RunPeriodicJob("channel_billing", time.Duration(normalizedChannelBillingAutoRefreshIntervalSeconds())*time.Second, runChannelBillingAutoRefreshOnce)
 		}
 		<-ticker.C
 	}

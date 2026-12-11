@@ -840,6 +840,7 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.ChannelCandid
 	channelProtocol := channel.GetChannelProtocol()
 	c.Set(ctxkey.Channel, channelProtocol)
 	c.Set(ctxkey.ChannelId, channel.Id)
+	c.Set(ctxkey.ChannelStatus, channel.Status)
 	c.Set(ctxkey.ChannelName, channel.DisplayName())
 	if model.IsPersonalChannelCandidateID(channel.Id) {
 		c.Set(ctxkey.PersonalChannelID, model.PersonalChannelIDFromCandidateID(channel.Id))

@@ -180,9 +180,6 @@ var RequestInterval = time.Duration(0)
 
 var SyncFrequency = 10 * 60 // unit is second
 
-var BatchUpdateEnabled = false
-var BatchUpdateInterval = 5
-
 var RelayTimeout = 0 // unit is second
 
 var GeminiSafetySetting = "BLOCK_NONE"
@@ -208,8 +205,6 @@ var (
 var EnableMetric = false
 var MetricQueueSize = 10
 var MetricSuccessRateThreshold = 0.8
-var MetricSuccessChanSize = 1024
-var MetricFailChanSize = 128
 var MetricAutoRecoverAfterSeconds = 300
 
 var RootWalletAddress = ""

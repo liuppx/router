@@ -23,91 +23,113 @@ const (
 	channelRecoveryProbeBatchSize           = 100
 )
 
-var startAsyncTaskWorkersOnce sync.Once
-var runningAsyncTaskCancels sync.Map
-
-func registerRunningAsyncTaskCancel(taskID string, cancel context.CancelFunc) {
-	taskID = strings.TrimSpace(taskID)
-	if taskID == "" || cancel == nil {
-		return
+// Stop claiming as soon as shutdown starts. Already claimed work keeps its
+// lease while draining, up to the HTTP server's shutdown deadline.
+func StartAsyncTaskWorkers(pollCtx context.Context, executionCtx context.Context) <-chan struct{} {
+	var workers sync.WaitGroup
+	done := make(chan struct{})
+	go reapExpiredAsyncTasks(pollCtx)
+	for i := 1; i <= asyncTaskWorkerCount; i++ {
+		workers.Add(1)
+		go func(index int) { defer workers.Done(); asyncTaskWorkerLoop(pollCtx, executionCtx, index) }(i)
 	}
-	runningAsyncTaskCancels.Store(taskID, cancel)
+	go runtimeCapabilityRecoveryProbeLoop(pollCtx)
+	go channelRecoveryProbeLoop(pollCtx)
+	go func() { workers.Wait(); close(done) }()
+	return done
 }
 
-func unregisterRunningAsyncTaskCancel(taskID string) {
-	taskID = strings.TrimSpace(taskID)
-	if taskID == "" {
-		return
-	}
-	runningAsyncTaskCancels.Delete(taskID)
-}
-
-func CancelRunningTask(taskID string) bool {
-	taskID = strings.TrimSpace(taskID)
-	if taskID == "" {
-		return false
-	}
-	value, ok := runningAsyncTaskCancels.Load(taskID)
-	if !ok {
-		return false
-	}
-	cancel, ok := value.(context.CancelFunc)
-	if !ok || cancel == nil {
-		return false
-	}
-	cancel()
-	return true
-}
-
-func StartAsyncTaskWorkers() {
-	startAsyncTaskWorkersOnce.Do(func() {
-		rows, err := model.FailRunningAsyncTasksWithDB(model.DB, "任务在服务重启前未完成，已标记失败")
+func reapExpiredAsyncTasks(ctx context.Context) {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		rows, err := model.FailExpiredAsyncTasksWithDB(model.DB.WithContext(ctx))
 		if err != nil {
-			logger.Warn(context.Background(), fmt.Sprintf("[async-task] recover_running_failed error=%q", err.Error()))
+			logger.SysWarnf("[async-task] recover expired leases: %v", err)
 		} else if rows > 0 {
-			logger.Info(context.Background(), fmt.Sprintf("[async-task] recovered %d stale running tasks", rows))
+			logger.SysLogf("[async-task] expired tasks=%d", rows)
 		}
-		for idx := 0; idx < asyncTaskWorkerCount; idx++ {
-			go asyncTaskWorkerLoop(idx + 1)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
 		}
-		go runtimeCapabilityRecoveryProbeLoop()
-		go channelRecoveryProbeLoop()
-	})
+	}
 }
 
-func runtimeCapabilityRecoveryProbeLoop() {
+// Stop external work on lost ownership or a cancellation requested on any API.
+func maintainTaskLease(ctx context.Context, cancel context.CancelFunc, task *model.AsyncTask, done chan error) {
+	defer close(done)
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			ping, stop := context.WithTimeout(ctx, 5*time.Second)
+			requested, err := model.RenewAsyncTaskWithDB(model.DB.WithContext(ping), task)
+			stop()
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				done <- err
+				cancel()
+				return
+			}
+			if requested {
+				cancel()
+			}
+		}
+	}
+}
+
+func runtimeCapabilityRecoveryProbeLoop(ctx context.Context) {
 	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
 	for {
-		<-timer.C
-		created, err := channel.EnqueueRuntimeDisabledCapabilityRecoveryTests(runtimeCapabilityRecoveryProbeBatchSize)
-		if err != nil {
-			logger.Warn(context.Background(), fmt.Sprintf("[async-task] runtime_capability_recovery_probe_failed error=%q", err.Error()))
-		} else if created > 0 {
-			logger.Info(context.Background(), fmt.Sprintf("[async-task] runtime_capability_recovery_probe_enqueued count=%d", created))
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
 		}
+		model.RunPeriodicJob("endpoint_recovery", runtimeCapabilityRecoveryProbeInterval, func() {
+			created, err := channel.EnqueueRuntimeDisabledCapabilityRecoveryTests(runtimeCapabilityRecoveryProbeBatchSize)
+			if err != nil {
+				logger.Warn(context.Background(), fmt.Sprintf("[async-task] runtime_capability_recovery_probe_failed error=%q", err.Error()))
+			} else if created > 0 {
+				logger.Info(context.Background(), fmt.Sprintf("[async-task] runtime_capability_recovery_probe_enqueued count=%d", created))
+			}
+		})
 		timer.Reset(runtimeCapabilityRecoveryProbeInterval)
 	}
 }
 
-func channelRecoveryProbeLoop() {
+func channelRecoveryProbeLoop(ctx context.Context) {
 	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
 	for {
-		<-timer.C
-		created, err := channel.EnqueueInsufficientBalanceChannelRecoveryTests(channelRecoveryProbeBatchSize)
-		if err != nil {
-			logger.Warn(context.Background(), fmt.Sprintf("[async-task] channel_recovery_probe_failed error=%q", err.Error()))
-		} else if created > 0 {
-			logger.Info(context.Background(), fmt.Sprintf("[async-task] channel_recovery_probe_enqueued count=%d", created))
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
 		}
+		model.RunPeriodicJob("balance_recovery", channelRecoveryProbeInterval, func() {
+			created, err := channel.EnqueueInsufficientBalanceChannelRecoveryTests(channelRecoveryProbeBatchSize)
+			if err != nil {
+				logger.Warn(context.Background(), fmt.Sprintf("[async-task] channel_recovery_probe_failed error=%q", err.Error()))
+			} else if created > 0 {
+				logger.Info(context.Background(), fmt.Sprintf("[async-task] channel_recovery_probe_enqueued count=%d", created))
+			}
+		})
 		timer.Reset(channelRecoveryProbeInterval)
 	}
 }
 
-func asyncTaskWorkerLoop(workerIndex int) {
-	for {
-		taskRow, err := model.ClaimNextPendingAsyncTaskWithDB(model.DB)
+func asyncTaskWorkerLoop(pollCtx, executionCtx context.Context, workerIndex int) {
+	for pollCtx.Err() == nil {
+		taskRow, err := model.ClaimNextPendingAsyncTaskWithDB(model.DB.WithContext(pollCtx))
 		if err != nil {
 			logger.Warn(context.Background(), fmt.Sprintf("[async-task] worker=%d claim_failed error=%q", workerIndex, err.Error()))
 			time.Sleep(asyncTaskPollInterval)
@@ -117,16 +139,26 @@ func asyncTaskWorkerLoop(workerIndex int) {
 			time.Sleep(asyncTaskPollInterval)
 			continue
 		}
-		ctx := context.Background()
+		ctx := executionCtx
 		if traceID := strings.TrimSpace(taskRow.TraceID); traceID != "" {
 			ctx = helper.SetTraceID(ctx, traceID)
 		}
 		execCtx, cancel := context.WithCancel(ctx)
-		registerRunningAsyncTaskCancel(taskRow.Id, cancel)
+		leaseCtx, stopLease := context.WithCancel(ctx)
+		leaseDone := make(chan error, 1)
+		go maintainTaskLease(leaseCtx, cancel, taskRow, leaseDone)
 		logger.Info(ctx, fmt.Sprintf("[async-task] worker=%d task_id=%s type=%s status=running", workerIndex, taskRow.Id, taskRow.Type))
 		result, execErr := channel.ExecuteAsyncTask(execCtx, taskRow)
-		unregisterRunningAsyncTaskCancel(taskRow.Id)
+		stopLease()
+		leaseErr := <-leaseDone
 		cancel()
+		if executionCtx.Err() != nil {
+			return
+		}
+		if leaseErr != nil {
+			logger.SysWarnf("[async-task] task_id=%s renew failed: %v", taskRow.Id, leaseErr)
+			continue
+		}
 		finalStatus := model.AsyncTaskStatusSucceeded
 		errorMessage := ""
 		if execErr != nil {
@@ -138,7 +170,7 @@ func asyncTaskWorkerLoop(workerIndex int) {
 				errorMessage = execErr.Error()
 			}
 		}
-		finishErr := model.FinishAsyncTaskWithDB(model.DB, taskRow.Id, finalStatus, result, errorMessage)
+		finishErr := model.FinishAsyncTaskWithDB(model.DB, taskRow, finalStatus, result, errorMessage)
 		if finishErr != nil {
 			logger.Warn(ctx, fmt.Sprintf("[async-task] worker=%d task_id=%s finish_failed error=%q", workerIndex, taskRow.Id, finishErr.Error()))
 			time.Sleep(asyncTaskPollInterval)

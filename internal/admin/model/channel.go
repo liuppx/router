@@ -501,10 +501,6 @@ func UpdateChannelUsedQuota(id string, quota int64) {
 	mustChannelRepo().UpdateChannelUsedQuota(id, quota)
 }
 
-func updateChannelUsedQuota(id string, quota int64) {
-	mustChannelRepo().UpdateChannelUsedQuotaDirect(id, quota)
-}
-
 func DeleteChannelByStatus(status int64) (int64, error) {
 	return mustChannelRepo().DeleteChannelByStatus(status)
 }

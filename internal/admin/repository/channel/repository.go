@@ -14,18 +14,18 @@ import (
 
 func init() {
 	model.BindChannelRepository(model.ChannelRepository{
-		GetChannelById:               GetByID,
-		Insert:                       Insert,
-		Update:                       Update,
-		UpdateModels:                 UpdateModels,
-		UpdateResponseTime:           UpdateResponseTime,
-		Delete:                       Delete,
-		UpdateChannelStatusById:      UpdateStatusByID,
-		UpdateChannelUsedQuota:       UpdateUsedQuota,
-		UpdateChannelUsedQuotaDirect: UpdateUsedQuotaDirect,
-		UpdateChannelTestModelByID:   UpdateTestModelByID,
-		DeleteChannelByStatus:        DeleteByStatus,
-		DeleteDisabledChannel:        DeleteDisabled,
+		GetChannelById:          GetByID,
+		Insert:                  Insert,
+		Update:                  Update,
+		UpdateModels:            UpdateModels,
+		UpdateResponseTime:      UpdateResponseTime,
+		Delete:                  Delete,
+		UpdateChannelStatusById: UpdateStatusByID,
+		UpdateChannelUsedQuota:  UpdateUsedQuota,
+
+		UpdateChannelTestModelByID: UpdateTestModelByID,
+		DeleteChannelByStatus:      DeleteByStatus,
+		DeleteDisabledChannel:      DeleteDisabled,
 	})
 }
 
@@ -495,14 +495,6 @@ func UpdateStatusByID(id string, status int) error {
 }
 
 func UpdateUsedQuota(id string, quota int64) {
-	if config.BatchUpdateEnabled {
-		model.AddBatchUpdateRecord(model.BatchUpdateTypeChannelUsedQuota, id, quota)
-		return
-	}
-	UpdateUsedQuotaDirect(id, quota)
-}
-
-func UpdateUsedQuotaDirect(id string, quota int64) {
 	err := model.DB.Model(&model.PlatformChannel{}).Where("id = ?", id).Update("used_quota", gorm.Expr("used_quota + ?", quota)).Error
 	if err != nil {
 		logger.SysError("failed to update channel used quota: " + err.Error())

@@ -29,7 +29,7 @@ func runProcurementRetryWorker() {
 	ticker := time.NewTicker(procurementRetryLoopIntervalSeconds * time.Second)
 	defer ticker.Stop()
 	for {
-		runProcurementRetryOnce()
+		model.RunPeriodicJob("procurement_retry", procurementRetryLoopIntervalSeconds*time.Second, runProcurementRetryOnce)
 		<-ticker.C
 	}
 }

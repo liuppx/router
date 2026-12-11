@@ -240,7 +240,7 @@ func TestCollectBillingServiceSnapshotConvertsResponse(t *testing.T) {
 		BillingSource: "vendor-b",
 		BillingConfig: `{"billing_credentials":{"key":"billing-secret"}}`,
 	}
-	collected, err := collectBillingServiceSnapshot(channelRow, profile, "自动刷新账务")
+	collected, err := collectBillingServiceSnapshot(context.Background(), channelRow, profile, "自动刷新账务")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestCollectChannelBillingSnapshotPrefersBillingService(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"channel_id":"channel-1","adapter":"vendor-a","fetched_at":"2026-07-18T00:00:00Z","items":[{"resource_type":"credit","quota_type":"total","quota_label":"Total quota","amount":50,"limit_amount":100,"used_amount":50,"remaining_amount":50,"currency":"CNY","status":"active","source_ref":"vendor_total"}]}}`))
 	}, "")
 
-	collected, err := collectChannelBillingSnapshot(&model.PlatformChannel{
+	collected, err := collectChannelBillingSnapshot(context.Background(), &model.PlatformChannel{
 		Id:       "channel-1",
 		Protocol: "vendor-protocol",
 		Key:      "model-secret-must-not-be-used",

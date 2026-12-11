@@ -16,6 +16,7 @@ const (
 	Group                       = "group"
 	ModelMapping                = "model_mapping"
 	ChannelModelConfigs         = "channel_model_configs"
+	ChannelStatus               = "selected_channel_status"
 	ChannelName                 = "channel_name"
 	TokenId                     = "token_id"
 	TokenName                   = "token_name"

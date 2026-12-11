@@ -486,11 +486,11 @@ func StartChannelHealthProbeWorker() {
 			timer := time.NewTimer(time.Minute)
 			defer timer.Stop()
 			<-timer.C
-			runChannelHealthProbeScan()
+			model.RunPeriodicJob("channel_health_probe", channelHealthProbeScanInterval, runChannelHealthProbeScan)
 			ticker := time.NewTicker(channelHealthProbeScanInterval)
 			defer ticker.Stop()
 			for range ticker.C {
-				runChannelHealthProbeScan()
+				model.RunPeriodicJob("channel_health_probe", channelHealthProbeScanInterval, runChannelHealthProbeScan)
 			}
 		}()
 	})

@@ -82,10 +82,8 @@ type NodeConfig struct {
 }
 
 type CacheConfig struct {
-	MemoryCacheEnabled         bool `yaml:"memory_cache_enabled"`
-	SyncFrequencySeconds       int  `yaml:"sync_frequency_seconds"`
-	BatchUpdateEnabled         bool `yaml:"batch_update_enabled"`
-	BatchUpdateIntervalSeconds int  `yaml:"batch_update_interval_seconds"`
+	MemoryCacheEnabled   bool `yaml:"memory_cache_enabled"`
+	SyncFrequencySeconds int  `yaml:"sync_frequency_seconds"`
 }
 
 type AuthConfig struct {
@@ -187,8 +185,6 @@ type MetricsConfig struct {
 	Enabled                 bool    `yaml:"enabled"`
 	QueueSize               int     `yaml:"queue_size"`
 	SuccessRateThreshold    float64 `yaml:"success_rate_threshold"`
-	SuccessChanSize         int     `yaml:"success_chan_size"`
-	FailChanSize            int     `yaml:"fail_chan_size"`
 	AutoRecoverAfterSeconds int     `yaml:"auto_recover_after_seconds"`
 }
 
@@ -229,10 +225,8 @@ func defaultAppConfig() AppConfig {
 			PollingIntervalSeconds: 0,
 		},
 		Cache: CacheConfig{
-			MemoryCacheEnabled:         false,
-			SyncFrequencySeconds:       10 * 60,
-			BatchUpdateEnabled:         false,
-			BatchUpdateIntervalSeconds: 5,
+			MemoryCacheEnabled:   false,
+			SyncFrequencySeconds: 10 * 60,
 		},
 		Auth: AuthConfig{
 			CookieSecret:            "",
@@ -313,8 +307,6 @@ func defaultAppConfig() AppConfig {
 			Enabled:                 false,
 			QueueSize:               10,
 			SuccessRateThreshold:    0.8,
-			SuccessChanSize:         1024,
-			FailChanSize:            128,
 			AutoRecoverAfterSeconds: 300,
 		},
 		Bootstrap: BootstrapConfig{
@@ -478,12 +470,6 @@ func ApplyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool) error 
 	config.DebugEnabled = cfg.Feature.Debug
 	config.DebugSQLEnabled = cfg.Feature.DebugSQL
 	config.MemoryCacheEnabled = cfg.Cache.MemoryCacheEnabled
-	config.BatchUpdateEnabled = cfg.Cache.BatchUpdateEnabled
-	if cfg.Cache.BatchUpdateIntervalSeconds > 0 {
-		config.BatchUpdateInterval = cfg.Cache.BatchUpdateIntervalSeconds
-	} else {
-		config.BatchUpdateInterval = 5
-	}
 	if cfg.Cache.SyncFrequencySeconds > 0 {
 		config.SyncFrequency = cfg.Cache.SyncFrequencySeconds
 	} else {
@@ -564,16 +550,6 @@ func ApplyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool) error 
 		config.MetricSuccessRateThreshold = cfg.Metrics.SuccessRateThreshold
 	} else {
 		config.MetricSuccessRateThreshold = 0.8
-	}
-	if cfg.Metrics.SuccessChanSize > 0 {
-		config.MetricSuccessChanSize = cfg.Metrics.SuccessChanSize
-	} else {
-		config.MetricSuccessChanSize = 1024
-	}
-	if cfg.Metrics.FailChanSize > 0 {
-		config.MetricFailChanSize = cfg.Metrics.FailChanSize
-	} else {
-		config.MetricFailChanSize = 128
 	}
 	if cfg.Metrics.AutoRecoverAfterSeconds > 0 {
 		config.MetricAutoRecoverAfterSeconds = cfg.Metrics.AutoRecoverAfterSeconds
@@ -733,8 +709,6 @@ func setCompatibilityEnvs() {
 	_ = os.Setenv("POLLING_INTERVAL", strconv.Itoa(int(config.RequestInterval.Seconds())))
 	_ = os.Setenv("SYNC_FREQUENCY", strconv.Itoa(config.SyncFrequency))
 	_ = os.Setenv("MEMORY_CACHE_ENABLED", strconv.FormatBool(config.MemoryCacheEnabled))
-	_ = os.Setenv("BATCH_UPDATE_ENABLED", strconv.FormatBool(config.BatchUpdateEnabled))
-	_ = os.Setenv("BATCH_UPDATE_INTERVAL", strconv.Itoa(config.BatchUpdateInterval))
 	_ = os.Setenv("DISABLE_OPENAI_COMPAT", strconv.FormatBool(DisableOpenAICompat))
 	_ = os.Setenv("FRONTEND_BASE_URL", FrontendBaseURL)
 	_ = os.Setenv("DEBUG", strconv.FormatBool(config.DebugEnabled))
@@ -749,8 +723,6 @@ func setCompatibilityEnvs() {
 	_ = os.Setenv("ENABLE_METRIC", strconv.FormatBool(config.EnableMetric))
 	_ = os.Setenv("METRIC_QUEUE_SIZE", strconv.Itoa(config.MetricQueueSize))
 	_ = os.Setenv("METRIC_SUCCESS_RATE_THRESHOLD", strconv.FormatFloat(config.MetricSuccessRateThreshold, 'f', -1, 64))
-	_ = os.Setenv("METRIC_SUCCESS_CHAN_SIZE", strconv.Itoa(config.MetricSuccessChanSize))
-	_ = os.Setenv("METRIC_FAIL_CHAN_SIZE", strconv.Itoa(config.MetricFailChanSize))
 	_ = os.Setenv("METRIC_AUTO_RECOVER_AFTER_SECONDS", strconv.Itoa(config.MetricAutoRecoverAfterSeconds))
 	_ = os.Setenv("ROOT_WALLET_ADDRESS", config.RootWalletAddress)
 	_ = os.Setenv("GEMINI_VERSION", config.GeminiVersion)

@@ -74,10 +74,6 @@ cache:
   memory_cache_enabled: false
   # 缓存同步周期（秒）。
   sync_frequency_seconds: 600
-  # 是否启用批量更新。
-  batch_update_enabled: false
-  # 批量更新间隔（秒）。
-  batch_update_interval_seconds: 5
 
 auth:
   # 会话签名密钥（必须替换）。
@@ -266,7 +262,7 @@ rate_limit:
 metrics:
   # 是否启用渠道健康统计。
   enabled: false
-  # 指标处理队列大小。
+  # 用于判断渠道成功率的最近调用次数。
   queue_size: 10
   # 成功率阈值（0~1）。
   success_rate_threshold: 0.8

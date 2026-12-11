@@ -25,10 +25,11 @@ func notifyRootUser(subject string, content string) error {
 			return nil
 		}
 	}
-	if config.RootUserEmail == "" {
-		config.RootUserEmail = model.GetRootUserEmail()
+	recipient := config.RootUserEmail
+	if recipient == "" {
+		recipient = model.GetRootUserEmail()
 	}
-	err := message.SendEmail(subject, config.RootUserEmail, content)
+	err := message.SendEmail(subject, recipient, content)
 	if err != nil {
 		logger.SysError(fmt.Sprintf("failed to send email: %s", err.Error()))
 	}
@@ -141,7 +142,7 @@ func DisableChannel(channelId string, channelName string, reason string) {
 			<p style="background-color: #f8f8f8; padding: 10px; border-radius: 4px;">%s</p>
 		`, notificationOccurredAt(), notificationValue(channelName), notificationValue(channelId), notificationValue(reason)),
 	)
-	_ = notifyRootUser(subject, content)
+	go notifyRootUser(subject, content)
 }
 
 // DisableChannelForInsufficientBalance records a normalized channel-level
@@ -167,7 +168,7 @@ func DisableChannelForInsufficientBalance(channelID string, channelName string, 
 			<p style="background-color: #f8f8f8; padding: 10px; border-radius: 4px;">%s</p>
 		`, notificationOccurredAt(), notificationValue(channelName), notificationValue(channelID), notificationValue(modelName), notificationValue(endpoint), notificationValue(reason)),
 	)
-	_ = notifyRootUser(subject, content)
+	go notifyRootUser(subject, content)
 	return true, nil
 }
 
@@ -204,8 +205,7 @@ func NotifyChannelCatalogueChange(channelID, channelName string, missing []model
 	return notifyRootUser(subject, message.EmailTemplate(subject, content))
 }
 
-func MetricDisableChannel(channelId string, successRate float64) {
-	model.UpdateChannelStatusById(channelId, model.ChannelStatusAutoDisabled)
+func notifyMetricDisabled(channelId string, successRate float64) {
 	logger.SysLog(fmt.Sprintf("channel #%s has been disabled due to low success rate: %.2f", channelId, successRate*100))
 	subject := fmt.Sprintf("渠道状态变更提醒")
 	content := message.EmailTemplate(
@@ -243,8 +243,7 @@ func EnableChannel(channelId string, channelName string) error {
 	return nil
 }
 
-func RecoverMetricDisabledChannel(channelId string, channelName string) {
-	model.UpdateChannelStatusById(channelId, model.ChannelStatusEnabled)
+func notifyMetricRecovered(channelId string, channelName string) {
 	logger.SysLog(fmt.Sprintf("channel #%s has been recovered after metric circuit break", channelId))
 	subject := "渠道熔断恢复提醒"
 	content := message.EmailTemplate(
@@ -262,8 +261,7 @@ func RecoverMetricDisabledChannel(channelId string, channelName string) {
 	_ = notifyRootUser(subject, content)
 }
 
-func RecoverMetricDisabledChannelHalfOpen(channelId string, channelName string) {
-	model.UpdateChannelStatusById(channelId, model.ChannelStatusHalfOpen)
+func notifyMetricHalfOpen(channelId string, channelName string) {
 	logger.SysLog(fmt.Sprintf("channel #%s entered half-open after metric circuit break", channelId))
 	subject := "渠道熔断半开探测提醒"
 	content := message.EmailTemplate(

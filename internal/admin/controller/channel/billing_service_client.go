@@ -285,8 +285,8 @@ func buildBillingServiceQuery(ctx context.Context, channel *model.PlatformChanne
 	return request, nil
 }
 
-func collectBillingServiceSnapshot(channel *model.PlatformChannel, profile model.ChannelBillingProfile, messageText string) (collectedChannelBillingSnapshot, error) {
-	request, err := buildBillingServiceQuery(context.Background(), channel, profile)
+func collectBillingServiceSnapshot(ctx context.Context, channel *model.PlatformChannel, profile model.ChannelBillingProfile, messageText string) (collectedChannelBillingSnapshot, error) {
+	request, err := buildBillingServiceQuery(ctx, channel, profile)
 	if err != nil {
 		return collectedChannelBillingSnapshot{}, err
 	}
@@ -299,7 +299,7 @@ func collectBillingServiceSnapshot(channel *model.PlatformChannel, profile model
 	if timeout <= 0 {
 		timeout = 20 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {

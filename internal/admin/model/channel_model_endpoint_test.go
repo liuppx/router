@@ -447,27 +447,34 @@ func TestReplaceChannelModelsWithDBSyncsEndpointsWithoutProviderCatalog(t *testi
 	}
 }
 
-func TestBuildDisabledChannelModelEndpointRowsMarksOnlyTargetEndpoint(t *testing.T) {
-	rows := []ChannelModelEndpoint{
-		{ChannelId: "channel-1", Model: "gpt-5.4", Endpoint: ChannelModelEndpointChat, Enabled: true},
-		{ChannelId: "channel-1", Model: "gpt-5.4", Endpoint: ChannelModelEndpointResponses, Enabled: true},
+func TestDisableChannelModelEndpointUpdatesOnlyTarget(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	got, changed := buildDisabledChannelModelEndpointRows(rows, "channel-1", "gpt-5.4", ChannelModelEndpointResponses, "unsupported endpoint", "runtime")
-	if !changed {
-		t.Fatalf("changed = false, want true")
+	if err = db.AutoMigrate(&ChannelModelEndpoint{}); err != nil {
+		t.Fatal(err)
 	}
-	if len(got) != 2 {
-		t.Fatalf("len(got) = %d, want 2", len(got))
+	previous := DB
+	DB = db
+	t.Cleanup(func() { DB = previous })
+	for _, endpoint := range []string{ChannelModelEndpointChat, ChannelModelEndpointResponses} {
+		if err = db.Create(&ChannelModelEndpoint{ChannelId: "channel-1", Model: "gpt-5.4", Endpoint: endpoint, Enabled: true, BaseURL: "https://upstream.example"}).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
-	if !got[0].Enabled {
-		t.Fatalf("chat endpoint enabled = false, want true")
+	for _, want := range []bool{true, false} {
+		changed, err := DisableChannelModelRequestEndpointCapabilityWithReason("channel-1", "gpt-5.4", ChannelModelEndpointResponses, "unsupported endpoint", "runtime")
+		if changed != want || err != nil {
+			t.Fatalf("disable=%v error=%v", changed, err)
+		}
 	}
-	if got[1].Enabled {
-		t.Fatalf("responses endpoint enabled = true, want false")
+	var rows []ChannelModelEndpoint
+	if err = db.Order("endpoint").Find(&rows).Error; err != nil {
+		t.Fatal(err)
 	}
-	if got[1].DisabledReason != "unsupported endpoint" || got[1].DisabledBy != "runtime" || got[1].DisabledAt == 0 {
-		t.Fatalf("responses endpoint disable metadata = reason:%q by:%q at:%d, want populated", got[1].DisabledReason, got[1].DisabledBy, got[1].DisabledAt)
+	if len(rows) != 2 || !rows[0].Enabled || rows[1].Enabled || rows[1].DisabledBy != "runtime" || rows[1].DisabledReason != "unsupported endpoint" || rows[1].BaseURL != "https://upstream.example" {
+		t.Fatalf("endpoints after disable: %+v", rows)
 	}
 }
 

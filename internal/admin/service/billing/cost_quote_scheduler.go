@@ -20,7 +20,6 @@ const (
 
 var (
 	startCostQuoteSyncWorkerOnce sync.Once
-	costQuoteSyncLastRunAt       int64
 )
 
 // StartChannelCostQuoteSyncWorker keeps the local cost-rate cache fresh so the
@@ -37,7 +36,7 @@ func runCostQuoteSyncWorker() {
 	defer ticker.Stop()
 	for {
 		if shouldRunCostQuoteSyncNow() {
-			runCostQuoteSyncOnce()
+			model.RunPeriodicJob("cost_quotes", time.Duration(costQuoteSyncIntervalSeconds())*time.Second, runCostQuoteSyncOnce)
 		}
 		<-ticker.C
 	}
@@ -50,11 +49,7 @@ func shouldRunCostQuoteSyncNow() bool {
 	if strings.TrimSpace(config.BillingServiceBaseURL) == "" {
 		return false
 	}
-	now := time.Now().Unix()
-	if costQuoteSyncLastRunAt <= 0 {
-		return true
-	}
-	return now-costQuoteSyncLastRunAt >= costQuoteSyncIntervalSeconds()
+	return true
 }
 
 // costQuoteSyncIntervalSeconds refreshes at roughly half the freshness TTL so the
@@ -68,7 +63,6 @@ func costQuoteSyncIntervalSeconds() int64 {
 }
 
 func runCostQuoteSyncOnce() {
-	costQuoteSyncLastRunAt = time.Now().Unix()
 	channels, err := channelsvc.GetAllBasic(0, 0, "all", true)
 	if err != nil {
 		logger.SysWarnf("[billing.cost_quote] list channels failed: %s", err.Error())

@@ -19,47 +19,45 @@ import (
 
 func init() {
 	model.BindUserRepository(model.UserRepository{
-		GetMaxUserId:                             GetMaxUserId,
-		GetAllUsers:                              GetAll,
-		SearchUsers:                              Search,
-		GetUserById:                              GetByID,
-		GetUserIdByAffCode:                       GetIDByAffCode,
-		DeleteUserById:                           DeleteByID,
-		Insert:                                   Create,
-		Update:                                   Update,
-		Delete:                                   Delete,
-		ValidateAndFill:                          ValidateAndFill,
-		FillUserById:                             FillByID,
-		FillUserByEmail:                          FillByEmail,
-		FillUserByGitHubId:                       FillByGitHubID,
-		FillUserByLarkId:                         FillByLarkID,
-		FillUserByOidcId:                         FillByOidcID,
-		FillUserByWeChatId:                       FillByWeChatID,
-		FillUserByUsername:                       FillByUsername,
-		FillUserByWalletAddress:                  FillByWalletAddress,
-		FillUserByWalletIdentityDID:              FillByWalletIdentityDID,
-		IsEmailAlreadyTaken:                      IsEmailAlreadyTaken,
-		IsWeChatIdAlreadyTaken:                   IsWeChatIdAlreadyTaken,
-		IsGitHubIdAlreadyTaken:                   IsGitHubIdAlreadyTaken,
-		IsLarkIdAlreadyTaken:                     IsLarkIdAlreadyTaken,
-		IsOidcIdAlreadyTaken:                     IsOidcIdAlreadyTaken,
-		IsWalletAddressAlreadyTaken:              IsWalletAddressAlreadyTaken,
-		IsWalletIdentityDIDAlreadyTaken:          IsWalletIdentityDIDAlreadyTaken,
-		IsUsernameAlreadyTaken:                   IsUsernameAlreadyTaken,
-		ResetUserPasswordByEmail:                 ResetUserPasswordByEmail,
-		IsAdmin:                                  IsAdmin,
-		IsUserEnabled:                            IsUserEnabled,
-		ValidateAccessToken:                      ValidateAccessToken,
-		GetUserQuota:                             GetQuota,
-		GetUserUsedQuota:                         GetUsedQuota,
-		GetUserEmail:                             GetEmail,
-		GetUserGroup:                             GetGroup,
-		GetRootUserEmail:                         GetRootEmail,
-		UpdateUserUsedQuotaAndRequestCount:       UpdateUsedQuotaAndRequestCount,
-		UpdateUserUsedQuotaAndRequestCountDirect: UpdateUsedQuotaAndRequestCountDirect,
-		UpdateUserUsedQuotaDirect:                UpdateUsedQuotaDirect,
-		UpdateUserRequestCountDirect:             UpdateRequestCountDirect,
-		GetUsernameById:                          GetUsernameById,
+		GetMaxUserId:                       GetMaxUserId,
+		GetAllUsers:                        GetAll,
+		SearchUsers:                        Search,
+		GetUserById:                        GetByID,
+		GetUserIdByAffCode:                 GetIDByAffCode,
+		DeleteUserById:                     DeleteByID,
+		Insert:                             Create,
+		Update:                             Update,
+		Delete:                             Delete,
+		ValidateAndFill:                    ValidateAndFill,
+		FillUserById:                       FillByID,
+		FillUserByEmail:                    FillByEmail,
+		FillUserByGitHubId:                 FillByGitHubID,
+		FillUserByLarkId:                   FillByLarkID,
+		FillUserByOidcId:                   FillByOidcID,
+		FillUserByWeChatId:                 FillByWeChatID,
+		FillUserByUsername:                 FillByUsername,
+		FillUserByWalletAddress:            FillByWalletAddress,
+		FillUserByWalletIdentityDID:        FillByWalletIdentityDID,
+		IsEmailAlreadyTaken:                IsEmailAlreadyTaken,
+		IsWeChatIdAlreadyTaken:             IsWeChatIdAlreadyTaken,
+		IsGitHubIdAlreadyTaken:             IsGitHubIdAlreadyTaken,
+		IsLarkIdAlreadyTaken:               IsLarkIdAlreadyTaken,
+		IsOidcIdAlreadyTaken:               IsOidcIdAlreadyTaken,
+		IsWalletAddressAlreadyTaken:        IsWalletAddressAlreadyTaken,
+		IsWalletIdentityDIDAlreadyTaken:    IsWalletIdentityDIDAlreadyTaken,
+		IsUsernameAlreadyTaken:             IsUsernameAlreadyTaken,
+		ResetUserPasswordByEmail:           ResetUserPasswordByEmail,
+		IsAdmin:                            IsAdmin,
+		IsUserEnabled:                      IsUserEnabled,
+		ValidateAccessToken:                ValidateAccessToken,
+		GetUserQuota:                       GetQuota,
+		GetUserUsedQuota:                   GetUsedQuota,
+		GetUserEmail:                       GetEmail,
+		GetUserGroup:                       GetGroup,
+		GetRootUserEmail:                   GetRootEmail,
+		UpdateUserUsedQuotaAndRequestCount: UpdateUsedQuotaAndRequestCount,
+
+		GetUsernameById: GetUsernameById,
 	})
 }
 
@@ -595,41 +593,14 @@ func GetRootEmail() string {
 }
 
 func UpdateUsedQuotaAndRequestCount(id string, quota int64) {
-	if config.BatchUpdateEnabled {
-		model.AddBatchUpdateRecord(model.BatchUpdateTypeUsedQuota, id, quota)
-		model.AddBatchUpdateRecord(model.BatchUpdateTypeRequestCount, id, 1)
-		return
-	}
-	UpdateUsedQuotaAndRequestCountDirect(id, quota, 1)
-}
-
-func UpdateUsedQuotaAndRequestCountDirect(id string, quota int64, count int) {
 	err := model.DB.Model(&model.User{}).Where("id = ?", id).Updates(
 		map[string]interface{}{
 			"used_quota":    gorm.Expr("used_quota + ?", quota),
-			"request_count": gorm.Expr("request_count + ?", count),
+			"request_count": gorm.Expr("request_count + 1"),
 		},
 	).Error
 	if err != nil {
 		logger.SysError("failed to update user used quota and request count: " + err.Error())
-	}
-}
-
-func UpdateUsedQuotaDirect(id string, quota int64) {
-	err := model.DB.Model(&model.User{}).Where("id = ?", id).Updates(
-		map[string]interface{}{
-			"used_quota": gorm.Expr("used_quota + ?", quota),
-		},
-	).Error
-	if err != nil {
-		logger.SysError("failed to update user used quota: " + err.Error())
-	}
-}
-
-func UpdateRequestCountDirect(id string, count int) {
-	err := model.DB.Model(&model.User{}).Where("id = ?", id).Update("request_count", gorm.Expr("request_count + ?", count)).Error
-	if err != nil {
-		logger.SysError("failed to update user request count: " + err.Error())
 	}
 }
 

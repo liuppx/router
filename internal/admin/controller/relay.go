@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/yeying-community/router/common"
@@ -54,6 +53,30 @@ func relayHelper(c *gin.Context, relayMode int) *model.ErrorWithStatusCode {
 	return err
 }
 
+// Resolve the persisted channel model for this attempt before a retry replaces
+// the request context. Public group aliases are not endpoint configuration keys.
+func selectedHealthModel(c *gin.Context, requested string) string {
+	rowsValue, _ := c.Get(ctxkey.ChannelModelConfigs)
+	rows, _ := rowsValue.([]dbmodel.ChannelModel)
+	mappingValue, _ := c.Get(ctxkey.ModelMapping)
+	mapping, _ := mappingValue.(map[string]string)
+	upstream := mapping[requested]
+	for _, row := range rows {
+		if (row.Model == requested || row.PublishedModel == requested) && (upstream == "" || row.Model == upstream || row.UpstreamModel == upstream) {
+			return row.Model
+		}
+	}
+	if upstream != "" {
+		for _, row := range rows {
+			if row.Model == upstream || row.UpstreamModel == upstream {
+				return row.Model
+			}
+		}
+		return upstream
+	}
+	return requested
+}
+
 func Relay(c *gin.Context) {
 	ctx := c.Request.Context()
 	c.Set(ctxkey.RelayRetryCount, 0)
@@ -77,8 +100,8 @@ func Relay(c *gin.Context) {
 	originalModel := c.GetString(ctxkey.OriginalModel)
 	bizErr := relayHelper(c, relayMode)
 	if bizErr == nil {
-		clearRuntimeCapabilityFailureWindow(channelId, originalModel, requestPath)
-		monitor.Emit(channelId, true)
+		clearRuntimeCapabilityFailureWindow(channelId, selectedHealthModel(c, originalModel), requestPath)
+		monitor.Emit(channelId, c.GetInt(ctxkey.ChannelStatus), true)
 		return
 	}
 	lastFailedChannelId := channelId
@@ -95,7 +118,7 @@ func Relay(c *gin.Context) {
 		failedChannelIDs[trimmedChannelID] = struct{}{}
 	}
 	appendFallbackFailureAttempt(c, 1, bizErr)
-	go processChannelRelayError(ctx, userId, group, channelId, channelName, originalModel, requestPath, *bizErr)
+	processChannelRelayError(c, userId, group, channelId, channelName, originalModel, requestPath, *bizErr)
 	traceID := c.GetString(helper.TraceIDKey)
 	allowFallbackForError := shouldRetryRemainingCandidates(bizErr)
 	retryAllRemainingCandidates := allowFallbackForError
@@ -143,8 +166,8 @@ func Relay(c *gin.Context) {
 					c.Request.Body = io.NopCloser(bytes.NewBuffer(requestBody))
 					bizErr = relayHelper(c, getEffectiveRelayMode(c))
 					if bizErr == nil {
-						clearRuntimeCapabilityFailureWindow(communityChannel.Id, originalModel, requestPath)
-						monitor.Emit(communityChannel.Id, true)
+						clearRuntimeCapabilityFailureWindow(communityChannel.Id, selectedHealthModel(c, originalModel), requestPath)
+						monitor.Emit(communityChannel.Id, c.GetInt(ctxkey.ChannelStatus), true)
 						return
 					}
 					if markClientAbortIfNeeded(c, bizErr) {
@@ -158,7 +181,7 @@ func Relay(c *gin.Context) {
 						failedChannelIDs[trimmedChannelID] = struct{}{}
 					}
 					appendFallbackFailureAttempt(c, retryCount+1, bizErr)
-					go processChannelRelayError(ctx, userId, group, channelId, channelName, originalModel, requestPath, *bizErr)
+					processChannelRelayError(c, userId, group, channelId, channelName, originalModel, requestPath, *bizErr)
 					retryable = shouldRetry(c, bizErr)
 					allowFallbackForError = shouldRetryRemainingCandidates(bizErr)
 					retryAllRemainingCandidates = allowFallbackForError
@@ -275,8 +298,8 @@ func Relay(c *gin.Context) {
 		relayMode = getEffectiveRelayMode(c)
 		bizErr = relayHelper(c, relayMode)
 		if bizErr == nil {
-			clearRuntimeCapabilityFailureWindow(channel.Id, originalModel, requestPath)
-			monitor.Emit(channel.Id, true)
+			clearRuntimeCapabilityFailureWindow(channel.Id, selectedHealthModel(c, originalModel), requestPath)
+			monitor.Emit(channel.Id, c.GetInt(ctxkey.ChannelStatus), true)
 			return
 		}
 		if markClientAbortIfNeeded(c, bizErr) {
@@ -290,7 +313,7 @@ func Relay(c *gin.Context) {
 			failedChannelIDs[trimmedChannelID] = struct{}{}
 		}
 		appendFallbackFailureAttempt(c, retryCount+1, bizErr)
-		go processChannelRelayError(ctx, userId, group, channelId, channelName, originalModel, requestPath, *bizErr)
+		processChannelRelayError(c, userId, group, channelId, channelName, originalModel, requestPath, *bizErr)
 		retryAllRemainingCandidates = shouldRetry(c, bizErr) && shouldRetryRemainingCandidates(bizErr)
 	}
 	// Community-first is symmetric with the default personal-first policy:
@@ -314,7 +337,8 @@ func Relay(c *gin.Context) {
 					c.Request.Body = io.NopCloser(bytes.NewBuffer(requestBody))
 					bizErr = relayHelper(c, getEffectiveRelayMode(c))
 					if bizErr == nil {
-						monitor.Emit(personalChannel.Id, true)
+						clearRuntimeCapabilityFailureWindow(personalChannel.Id, selectedHealthModel(c, originalModel), requestPath)
+						monitor.Emit(personalChannel.Id, c.GetInt(ctxkey.ChannelStatus), true)
 						return
 					}
 					appendFallbackFailureAttempt(c, retryCount+1, bizErr)
@@ -822,7 +846,10 @@ func resolveRetrySelectionFailureReason(stats dbmodel.SatisfiedChannelSelectionS
 	return "selector_error"
 }
 
-func processChannelRelayError(ctx context.Context, userId string, groupID string, channelId string, channelName string, requestModel string, requestPath string, err model.ErrorWithStatusCode) {
+func processChannelRelayError(c *gin.Context, userId, groupID, channelId, channelName, originalModel, requestPath string, err model.ErrorWithStatusCode) {
+	ctx := c.Request.Context()
+	selectedStatus := c.GetInt(ctxkey.ChannelStatus)
+	requestModel := selectedHealthModel(c, originalModel)
 	msg := relaylogging.NewFields("UPSTREAM_ERR").
 		String("channel_id", channelId).
 		String("channel_name", channelName).
@@ -858,16 +885,20 @@ func processChannelRelayError(ctx context.Context, userId string, groupID string
 		return
 	}
 	if isUpstreamQuotaRelayError(&err) {
-		disableUpstreamQuotaChannel(ctx, groupID, channelId, channelName, requestModel, requestPath, err)
+		upstream := c.GetStringMapString(ctxkey.ModelMapping)[originalModel]
+		if upstream == "" {
+			upstream = requestModel
+		}
+		disableUpstreamQuotaChannel(ctx, upstream, channelId, channelName, requestModel, requestPath, err)
 		return
 	}
 	if shouldDisableChannelModelRequestEndpointCapability(&err) {
 		disabled, disableErr := dbmodel.DisableChannelModelRequestEndpointCapabilityWithReason(channelId, requestModel, requestPath, err.Message, "runtime")
 		logChannelModelRequestEndpointDisableResult(ctx, channelId, channelName, requestModel, requestPath, err, disabled, disableErr)
 		if disableErr != nil {
-			monitor.Emit(channelId, false)
+			monitor.Emit(channelId, selectedStatus, false)
 		} else if disabled {
-			monitor.NotifyChannelModelEndpointCapabilityDisabled(channelId, channelName, requestModel, dbmodel.NormalizeRequestedChannelModelEndpoint(requestPath), err.Message)
+			go monitor.NotifyChannelModelEndpointCapabilityDisabled(channelId, channelName, requestModel, dbmodel.NormalizeRequestedChannelModelEndpoint(requestPath), err.Message)
 			enqueueChannelModelCapabilityRecoveryTest(ctx, channelId, requestModel, requestPath)
 		}
 		return
@@ -876,27 +907,26 @@ func processChannelRelayError(ctx context.Context, userId string, groupID string
 		disabled, disableErr := dbmodel.DisableChannelModelCapabilityWithReason(channelId, requestModel, err.Message, "runtime")
 		logChannelModelCapabilityDisableResult(ctx, channelId, channelName, requestModel, err, disabled, disableErr)
 		if disableErr != nil {
-			monitor.Emit(channelId, false)
+			monitor.Emit(channelId, selectedStatus, false)
 		} else if disabled {
-			monitor.NotifyChannelModelCapabilityDisabled(channelId, channelName, requestModel, err.Message)
+			go monitor.NotifyChannelModelCapabilityDisabled(channelId, channelName, requestModel, err.Message)
 			enqueueChannelModelCapabilityRecoveryTest(ctx, channelId, requestModel, requestPath)
 		}
 		return
 	}
-	if shouldRuntimeDisableChannelModelEndpointAfterRepeatedFailures(ctx, channelId, channelName, requestModel, requestPath, err) {
+	if shouldRuntimeDisableChannelModelEndpointAfterRepeatedFailures(ctx, selectedStatus, channelId, channelName, requestModel, requestPath, err) {
 		return
 	}
 	if monitor.ShouldDisableChannel(&err.Error, err.StatusCode) {
 		monitor.DisableChannel(channelId, channelName, err.Message)
 	} else {
-		monitor.Emit(channelId, false)
+		monitor.Emit(channelId, selectedStatus, false)
 	}
 }
 
-func disableUpstreamQuotaChannel(ctx context.Context, groupID string, channelId string, channelName string, requestModel string, requestPath string, err model.ErrorWithStatusCode) {
+func disableUpstreamQuotaChannel(ctx context.Context, upstreamModel string, channelId string, channelName string, requestModel string, requestPath string, err model.ErrorWithStatusCode) {
 	normalizedEndpoint := dbmodel.NormalizeRequestedChannelModelEndpoint(requestPath)
 	reason := upstreamQuotaChannelDisableReason(err)
-	upstreamModel := strings.TrimSpace(dbmodel.CacheGetGroupModelMapping(groupID, requestModel, channelId)[requestModel])
 	if normalizedEndpoint == "" {
 		if _, disableErr := monitor.DisableChannelForInsufficientBalance(channelId, channelName, requestModel, upstreamModel, requestPath, reason); disableErr != nil {
 			logger.RelayWarnf(ctx, relaylogging.NewFields("CHANNEL_BALANCE_DISABLE_FAILED").
@@ -946,11 +976,11 @@ func upstreamQuotaChannelDisableReason(err model.ErrorWithStatusCode) string {
 	return "上游额度不足，运行时禁用渠道：" + message
 }
 
-func shouldRuntimeDisableChannelModelEndpointAfterRepeatedFailures(ctx context.Context, channelId string, channelName string, requestModel string, requestPath string, err model.ErrorWithStatusCode) bool {
+func shouldRuntimeDisableChannelModelEndpointAfterRepeatedFailures(ctx context.Context, selectedStatus int, channelId string, channelName string, requestModel string, requestPath string, err model.ErrorWithStatusCode) bool {
 	if !shouldTrackRuntimeCapabilityFailure(&err) {
 		return false
 	}
-	count, shouldDisable := recordRuntimeCapabilityFailureWindow(channelId, requestModel, requestPath, time.Now())
+	count, shouldDisable := recordRuntimeCapabilityFailureWindow(channelId, requestModel, requestPath)
 	logger.RelayWarnf(ctx, relaylogging.NewFields("RUNTIME_CAPABILITY_FAILURE_WINDOW").
 		String("channel_id", channelId).
 		String("channel_name", channelName).
@@ -970,11 +1000,11 @@ func shouldRuntimeDisableChannelModelEndpointAfterRepeatedFailures(ctx context.C
 	disabled, disableErr := dbmodel.DisableChannelModelRequestEndpointCapabilityWithReason(channelId, requestModel, normalizedEndpoint, reason, "runtime")
 	logChannelModelRequestEndpointDisableResult(ctx, channelId, channelName, requestModel, normalizedEndpoint, err, disabled, disableErr)
 	if disableErr != nil {
-		monitor.Emit(channelId, false)
+		monitor.Emit(channelId, selectedStatus, false)
 		return true
 	}
 	if disabled {
-		monitor.NotifyChannelModelEndpointCapabilityDisabled(channelId, channelName, requestModel, normalizedEndpoint, reason)
+		go monitor.NotifyChannelModelEndpointCapabilityDisabled(channelId, channelName, requestModel, normalizedEndpoint, reason)
 		enqueueChannelModelCapabilityRecoveryTest(ctx, channelId, requestModel, normalizedEndpoint)
 	}
 	return disabled

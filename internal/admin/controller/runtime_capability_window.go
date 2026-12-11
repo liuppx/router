@@ -1,10 +1,13 @@
 package controller
 
 import (
+	"context"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/go-redis/redis/v8"
+	"github.com/yeying-community/router/common"
+	"github.com/yeying-community/router/common/logger"
 	dbmodel "github.com/yeying-community/router/internal/admin/model"
 	"github.com/yeying-community/router/internal/relay/model"
 )
@@ -14,17 +17,12 @@ const (
 	runtimeCapabilityFailureThreshold = 5
 )
 
-type runtimeCapabilityFailureState struct {
-	firstSeen time.Time
-	count     int
-}
-
-var runtimeCapabilityFailures = struct {
-	sync.Mutex
-	items map[string]runtimeCapabilityFailureState
-}{
-	items: make(map[string]runtimeCapabilityFailureState),
-}
+var addEndpointFailure = redis.NewScript(`
+local n = redis.call("INCR", KEYS[1])
+if n == 1 then redis.call("EXPIRE", KEYS[1], ARGV[1]) end
+if n >= tonumber(ARGV[2]) then redis.call("DEL", KEYS[1]) end
+return n
+`)
 
 func runtimeCapabilityFailureKey(channelID string, modelName string, endpoint string) string {
 	normalizedChannelID := strings.TrimSpace(channelID)
@@ -33,7 +31,7 @@ func runtimeCapabilityFailureKey(channelID string, modelName string, endpoint st
 	if normalizedChannelID == "" || normalizedModelName == "" || normalizedEndpoint == "" {
 		return ""
 	}
-	return normalizedChannelID + "::" + normalizedModelName + "::" + normalizedEndpoint
+	return "router:endpoint_failures:" + normalizedChannelID + "::" + normalizedModelName + "::" + normalizedEndpoint
 }
 
 func clearRuntimeCapabilityFailureWindow(channelID string, modelName string, endpoint string) {
@@ -41,36 +39,26 @@ func clearRuntimeCapabilityFailureWindow(channelID string, modelName string, end
 	if key == "" {
 		return
 	}
-	runtimeCapabilityFailures.Lock()
-	delete(runtimeCapabilityFailures.items, key)
-	runtimeCapabilityFailures.Unlock()
+	if err := common.RedisDel(key); err != nil {
+		logger.SysWarnf("clear endpoint failure window: %v", err)
+	}
 }
 
-func recordRuntimeCapabilityFailureWindow(channelID string, modelName string, endpoint string, now time.Time) (int, bool) {
+func recordRuntimeCapabilityFailureWindow(channelID, modelName, endpoint string) (int, bool) {
 	key := runtimeCapabilityFailureKey(channelID, modelName, endpoint)
 	if key == "" {
 		return 0, false
 	}
-	if now.IsZero() {
-		now = time.Now()
+	if common.RDB == nil {
+		logger.SysError("endpoint failure window requires Redis")
+		return 0, false
 	}
-	runtimeCapabilityFailures.Lock()
-	defer runtimeCapabilityFailures.Unlock()
-	state := runtimeCapabilityFailures.items[key]
-	if state.firstSeen.IsZero() || now.Sub(state.firstSeen) > runtimeCapabilityFailureWindow {
-		state = runtimeCapabilityFailureState{
-			firstSeen: now,
-			count:     1,
-		}
-	} else {
-		state.count++
+	n, err := addEndpointFailure.Run(context.Background(), common.RDB, []string{key}, int(runtimeCapabilityFailureWindow.Seconds()), runtimeCapabilityFailureThreshold).Int()
+	if err != nil {
+		logger.SysWarnf("record endpoint failure: %v", err)
+		return 0, false
 	}
-	if state.count >= runtimeCapabilityFailureThreshold {
-		delete(runtimeCapabilityFailures.items, key)
-		return state.count, true
-	}
-	runtimeCapabilityFailures.items[key] = state
-	return state.count, false
+	return n, n >= runtimeCapabilityFailureThreshold
 }
 
 func shouldTrackRuntimeCapabilityFailure(err *model.ErrorWithStatusCode) bool {

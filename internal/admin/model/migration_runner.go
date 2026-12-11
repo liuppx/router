@@ -2450,6 +2450,11 @@ func runMainVersionedMigrations(db *gorm.DB) error {
 			Description: "enable private default groups for existing active personal channel owners",
 			Up:          migratePersonalDefaultGroups,
 		},
+		{
+			Version:     "202612111200_worker_ownership",
+			Description: "persist task ownership, cancellation and periodic job intervals",
+			Up:          func(tx *gorm.DB) error { return tx.AutoMigrate(&AsyncTask{}, &PeriodicJob{}) },
+		},
 	}
 	return runVersionedMigrations(db, migrationScopeMain, migrations)
 }

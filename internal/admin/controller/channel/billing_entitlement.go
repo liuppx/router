@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -102,14 +103,14 @@ func shouldDisableChannelForBillingEntitlements(collected collectedChannelBillin
 	return false
 }
 
-func collectChannelBillingSnapshot(channel *model.PlatformChannel, profile model.ChannelBillingProfile, messageText string) (collectedChannelBillingSnapshot, error) {
+func collectChannelBillingSnapshot(ctx context.Context, channel *model.PlatformChannel, profile model.ChannelBillingProfile, messageText string) (collectedChannelBillingSnapshot, error) {
 	if !billingServiceConfigured() {
 		return collectedChannelBillingSnapshot{}, fmt.Errorf("渠道账务未配置 Billing 服务")
 	}
 	if resolveBillingServiceAdapter(profile) == "" {
 		return collectedChannelBillingSnapshot{}, fmt.Errorf("当前渠道不支持 Billing 服务刷新账务")
 	}
-	return collectBillingServiceSnapshot(channel, profile, messageText)
+	return collectBillingServiceSnapshot(ctx, channel, profile, messageText)
 }
 
 func buildChannelBillingAlertKey(item model.ChannelBillingSnapshotItem) string {
@@ -578,8 +579,11 @@ func splitChannelBillingRequestURLs(raw string) []string {
 	return urls
 }
 
-func refreshAndPersistChannelBillingEntitlements(channel *model.PlatformChannel, profile model.ChannelBillingProfile, messageText string) (float64, []string, error) {
-	collected, err := collectChannelBillingSnapshot(channel, profile, messageText)
+func refreshAndPersistChannelBillingEntitlements(ctx context.Context, channel *model.PlatformChannel, profile model.ChannelBillingProfile, messageText string) (float64, []string, error) {
+	collected, err := collectChannelBillingSnapshot(ctx, channel, profile, messageText)
+	if ctx.Err() != nil {
+		return 0, nil, ctx.Err()
+	}
 	if err != nil {
 		if persistErr := persistChannelBillingRefreshFailure(channel, profile, messageText, err); persistErr != nil {
 			return 0, nil, persistErr

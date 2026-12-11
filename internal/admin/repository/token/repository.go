@@ -8,7 +8,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/yeying-community/router/common"
-	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/helper"
 	"github.com/yeying-community/router/common/logger"
 	"github.com/yeying-community/router/common/random"
@@ -17,21 +16,19 @@ import (
 
 func init() {
 	model.BindTokenRepository(model.TokenRepository{
-		GetAllUserTokens:         GetAll,
-		GetFirstAvailableToken:   GetFirstAvailable,
-		SearchUserTokens:         Search,
-		ValidateUserToken:        ValidateUserToken,
-		GetTokenByIds:            GetByIDs,
-		GetTokenById:             GetByID,
-		Insert:                   Create,
-		Update:                   Update,
-		SelectUpdate:             SelectUpdate,
-		Delete:                   Delete,
-		DeleteTokenById:          DeleteByID,
-		IncreaseTokenQuota:       IncreaseQuota,
-		DecreaseTokenQuota:       DecreaseQuota,
-		IncreaseTokenQuotaDirect: IncreaseQuotaDirect,
-		DecreaseTokenQuotaDirect: DecreaseQuotaDirect,
+		GetAllUserTokens:       GetAll,
+		GetFirstAvailableToken: GetFirstAvailable,
+		SearchUserTokens:       Search,
+		ValidateUserToken:      ValidateUserToken,
+		GetTokenByIds:          GetByIDs,
+		GetTokenById:           GetByID,
+		Insert:                 Create,
+		Update:                 Update,
+		SelectUpdate:           SelectUpdate,
+		Delete:                 Delete,
+		DeleteTokenById:        DeleteByID,
+		IncreaseTokenQuota:     IncreaseQuota,
+		DecreaseTokenQuota:     DecreaseQuota,
 	})
 }
 
@@ -316,14 +313,6 @@ func IncreaseQuota(id string, quota int64) error {
 	if quota < 0 {
 		return errors.New("quota 不能为负数！")
 	}
-	if config.BatchUpdateEnabled {
-		model.AddBatchUpdateRecord(model.BatchUpdateTypeTokenQuota, id, quota)
-		return nil
-	}
-	return IncreaseQuotaDirect(id, quota)
-}
-
-func IncreaseQuotaDirect(id string, quota int64) error {
 	return model.DB.Model(&model.Token{}).Where("id = ?", id).Updates(
 		map[string]interface{}{
 			"remain_quota":  gorm.Expr("remain_quota + ?", quota),
@@ -337,14 +326,6 @@ func DecreaseQuota(id string, quota int64) error {
 	if quota < 0 {
 		return errors.New("quota 不能为负数！")
 	}
-	if config.BatchUpdateEnabled {
-		model.AddBatchUpdateRecord(model.BatchUpdateTypeTokenQuota, id, -quota)
-		return nil
-	}
-	return DecreaseQuotaDirect(id, quota)
-}
-
-func DecreaseQuotaDirect(id string, quota int64) error {
 	return model.DB.Model(&model.Token{}).Where("id = ?", id).Updates(
 		map[string]interface{}{
 			"remain_quota":  gorm.Expr("remain_quota - ?", quota),

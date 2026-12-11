@@ -277,7 +277,7 @@ func RelayAudioHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 	billingSnapshot.ChargeAmount = quota
 	billingSnapshot.SetBillingRatioBreakdown(billingRatio)
 	defer func(ctx context.Context) {
-		go billing.PostConsumeQuota(
+		billing.PostConsumeQuota(
 			ctx,
 			tokenId,
 			quotaDelta,
@@ -301,7 +301,7 @@ func RelayAudioHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 		if billingPlan.UsesRequestPackage() {
 			settleRelayBillingPlan(ctx, billingPlan, quota)
 		}
-	}(c.Request.Context())
+	}(context.WithoutCancel(c.Request.Context()))
 	groupQuotaSettled = true
 
 	for k, v := range resp.Header {

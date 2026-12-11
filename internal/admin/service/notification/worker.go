@@ -28,7 +28,7 @@ func runUserNotificationWorker() {
 	ticker := time.NewTicker(userNotificationWorkerInterval)
 	defer ticker.Stop()
 	for {
-		runUserNotificationOnce()
+		model.RunPeriodicJob("user_notification", userNotificationWorkerInterval, runUserNotificationOnce)
 		<-ticker.C
 	}
 }

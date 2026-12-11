@@ -6,14 +6,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
+	"github.com/yeying-community/router/common"
 	relaymodel "github.com/yeying-community/router/internal/relay/model"
 )
 
-func resetRuntimeCapabilityFailuresForTest() {
-	runtimeCapabilityFailures.Lock()
-	runtimeCapabilityFailures.items = make(map[string]runtimeCapabilityFailureState)
-	runtimeCapabilityFailures.Unlock()
+func useEndpointWindowRedis(t *testing.T) *miniredis.Miniredis {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	previous, enabled := common.RDB, common.RedisEnabled
+	common.RDB, common.RedisEnabled = client, true
+	t.Cleanup(func() { common.RDB, common.RedisEnabled = previous, enabled; client.Close() })
+	return server
 }
 
 func TestNormalizeFinalRelayErrorForTransientUpstream429(t *testing.T) {
@@ -100,12 +106,9 @@ func TestNormalizeFinalRelayErrorForTransientUpstreamTransportGoaway(t *testing.
 }
 
 func TestRuntimeCapabilityFailureWindowPausesAfterThreshold(t *testing.T) {
-	resetRuntimeCapabilityFailuresForTest()
-	t.Cleanup(resetRuntimeCapabilityFailuresForTest)
-
-	now := time.Unix(1000, 0)
+	useEndpointWindowRedis(t)
 	for idx := 1; idx < runtimeCapabilityFailureThreshold; idx++ {
-		count, shouldPause := recordRuntimeCapabilityFailureWindow("channel-1", "gpt-image-2", "/v1/images/generations", now.Add(time.Duration(idx)*time.Second))
+		count, shouldPause := recordRuntimeCapabilityFailureWindow("channel-1", "gpt-image-2", "/v1/images/generations")
 		if shouldPause {
 			t.Fatalf("recordRuntimeCapabilityFailureWindow shouldPause=true at count %d, want false", count)
 		}
@@ -113,7 +116,7 @@ func TestRuntimeCapabilityFailureWindowPausesAfterThreshold(t *testing.T) {
 			t.Fatalf("count=%d, want %d", count, idx)
 		}
 	}
-	count, shouldPause := recordRuntimeCapabilityFailureWindow("channel-1", "gpt-image-2", "/v1/images/generations", now.Add(5*time.Second))
+	count, shouldPause := recordRuntimeCapabilityFailureWindow("channel-1", "gpt-image-2", "/v1/images/generations")
 	if !shouldPause {
 		t.Fatalf("recordRuntimeCapabilityFailureWindow shouldPause=false at count %d, want true", count)
 	}
@@ -123,19 +126,22 @@ func TestRuntimeCapabilityFailureWindowPausesAfterThreshold(t *testing.T) {
 }
 
 func TestRuntimeCapabilityFailureWindowResetsAfterSuccess(t *testing.T) {
-	resetRuntimeCapabilityFailuresForTest()
-	t.Cleanup(resetRuntimeCapabilityFailuresForTest)
-
-	now := time.Unix(1000, 0)
-	count, shouldPause := recordRuntimeCapabilityFailureWindow("channel-1", "gpt-image-2", "/v1/images/generations", now)
+	server := useEndpointWindowRedis(t)
+	count, shouldPause := recordRuntimeCapabilityFailureWindow("channel-1", "gpt-image-2", "/v1/images/generations")
 	if count != 1 || shouldPause {
 		t.Fatalf("first record count=%d shouldPause=%v, want count=1 shouldPause=false", count, shouldPause)
 	}
 	clearRuntimeCapabilityFailureWindow("channel-1", "gpt-image-2", "/v1/images/generations")
-	count, shouldPause = recordRuntimeCapabilityFailureWindow("channel-1", "gpt-image-2", "/v1/images/generations", now.Add(2*time.Second))
+	count, shouldPause = recordRuntimeCapabilityFailureWindow("channel-1", "gpt-image-2", "/v1/images/generations")
 	if count != 1 || shouldPause {
 		t.Fatalf("record after clear count=%d shouldPause=%v, want count=1 shouldPause=false", count, shouldPause)
 	}
+	server.FastForward(time.Minute)
+	count, shouldPause = recordRuntimeCapabilityFailureWindow("channel-1", "gpt-image-2", "/v1/images/generations")
+	if count != 1 || shouldPause {
+		t.Fatalf("record after expiry = %d, %v", count, shouldPause)
+	}
+
 }
 
 func TestShouldTrackRuntimeCapabilityFailureOnlyTracksTransientErrors(t *testing.T) {

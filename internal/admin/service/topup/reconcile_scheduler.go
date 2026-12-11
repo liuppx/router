@@ -30,7 +30,7 @@ func runTopupReconcileWorker() {
 	defer ticker.Stop()
 
 	for {
-		runTopupReconcileOnce()
+		model.RunPeriodicJob("topup_reconcile", topupReconcileLoopIntervalSeconds*time.Second, runTopupReconcileOnce)
 		<-ticker.C
 	}
 }

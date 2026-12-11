@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/yeying-community/router/common/helper"
@@ -20,6 +19,7 @@ import (
 )
 
 type channelModelTestTaskPayload struct {
+	RecoverySource    string `json:"recovery_source,omitempty"`
 	ChannelID         string `json:"channel_id"`
 	Model             string `json:"model"`
 	Endpoint          string `json:"endpoint"`
@@ -95,8 +95,6 @@ func channelModelTestImageEditSignature(endpoint string, imageEditURL string, im
 	sum := sha256.Sum256([]byte(source))
 	return fmt.Sprintf("image:%x", sum[:8])
 }
-
-var activeChannelModelVerifications sync.Map
 
 func buildChannelRefreshModelsTaskDedupeKey(channelID string) string {
 	return fmt.Sprintf("%s:%s", model.AsyncTaskTypeChannelRefreshModels, strings.TrimSpace(channelID))
@@ -316,6 +314,9 @@ func RunChannelModelVerifications(ctx context.Context, channelID string, source 
 		testResult, execution := runSingleChannelModelTestWithContextAndStream(testContext, channelRow, row, stream, normalizedAudioLanguage, imageEditTestInput{
 			URL: imageEditURL, DataURI: imageEditData,
 		}, responsesTestMode)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		testResult.ChannelId = normalizedChannelID
 		if normalizedSource := strings.TrimSpace(source); normalizedSource != "" {
 			testResult.Source = normalizedSource
@@ -329,35 +330,27 @@ func RunChannelModelVerifications(ctx context.Context, channelID string, source 
 	return model.NormalizeChannelTestRows(results), nil
 }
 
-func scheduleChannelModelVerification(channelID string, modelID string, endpoint string, source string) (bool, error) {
+func scheduleChannelModelVerification(channelID string, modelID string, endpoint string, source string, traceID string) (bool, error) {
 	normalizedModelID := strings.TrimSpace(modelID)
 	normalizedEndpoint := model.NormalizeRequestedChannelModelEndpoint(endpoint)
 	if strings.TrimSpace(channelID) == "" || normalizedModelID == "" || normalizedEndpoint == "" {
 		return false, nil
 	}
 	key := strings.Join([]string{strings.TrimSpace(channelID), normalizedModelID, normalizedEndpoint, strings.TrimSpace(source)}, "::")
-	if _, loaded := activeChannelModelVerifications.LoadOrStore(key, struct{}{}); loaded {
-		return false, nil
-	}
-	go func() {
-		defer activeChannelModelVerifications.Delete(key)
-		if _, err := RunChannelModelVerifications(
-			context.Background(), channelID, source, normalizedModelID, []string{normalizedModelID},
-			[]channelModelTestTargetItem{{Model: normalizedModelID, Endpoint: normalizedEndpoint}}, "", "", "",
-		); err != nil {
-			if strings.TrimSpace(source) == "channel_recovery" {
-				if recordErr := model.RecordInsufficientBalanceProbeResult(channelID, "failed"); recordErr != nil {
-					logger.SysError(fmt.Sprintf("failed to record channel recovery probe failure: channel=%s model=%s endpoint=%s error=%s", channelID, normalizedModelID, normalizedEndpoint, recordErr.Error()))
-				}
-			}
-			logger.SysError(fmt.Sprintf("channel model verification failed: channel=%s model=%s endpoint=%s source=%s error=%s", channelID, normalizedModelID, normalizedEndpoint, source, err.Error()))
-		}
-	}()
-	return true, nil
+	_, reused, err := model.CreateOrReuseAsyncTaskWithDB(model.DB, model.AsyncTask{
+		Type:      model.AsyncTaskTypeChannelModelTest,
+		DedupeKey: fmt.Sprintf("recovery:%x", sha256.Sum256([]byte(key))),
+		ChannelId: strings.TrimSpace(channelID),
+		Model:     normalizedModelID,
+		Endpoint:  normalizedEndpoint,
+		TraceID:   traceID,
+		Payload:   marshalJSONForLog(channelModelTestTaskPayload{ChannelID: strings.TrimSpace(channelID), Model: normalizedModelID, Endpoint: normalizedEndpoint, RecoverySource: source}),
+	})
+	return !reused && err == nil, err
 }
 
 func EnqueueChannelModelEndpointRecoveryTest(channelID string, modelID string, endpoint string, traceID string) (bool, error) {
-	return scheduleChannelModelVerification(channelID, modelID, endpoint, "runtime")
+	return scheduleChannelModelVerification(channelID, modelID, endpoint, "runtime", traceID)
 }
 
 func EnqueueInsufficientBalanceChannelRecoveryTestForTarget(channelID string, modelID string, endpoint string) (bool, error) {
@@ -367,7 +360,7 @@ func EnqueueInsufficientBalanceChannelRecoveryTestForTarget(channelID string, mo
 	if normalizedChannelID == "" || normalizedModelID == "" || normalizedEndpoint == "" {
 		return false, nil
 	}
-	return scheduleChannelModelVerification(normalizedChannelID, normalizedModelID, normalizedEndpoint, "channel_recovery")
+	return scheduleChannelModelVerification(normalizedChannelID, normalizedModelID, normalizedEndpoint, "channel_recovery", "")
 }
 
 func enqueueInsufficientBalanceRecoveryTest(channelRow *model.PlatformChannel, traceID string) (bool, error) {
@@ -586,6 +579,9 @@ func CreateChannelProviderUsageSyncTask(channelID string, createdBy string, trac
 }
 
 func ExecuteAsyncTask(ctx context.Context, task *model.AsyncTask) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if task == nil {
 		return "", fmt.Errorf("任务不能为空")
 	}
@@ -593,9 +589,9 @@ func ExecuteAsyncTask(ctx context.Context, task *model.AsyncTask) (string, error
 	case model.AsyncTaskTypeChannelModelTest:
 		return executeChannelModelTestTask(ctx, task)
 	case model.AsyncTaskTypeChannelRefreshModels:
-		return executeChannelRefreshModelsTask(task)
+		return executeChannelRefreshModelsTask(ctx, task)
 	case model.AsyncTaskTypeChannelRefreshBilling:
-		return executeChannelRefreshBillingTask(task)
+		return executeChannelRefreshBillingTask(ctx, task)
 	case model.AsyncTaskTypeChannelSyncProviderUsage:
 		payload := map[string]string{}
 		if err := json.Unmarshal([]byte(task.Payload), &payload); err != nil {
@@ -624,6 +620,21 @@ func executeChannelModelTestTask(ctx context.Context, task *model.AsyncTask) (st
 	if channelID == "" || modelID == "" {
 		return "", fmt.Errorf("模型测试任务参数无效")
 	}
+	if source := payload.RecoverySource; source == "runtime" || source == "channel_recovery" {
+		results, err := RunChannelModelVerifications(ctx, channelID, source, modelID, []string{modelID}, []channelModelTestTargetItem{{Model: modelID, Endpoint: payload.Endpoint}}, "", "", "")
+		if err != nil && source == "channel_recovery" && ctx.Err() == nil {
+			if recordErr := model.RecordInsufficientBalanceProbeResult(channelID, "failed"); recordErr != nil {
+				logger.SysWarnf("record channel recovery probe: %v", recordErr)
+			}
+		}
+		if err != nil {
+			return "", err
+		}
+		if len(results) != 1 {
+			return "", fmt.Errorf("恢复探测未返回单一结果")
+		}
+		return marshalJSONForLog(results[0]), nil
+	}
 	channelRow, _, err := loadChannelSyncState("", "", "", channelID, nil, nil, nil, modelID)
 	if err != nil {
 		return "", err
@@ -648,6 +659,9 @@ func executeChannelModelTestTask(ctx context.Context, task *model.AsyncTask) (st
 		URL:     payload.ImageEditURL,
 		DataURI: payload.ImageEditData,
 	}, payload.ResponsesTestMode)
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if strings.TrimSpace(task.CreatedBy) == "health_probe" {
 		testResult.Source = "automatic_probe"
 	}
@@ -677,7 +691,7 @@ func executeChannelModelTestTask(ctx context.Context, task *model.AsyncTask) (st
 	return marshalJSONForLog(resultPayload), nil
 }
 
-func executeChannelRefreshModelsTask(task *model.AsyncTask) (string, error) {
+func executeChannelRefreshModelsTask(ctx context.Context, task *model.AsyncTask) (string, error) {
 	payload := channelRefreshModelsTaskPayload{}
 	if err := json.Unmarshal([]byte(task.Payload), &payload); err != nil {
 		return "", err
@@ -691,17 +705,20 @@ func executeChannelRefreshModelsTask(task *model.AsyncTask) (string, error) {
 		return "", err
 	}
 	baseURL := resolvedChannel.ResolveAPIBaseURL("")
-	fetchedRows, fetchTrace, err := fetchChannelModelsDetailed(resolvedChannel.GetProtocol(), resolvedChannel.Key, baseURL, "")
+	fetchedRows, fetchTrace, err := fetchChannelModelsDetailed(ctx, resolvedChannel.GetProtocol(), resolvedChannel.Key, baseURL, "")
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	logChannelAsyncRefresh(task, keySource, fetchTrace, len(fetchedRows), err)
 	if err != nil {
 		return "", err
 	}
 	if len(fetchedRows) > 0 {
-		if err := model.AppendMissingFetchedChannelModelsWithDB(model.DB, channelID, fetchedRows); err != nil {
+		if err := model.AppendMissingFetchedChannelModelsWithDB(model.DB.WithContext(ctx), channelID, fetchedRows); err != nil {
 			return "", err
 		}
 	}
-	if err := model.ReplaceChannelModelSyncResultsWithDB(model.DB, channelID, resolvedChannel.GetChannelModels(), fetchedRows, task.Id); err != nil {
+	if err := model.ReplaceChannelModelSyncResultsWithDB(model.DB.WithContext(ctx), channelID, resolvedChannel.GetChannelModels(), fetchedRows, task.Id); err != nil {
 		return "", err
 	}
 	return marshalJSONForLog(map[string]any{
@@ -712,7 +729,7 @@ func executeChannelRefreshModelsTask(task *model.AsyncTask) (string, error) {
 	}), nil
 }
 
-func executeChannelRefreshBillingTask(task *model.AsyncTask) (string, error) {
+func executeChannelRefreshBillingTask(ctx context.Context, task *model.AsyncTask) (string, error) {
 	payload := channelRefreshBillingTaskPayload{}
 	if err := json.Unmarshal([]byte(task.Payload), &payload); err != nil {
 		return "", err
@@ -732,7 +749,7 @@ func executeChannelRefreshBillingTask(task *model.AsyncTask) (string, error) {
 		}
 		return "", err
 	}
-	primaryAmount, billingRequestURLs, err := refreshAndPersistChannelBillingEntitlements(channelRow, profile, "自动刷新账务")
+	primaryAmount, billingRequestURLs, err := refreshAndPersistChannelBillingEntitlements(ctx, channelRow, profile, "自动刷新账务")
 	if err != nil {
 		return "", err
 	}

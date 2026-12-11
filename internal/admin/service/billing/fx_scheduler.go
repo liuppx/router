@@ -9,6 +9,7 @@ import (
 	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/helper"
 	"github.com/yeying-community/router/common/logger"
+	"github.com/yeying-community/router/internal/admin/model"
 )
 
 const (
@@ -31,7 +32,7 @@ func runFXAutoSyncWorker() {
 
 	for {
 		if shouldRunFXAutoSyncNow() {
-			runFXAutoSyncOnce()
+			model.RunPeriodicJob("fx_sync", time.Duration(normalizedFXAutoSyncIntervalSeconds())*time.Second, runFXAutoSyncOnce)
 		}
 		<-ticker.C
 	}

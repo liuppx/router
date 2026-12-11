@@ -7,6 +7,7 @@ import (
 
 	"github.com/yeying-community/router/common/helper"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -63,24 +64,12 @@ func (ChannelCircuitBreakerEvent) TableName() string {
 	return "channel_circuit_breaker_events"
 }
 
-func RecordChannelCircuitBreakerOpen(channelID string, reason string, successRate float64, recoverAfter int64) error {
-	return recordChannelCircuitBreakerOpenWithDB(DB, channelID, reason, successRate, recoverAfter)
-}
-
-func RecordChannelCircuitBreakerRecovered(channelID string) error {
-	return updateChannelCircuitBreakerStateWithDB(DB, channelID, ChannelCircuitBreakerStateRecovered, "")
-}
-
 func RecordInsufficientBalanceChannelCircuitBreakerRecovered(channelID string) error {
 	return recordInsufficientBalanceChannelCircuitBreakerRecoveredWithDB(DB, channelID)
 }
 
 func RestoreInsufficientBalanceChannelIfAutoDisabled(channelID string) (bool, error) {
 	return restoreInsufficientBalanceChannelIfAutoDisabledWithDB(DB, channelID)
-}
-
-func RecordChannelCircuitBreakerHalfOpen(channelID string) error {
-	return updateChannelCircuitBreakerStateWithDB(DB, channelID, ChannelCircuitBreakerStateHalfOpen, "")
 }
 
 func RecordChannelCircuitBreakerCanceled(channelID string, reason string) error {
@@ -120,14 +109,6 @@ func IsInsufficientBalanceCircuitBreakerState(row ChannelCircuitBreakerState) bo
 
 func GetChannelCircuitBreakerState(channelID string) (ChannelCircuitBreakerState, error) {
 	return getChannelCircuitBreakerStateWithDB(DB, channelID)
-}
-
-func ListOpenChannelCircuitBreakerStates() ([]ChannelCircuitBreakerState, error) {
-	return listOpenChannelCircuitBreakerStatesWithDB(DB)
-}
-
-func ListHalfOpenChannelCircuitBreakerStates() ([]ChannelCircuitBreakerState, error) {
-	return listHalfOpenChannelCircuitBreakerStatesWithDB(DB)
 }
 
 func ListChannelCircuitBreakerStatesByChannelIDsWithDB(db *gorm.DB, channelIDs []string) ([]ChannelCircuitBreakerState, error) {
@@ -535,20 +516,51 @@ func getChannelCircuitBreakerStateWithDB(db *gorm.DB, channelID string) (Channel
 	return row, err
 }
 
-func listOpenChannelCircuitBreakerStatesWithDB(db *gorm.DB) ([]ChannelCircuitBreakerState, error) {
-	if db == nil {
-		return nil, fmt.Errorf("database handle is nil")
-	}
-	rows := make([]ChannelCircuitBreakerState, 0)
-	err := db.Where("state = ?", ChannelCircuitBreakerStateOpen).Find(&rows).Error
-	return rows, err
+// TransitionMetricCircuit serializes channel and breaker changes in the same
+// lock order as insufficient-balance handling. A stale sample changes no rows.
+func TransitionMetricCircuit(db *gorm.DB, channelID string, from, to int, rate float64, delaySeconds int) (*PlatformChannel, error) {
+	var changed *PlatformChannel
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var row PlatformChannel
+		locked := tx.Select("id", "name").Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND status = ?", channelID, from).Limit(1).Find(&row)
+		if locked.Error != nil || locked.RowsAffected == 0 {
+			return locked.Error
+		}
+		query := tx.Model(&row)
+		switch {
+		case from == ChannelStatusEnabled && to == ChannelStatusAutoDisabled:
+		case from == ChannelStatusHalfOpen && (to == ChannelStatusEnabled || to == ChannelStatusAutoDisabled):
+			query = query.Where("EXISTS (SELECT 1 FROM channel_circuit_breaker_states WHERE channel_id = ? AND state = ? AND reason = ?)", channelID, ChannelCircuitBreakerStateHalfOpen, "low_success_rate")
+		case from == ChannelStatusAutoDisabled && to == ChannelStatusHalfOpen:
+			query = query.Where("EXISTS (SELECT 1 FROM channel_circuit_breaker_states WHERE channel_id = ? AND state = ? AND reason = ? AND recover_after <= "+databaseUnixTime(tx)+")", channelID, ChannelCircuitBreakerStateOpen, "low_success_rate")
+		default:
+			return fmt.Errorf("invalid metric channel transition %d to %d", from, to)
+		}
+		update := query.Updates(map[string]any{"status": to, "updated_at": gorm.Expr(databaseUnixTime(tx))})
+		if update.Error != nil || update.RowsAffected == 0 {
+			return update.Error
+		}
+		changed = &row
+		switch to {
+		case ChannelStatusAutoDisabled:
+			var now int64
+			if err := tx.Raw("SELECT " + databaseUnixTime(tx)).Scan(&now).Error; err != nil {
+				return err
+			}
+			return recordChannelCircuitBreakerOpenWithDB(tx, channelID, "low_success_rate", rate, now+int64(delaySeconds))
+		case ChannelStatusHalfOpen:
+			return updateChannelCircuitBreakerStateWithDB(tx, channelID, ChannelCircuitBreakerStateHalfOpen, "")
+		default:
+			return updateChannelCircuitBreakerStateWithDB(tx, channelID, ChannelCircuitBreakerStateRecovered, "")
+		}
+	})
+	return changed, err
 }
 
-func listHalfOpenChannelCircuitBreakerStatesWithDB(db *gorm.DB) ([]ChannelCircuitBreakerState, error) {
-	if db == nil {
-		return nil, fmt.Errorf("database handle is nil")
-	}
-	rows := make([]ChannelCircuitBreakerState, 0)
-	err := db.Where("state = ?", ChannelCircuitBreakerStateHalfOpen).Find(&rows).Error
-	return rows, err
+func ListDueMetricCircuitIDs(db *gorm.DB) ([]string, error) {
+	var ids []string
+	err := db.Model(&ChannelCircuitBreakerState{}).Joins("JOIN platform_channels AS c ON c.id = channel_id").
+		Where("state = ? AND reason = ? AND c.status = ? AND recover_after <= "+databaseUnixTime(db), ChannelCircuitBreakerStateOpen, "low_success_rate", ChannelStatusAutoDisabled).
+		Order("recover_after, channel_id").Limit(100).Pluck("channel_id", &ids).Error
+	return ids, err
 }

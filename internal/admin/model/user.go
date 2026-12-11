@@ -277,18 +277,6 @@ func UpdateUserUsedQuotaAndRequestCount(id string, quota int64) {
 	mustUserRepo().UpdateUserUsedQuotaAndRequestCount(id, quota)
 }
 
-func updateUserUsedQuotaAndRequestCount(id string, quota int64, count int) {
-	mustUserRepo().UpdateUserUsedQuotaAndRequestCountDirect(id, quota, count)
-}
-
-func updateUserUsedQuota(id string, quota int64) {
-	mustUserRepo().UpdateUserUsedQuotaDirect(id, quota)
-}
-
-func updateUserRequestCount(id string, count int) {
-	mustUserRepo().UpdateUserRequestCountDirect(id, count)
-}
-
 func GetUsernameById(id string) string {
 	return mustUserRepo().GetUsernameById(id)
 }

@@ -8,6 +8,7 @@ import (
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 	"github.com/yeying-community/router/internal/relay/relaymode"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -469,24 +470,19 @@ func DisableChannelModelRequestEndpointCapabilityWithReason(channelID string, mo
 		return false, nil
 	}
 
-	changed := false
-	err := DB.Transaction(func(tx *gorm.DB) error {
-		rows, err := listChannelModelEndpointRowsByChannelIDWithDB(tx, normalizedChannelID)
-		if err != nil {
-			return err
-		}
-		nextRows, disabled := buildDisabledChannelModelEndpointRows(rows, normalizedChannelID, normalizedModelName, normalizedEndpoint, reason, disabledBy)
-		if !disabled {
-			return nil
-		}
-		if err := replaceChannelModelEndpointRowsWithDB(tx, normalizedChannelID, nextRows); err != nil {
-			return err
-		}
-		changed = true
-		return nil
-	})
-	if err != nil || !changed {
-		return changed, err
+	now := helper.GetTimestamp()
+	source := strings.TrimSpace(disabledBy)
+	if source == "" {
+		source = "runtime"
+	}
+	row := ChannelModelEndpoint{ChannelId: normalizedChannelID, Model: normalizedModelName, Endpoint: normalizedEndpoint, Enabled: false, UpdatedAt: now, DisabledBy: source, DisabledAt: now, DisabledReason: strings.TrimSpace(reason)}
+	result := DB.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "channel_id"}, {Name: "model"}, {Name: "endpoint"}},
+		DoUpdates: clause.AssignmentColumns([]string{"enabled", "updated_at", "disabled_by", "disabled_at", "disabled_reason"}),
+		Where:     clause.Where{Exprs: []clause.Expression{gorm.Expr("channel_model_endpoints.enabled = ?", true)}},
+	}).Create(&row)
+	if result.Error != nil || result.RowsAffected == 0 {
+		return false, result.Error
 	}
 	InvalidateChannelCache()
 	return true, nil
@@ -502,42 +498,10 @@ func RestoreRuntimeDisabledChannelModelEndpointCapabilityWithDB(db *gorm.DB, cha
 	if normalizedChannelID == "" || normalizedModelName == "" || normalizedEndpoint == "" {
 		return false, nil
 	}
-	rows, err := listChannelModelEndpointRowsByChannelIDWithDB(db, normalizedChannelID)
-	if err != nil {
-		return false, err
-	}
-	changed := false
-	for idx := range rows {
-		if strings.TrimSpace(rows[idx].Model) != normalizedModelName {
-			continue
-		}
-		if NormalizeRequestedChannelModelEndpoint(rows[idx].Endpoint) != normalizedEndpoint {
-			continue
-		}
-		if rows[idx].Enabled || !isRuntimeDisabledChannelModelEndpoint(rows[idx]) {
-			continue
-		}
-		rows[idx].Enabled = true
-		rows[idx].DisabledReason = ""
-		rows[idx].DisabledAt = 0
-		rows[idx].DisabledBy = ""
-		changed = true
-	}
-	if !changed {
-		return false, nil
-	}
-	if err := replaceChannelModelEndpointRowsWithDB(db, normalizedChannelID, rows); err != nil {
-		return false, err
-	}
-	InvalidateChannelCache()
-	return true, nil
-}
-
-func isRuntimeDisabledChannelModelEndpoint(row ChannelModelEndpoint) bool {
-	return !row.Enabled &&
-		(strings.TrimSpace(row.DisabledBy) == "runtime" ||
-			row.DisabledAt > 0 ||
-			strings.TrimSpace(row.DisabledReason) != "")
+	result := db.Model(&ChannelModelEndpoint{}).Where("channel_id = ? AND model = ? AND endpoint = ? AND enabled = ?", normalizedChannelID, normalizedModelName, normalizedEndpoint, false).
+		Where("disabled_by = ? OR (COALESCE(disabled_by,'') = '' AND (disabled_at > 0 OR COALESCE(disabled_reason,'') <> ''))", "runtime").
+		Updates(map[string]any{"enabled": true, "disabled_at": 0, "disabled_reason": "", "disabled_by": "", "updated_at": helper.GetTimestamp()})
+	return result.RowsAffected > 0, result.Error
 }
 
 func HasChannelModelEndpoint(rows []ChannelModelEndpoint, modelName string, endpoint string) bool {
@@ -695,67 +659,6 @@ func replaceChannelModelEndpointRowsWithDB(db *gorm.DB, channelID string, rows [
 		}
 		return tx.Table(ChannelModelEndpointsTableName).Create(&payloads).Error
 	})
-}
-
-func buildDisabledChannelModelEndpointRows(rows []ChannelModelEndpoint, channelID string, modelName string, endpoint string, reason string, disabledBy string) ([]ChannelModelEndpoint, bool) {
-	normalizedChannelID := strings.TrimSpace(channelID)
-	normalizedModelName := strings.TrimSpace(modelName)
-	normalizedEndpoint := NormalizeRequestedChannelModelEndpoint(endpoint)
-	if normalizedChannelID == "" || normalizedModelName == "" || normalizedEndpoint == "" {
-		return rows, false
-	}
-	now := helper.GetTimestamp()
-	normalizedReason := strings.TrimSpace(reason)
-	normalizedDisabledBy := strings.TrimSpace(disabledBy)
-	if normalizedDisabledBy == "" {
-		normalizedDisabledBy = "runtime"
-	}
-	result := make([]ChannelModelEndpoint, 0, len(rows)+1)
-	changed := false
-	found := false
-	for _, row := range rows {
-		normalized := ChannelModelEndpoint{
-			ChannelId:      strings.TrimSpace(row.ChannelId),
-			Model:          strings.TrimSpace(row.Model),
-			Endpoint:       NormalizeRequestedChannelModelEndpoint(row.Endpoint),
-			BaseURL:        normalizeConfiguredBaseURL(row.BaseURL),
-			Enabled:        row.Enabled,
-			UpdatedAt:      row.UpdatedAt,
-			DisabledReason: strings.TrimSpace(row.DisabledReason),
-			DisabledAt:     row.DisabledAt,
-			DisabledBy:     strings.TrimSpace(row.DisabledBy),
-		}
-		if normalized.ChannelId == normalizedChannelID && normalized.Model == normalizedModelName && normalized.Endpoint == normalizedEndpoint {
-			found = true
-			if normalized.Enabled ||
-				strings.TrimSpace(normalized.DisabledReason) != normalizedReason ||
-				strings.TrimSpace(normalized.DisabledBy) != normalizedDisabledBy ||
-				normalized.DisabledAt == 0 {
-				changed = true
-			}
-			normalized.Enabled = false
-			normalized.DisabledReason = normalizedReason
-			normalized.DisabledAt = now
-			normalized.DisabledBy = normalizedDisabledBy
-		}
-		if normalized.ChannelId != "" && normalized.Model != "" && normalized.Endpoint != "" {
-			result = append(result, normalized)
-		}
-	}
-	if !found {
-		result = append(result, ChannelModelEndpoint{
-			ChannelId:      normalizedChannelID,
-			Model:          normalizedModelName,
-			Endpoint:       normalizedEndpoint,
-			BaseURL:        "",
-			Enabled:        false,
-			DisabledReason: normalizedReason,
-			DisabledAt:     now,
-			DisabledBy:     normalizedDisabledBy,
-		})
-		changed = true
-	}
-	return result, changed
 }
 
 func ResolveSelectedChannelModelConfig(rows []ChannelModel, modelName string) (ChannelModel, bool) {

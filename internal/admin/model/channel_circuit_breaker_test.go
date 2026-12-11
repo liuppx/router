@@ -264,50 +264,6 @@ func TestRecordChannelCircuitBreakerRecoveredUpdatesHalfOpenState(t *testing.T) 
 	}
 }
 
-func TestListOpenChannelCircuitBreakerStates(t *testing.T) {
-	db := newChannelCircuitBreakerTestDB(t)
-
-	if err := recordChannelCircuitBreakerOpenWithDB(db, "channel-1", "low_success_rate", 0.25, 12345); err != nil {
-		t.Fatalf("record open: %v", err)
-	}
-	if err := recordChannelCircuitBreakerOpenWithDB(db, "channel-2", "low_success_rate", 0.75, 12346); err != nil {
-		t.Fatalf("record open: %v", err)
-	}
-	if err := updateChannelCircuitBreakerStateWithDB(db, "channel-2", ChannelCircuitBreakerStateRecovered, ""); err != nil {
-		t.Fatalf("record recovered: %v", err)
-	}
-
-	rows, err := listOpenChannelCircuitBreakerStatesWithDB(db)
-	if err != nil {
-		t.Fatalf("list open: %v", err)
-	}
-	if len(rows) != 1 || rows[0].ChannelId != "channel-1" {
-		t.Fatalf("open rows = %+v, want channel-1 only", rows)
-	}
-}
-
-func TestListHalfOpenChannelCircuitBreakerStates(t *testing.T) {
-	db := newChannelCircuitBreakerTestDB(t)
-
-	if err := recordChannelCircuitBreakerOpenWithDB(db, "channel-1", "low_success_rate", 0.25, 12345); err != nil {
-		t.Fatalf("record open: %v", err)
-	}
-	if err := recordChannelCircuitBreakerOpenWithDB(db, "channel-2", "low_success_rate", 0.75, 12346); err != nil {
-		t.Fatalf("record open: %v", err)
-	}
-	if err := updateChannelCircuitBreakerStateWithDB(db, "channel-2", ChannelCircuitBreakerStateHalfOpen, ""); err != nil {
-		t.Fatalf("record half-open: %v", err)
-	}
-
-	rows, err := listHalfOpenChannelCircuitBreakerStatesWithDB(db)
-	if err != nil {
-		t.Fatalf("list half-open: %v", err)
-	}
-	if len(rows) != 1 || rows[0].ChannelId != "channel-2" {
-		t.Fatalf("half-open rows = %+v, want channel-2 only", rows)
-	}
-}
-
 func TestListChannelCircuitBreakerStatesByChannelIDs(t *testing.T) {
 	db := newChannelCircuitBreakerTestDB(t)
 
@@ -324,5 +280,49 @@ func TestListChannelCircuitBreakerStatesByChannelIDs(t *testing.T) {
 	}
 	if len(rows) != 1 || rows[0].ChannelId != "channel-2" {
 		t.Fatalf("rows = %+v, want channel-2 only", rows)
+	}
+}
+
+func TestDueMetricCircuitCannotReenableManualOrBalanceDisable(t *testing.T) {
+	db := newChannelCircuitBreakerTestDB(t)
+	if err := db.AutoMigrate(&PlatformChannel{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"due", "future", "manual", "balance"} {
+		ch := PlatformChannel{Id: id, Name: id, Status: ChannelStatusEnabled}
+		if err := db.Create(&ch).Error; err != nil {
+			t.Fatal(err)
+		}
+		delay := -10
+		if id == "future" {
+			delay = 60
+		}
+		changed, err := TransitionMetricCircuit(db, id, ChannelStatusEnabled, ChannelStatusAutoDisabled, 0, delay)
+		if err != nil || changed == nil {
+			t.Fatalf("open %s: %v", id, err)
+		}
+	}
+	if err := db.Model(&PlatformChannel{}).Where("id = ?", "manual").Update("status", ChannelStatusManuallyDisabled).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := disableInsufficientBalanceChannelWithDB(db, "balance", "model", "model", "/v1/responses", "balance"); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := ListDueMetricCircuitIDs(db)
+	if err != nil || len(ids) != 1 || ids[0] != "due" {
+		t.Fatalf("due %v: %v", ids, err)
+	}
+	for _, id := range []string{"future", "manual", "balance", "due", "due"} {
+		changed, err := TransitionMetricCircuit(db, id, ChannelStatusAutoDisabled, ChannelStatusHalfOpen, 0, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id != "due" && changed != nil {
+			t.Fatalf("unexpected recovery: %s", id)
+		}
+	}
+	events, err := ListChannelCircuitBreakerEventsWithDB(db, "due", 10)
+	if err != nil || len(events) != 2 || events[0].State != ChannelCircuitBreakerStateHalfOpen {
+		t.Fatalf("events: %+v %v", events, err)
 	}
 }

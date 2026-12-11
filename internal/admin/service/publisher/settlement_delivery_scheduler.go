@@ -27,7 +27,7 @@ func runPublisherSettlementDeliveryWorker() {
 	ticker := time.NewTicker(publisherSettlementDeliveryLoopInterval)
 	defer ticker.Stop()
 	for {
-		runPublisherSettlementDeliveryOnce()
+		model.RunPeriodicJob("publisher_settlement", publisherSettlementDeliveryLoopInterval, runPublisherSettlementDeliveryOnce)
 		<-ticker.C
 	}
 }

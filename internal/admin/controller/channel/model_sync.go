@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -170,7 +171,7 @@ func inferModelTypeFromModalities(groups ...[]string) string {
 	return fallback
 }
 
-func fetchChannelModelsDetailed(protocol, key, baseURL, providerFilter string) ([]model.ChannelModel, channelModelFetchTrace, error) {
+func fetchChannelModelsDetailed(ctx context.Context, protocol, key, baseURL, providerFilter string) ([]model.ChannelModel, channelModelFetchTrace, error) {
 	trace := channelModelFetchTrace{}
 	if usesProviderOfficialModelsForSync(protocol) {
 		return fetchChannelModelsFromProviderOfficialData(protocol, providerFilter, trace)
@@ -186,7 +187,7 @@ func fetchChannelModelsDetailed(protocol, key, baseURL, providerFilter string) (
 
 	modelsURL := resolveModelsURL(trimmedBaseURL, protocol)
 	trace.ModelsURL = modelsURL
-	httpReq, err := http.NewRequest(http.MethodGet, modelsURL, nil)
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsURL, nil)
 	if err != nil {
 		return nil, trace, fmt.Errorf("创建请求失败")
 	}
