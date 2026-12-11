@@ -25,6 +25,7 @@ Router 是面向运营场景的多模型路由服务，提供 OpenAI 兼容接�
 1. Go 1.22+
 2. Node.js 和 npm
 3. PostgreSQL
+4. Redis 或兼容 Redis 协议的服务
 
 `database.sql_dsn` 只支持 PostgreSQL DSN。
 
@@ -41,6 +42,9 @@ cp config.yaml.template config.yaml
 ```yaml
 database:
   sql_dsn: "postgres://user:password@127.0.0.1:5432/router?sslmode=disable"
+
+redis:
+  conn_string: "redis://127.0.0.1:6379/0"
 
 auth:
   cookie_secret: "replace-with-random-string"
@@ -100,14 +104,13 @@ curl http://localhost:3011/api/v1/public/status
 2. `auth.cookie_secret`：必须替换模板示例值。
 3. `auth.jwt_secret`：钱包登录和 refresh token 依赖该字段。
 4. `server.public_url`：密码重置、支付回调和跳转链接需要对外可访问 URL。
-5. `cache.type`：只支持 `local` 或 `redis`。
-6. `redis.conn_string`：`cache.type: redis` 时必填。
-7. `billing_service.base_url`：渠道账务刷新调用独立 Billing 服务。
-8. `ucan.aud`：公网部署或域名/端口非默认值时建议显式配置。
-9. `ucan.trusted_issuer_dids`：使用 Node 中心化 TOTP/UCAN 登录时必须配置 Node 当前 issuer DID。
-10. `bootstrap.root_wallet_address`：按需配置系统级用户管理钱包地址。
-11. `identity.node_url`：固定的 Node origin，用于无插件授权码登录，以及发现 JWT-VC issuer metadata/JWKS、查询凭证状态。生产必须使用 HTTPS；metadata/JWKS 缓存 5 分钟，凭证状态按 Node 的 `nextUpdateAt` 缓存，上限 5 分钟。Node 暂时不可用时只使用时限内的缓存，无需本地 trust 目录或 manifest 签名密钥。
-12. `identity.app_id` 和可选的 `identity.callback_url`：仅用于无钱包插件时的钱包身份授权码登录。回调地址留空时使用 `/api/v1/public/oauth/identity/callback`，且必须与 Node 应用的 `redirectUris` 精确一致。契约不使用 Passport assertion 或 `subjectId`。
+5. `redis.conn_string`：必填。Router 启动及 API 就绪都依赖 Redis。配置 `redis.master_name` 使用 Sentinel 时，连接串填写 Sentinel 地址列表。
+6. `billing_service.base_url`：渠道账务刷新调用独立 Billing 服务。
+7. `ucan.aud`：公网部署或域名/端口非默认值时建议显式配置。
+8. `ucan.trusted_issuer_dids`：使用 Node 中心化 TOTP/UCAN 登录时必须配置 Node 当前 issuer DID。
+9. `bootstrap.root_wallet_address`：按需配置系统级用户管理钱包地址。
+10. `identity.node_url`：固定的 Node origin，用于无插件授权码登录，以及发现 JWT-VC issuer metadata/JWKS、查询凭证状态。生产必须使用 HTTPS；metadata/JWKS 缓存 5 分钟，凭证状态按 Node 的 `nextUpdateAt` 缓存，上限 5 分钟。Node 暂时不可用时只使用时限内的缓存，无需本地 trust 目录或 manifest 签名密钥。
+11. `identity.app_id` 和可选的 `identity.callback_url`：仅用于无钱包插件时的钱包身份授权码登录。回调地址留空时使用 `/api/v1/public/oauth/identity/callback`，且必须与 Node 应用的 `redirectUris` 精确一致。契约不使用 Passport assertion 或 `subjectId`。
 
 ## 文档入口
 

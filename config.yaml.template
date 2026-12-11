@@ -39,14 +39,16 @@ database:
   max_lifetime_seconds: 300
 
 redis:
-  # Redis 连接串；cache.type=redis 时必填。
+  # 必填。所有实例连接同一 Redis 服务。
   # 单机示例：redis://:password@127.0.0.1:6379/0
-  # 哨兵示例：redis://10.0.0.1:26379,10.0.0.2:26379,10.0.0.3:26379/0
+  # 哨兵示例：10.0.0.1:26379,10.0.0.2:26379,10.0.0.3:26379
   conn_string: ""
   # 哨兵模式主节点名（单机模式留空）。
   master_name: ""
-  # Redis 密码（若 conn_string 已带密码，此项可留空）。
+  # Sentinel 模式下 Redis 主节点的密码。单机模式在连接串中填写凭据。
   password: ""
+  # Sentinel 自身开启密码认证时填写。
+  sentinel_password: ""
 
 node:
   # 节点类型：master / slave。
@@ -68,9 +70,6 @@ identity:
   callback_url: ""
 
 cache:
-  # 缓存类型：local / redis。
-  # 留空表示兼容旧配置：redis.conn_string 非空时使用 redis，否则使用 local。
-  type: local
   # 是否启用内存缓存（生产建议按压测决定）。
   memory_cache_enabled: false
   # 缓存同步周期（秒）。

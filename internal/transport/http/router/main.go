@@ -15,6 +15,7 @@ import (
 
 func SetRouter(engine *gin.Engine) {
 	engine.Use(middleware.CORS())
+	registerHealthRoutes(engine)
 
 	SetApiRouter(engine)
 	if common.DisableOpenAICompat {

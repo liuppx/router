@@ -69,7 +69,7 @@ Router 会按 Response ID 和 Responses item ID 查找原渠道。当前处理�
 
 ## 状态会话隔离
 
-Router 会为上游返回的 Response ID 和 Responses item ID 建立短期渠道绑定，默认保存 6 小时；启用 Redis 时使用 Redis 共享绑定，未启用 Redis 时使用当前进程内存。
+Router 会为上游返回的 Response ID 和 Responses item ID 建立短期渠道绑定，由 Redis 在实例间共享，默认有效期为 6 小时。
 
 后续请求携带 `previous_response_id` 或历史 item `id` 时：
 

@@ -26,9 +26,10 @@ var (
 	SQLMaxOpenConns       = 50
 	SQLMaxLifetimeSeconds = 300
 
-	RedisConnString = ""
-	RedisMasterName = ""
-	RedisPassword   = ""
+	RedisConnString       = ""
+	RedisMasterName       = ""
+	RedisPassword         = ""
+	RedisSentinelPassword = ""
 )
 
 type AppConfig struct {
@@ -69,9 +70,10 @@ type DatabaseConfig struct {
 }
 
 type RedisConfig struct {
-	ConnString string `yaml:"conn_string"`
-	MasterName string `yaml:"master_name"`
-	Password   string `yaml:"password"`
+	ConnString       string `yaml:"conn_string"`
+	MasterName       string `yaml:"master_name"`
+	Password         string `yaml:"password"`
+	SentinelPassword string `yaml:"sentinel_password"`
 }
 
 type NodeConfig struct {
@@ -80,11 +82,10 @@ type NodeConfig struct {
 }
 
 type CacheConfig struct {
-	Type                       string `yaml:"type"`
-	MemoryCacheEnabled         bool   `yaml:"memory_cache_enabled"`
-	SyncFrequencySeconds       int    `yaml:"sync_frequency_seconds"`
-	BatchUpdateEnabled         bool   `yaml:"batch_update_enabled"`
-	BatchUpdateIntervalSeconds int    `yaml:"batch_update_interval_seconds"`
+	MemoryCacheEnabled         bool `yaml:"memory_cache_enabled"`
+	SyncFrequencySeconds       int  `yaml:"sync_frequency_seconds"`
+	BatchUpdateEnabled         bool `yaml:"batch_update_enabled"`
+	BatchUpdateIntervalSeconds int  `yaml:"batch_update_interval_seconds"`
 }
 
 type AuthConfig struct {
@@ -228,7 +229,6 @@ func defaultAppConfig() AppConfig {
 			PollingIntervalSeconds: 0,
 		},
 		Cache: CacheConfig{
-			Type:                       "",
 			MemoryCacheEnabled:         false,
 			SyncFrequencySeconds:       10 * 60,
 			BatchUpdateEnabled:         false,
@@ -425,6 +425,10 @@ func ApplyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool) error 
 	RedisConnString = strings.TrimSpace(cfg.Redis.ConnString)
 	RedisMasterName = strings.TrimSpace(cfg.Redis.MasterName)
 	RedisPassword = strings.TrimSpace(cfg.Redis.Password)
+	RedisSentinelPassword = cfg.Redis.SentinelPassword
+	if RedisConnString == "" {
+		return errors.New("redis.conn_string is required")
+	}
 
 	if cookieSecret := strings.TrimSpace(cfg.Auth.CookieSecret); cookieSecret != "" {
 		if cookieSecret == "random_string" {
@@ -473,14 +477,6 @@ func ApplyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool) error 
 
 	config.DebugEnabled = cfg.Feature.Debug
 	config.DebugSQLEnabled = cfg.Feature.DebugSQL
-	cacheType, err := normalizeCacheType(cfg.Cache.Type, RedisConnString)
-	if err != nil {
-		return err
-	}
-	if cacheType == config.CacheTypeRedis && RedisConnString == "" {
-		return errors.New("cache.type=redis requires redis.conn_string")
-	}
-	config.CacheType = cacheType
 	config.MemoryCacheEnabled = cfg.Cache.MemoryCacheEnabled
 	config.BatchUpdateEnabled = cfg.Cache.BatchUpdateEnabled
 	if cfg.Cache.BatchUpdateIntervalSeconds > 0 {
@@ -652,23 +648,6 @@ func normalizeGinMode(mode string) string {
 	}
 }
 
-func normalizeCacheType(raw string, redisConnString string) (string, error) {
-	normalized := strings.ToLower(strings.TrimSpace(raw))
-	switch normalized {
-	case "":
-		if strings.TrimSpace(redisConnString) != "" {
-			return config.CacheTypeRedis, nil
-		}
-		return config.CacheTypeLocal, nil
-	case config.CacheTypeLocal:
-		return config.CacheTypeLocal, nil
-	case config.CacheTypeRedis:
-		return config.CacheTypeRedis, nil
-	default:
-		return "", fmt.Errorf("unsupported cache.type %q; supported values are local or redis", strings.TrimSpace(raw))
-	}
-}
-
 func normalizeStringSlice(values []string) []string {
 	result := make([]string, 0, len(values))
 	for _, value := range values {
@@ -752,7 +731,6 @@ func setCompatibilityEnvs() {
 		_ = os.Setenv("NODE_TYPE", "slave")
 	}
 	_ = os.Setenv("POLLING_INTERVAL", strconv.Itoa(int(config.RequestInterval.Seconds())))
-	_ = os.Setenv("CACHE_TYPE", config.CacheType)
 	_ = os.Setenv("SYNC_FREQUENCY", strconv.Itoa(config.SyncFrequency))
 	_ = os.Setenv("MEMORY_CACHE_ENABLED", strconv.FormatBool(config.MemoryCacheEnabled))
 	_ = os.Setenv("BATCH_UPDATE_ENABLED", strconv.FormatBool(config.BatchUpdateEnabled))

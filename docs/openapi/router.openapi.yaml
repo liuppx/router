@@ -12,6 +12,7 @@ servers:
   - url: http://localhost:3000
     description: Local Router server
 tags:
+  - name: Health
   - name: Public Auth
   - name: Public User
   - name: Public Token
@@ -32,6 +33,37 @@ tags:
 security:
   - BearerAuth: []
 paths:
+  /healthz:
+    get:
+      tags: [Health]
+      summary: Process liveness
+      security: []
+      responses:
+        "200":
+          description: The HTTP listener is serving requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: alive }
+  /readyz:
+    get:
+      tags: [Health]
+      summary: PostgreSQL and Redis readiness
+      security: []
+      responses:
+        "200":
+          description: All configured PostgreSQL databases and Redis responded.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
+        "503":
+          description: At least one required dependency is unavailable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
   /api/v1/public/common/auth/challenge:
     post:
       tags: [Public Auth]
@@ -2610,6 +2642,17 @@ components:
           schema:
             $ref: "#/components/schemas/OpenAIModel"
   schemas:
+    Readiness:
+      type: object
+      required: [status, dependencies]
+      properties:
+        status: { type: string, enum: [ready, not_ready] }
+        dependencies:
+          type: object
+          required: [postgres, redis]
+          properties:
+            postgres: { type: boolean }
+            redis: { type: boolean }
     DutyIncidentUpdateRequest:
       type: object
       required: [status]

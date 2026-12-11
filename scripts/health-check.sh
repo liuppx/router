@@ -379,20 +379,20 @@ check_process() {
 }
 
 check_http_liveness() {
-  local url="$BASE_URL/api/v1/public/status"
+  local url="$BASE_URL/healthz"
   if http_get "$url"; then
-    if [[ "$HTTP_STATUS" == "200" ]]; then
-      set_check "PASS" "status endpoint is reachable"
+    if [[ "$HTTP_STATUS" == "200" ]] && grep -Eq '"status"[[:space:]]*:[[:space:]]*"alive"' <<<"$HTTP_BODY"; then
+      set_check "PASS" "liveness endpoint is reachable"
     else
-      set_check "FAIL" "status endpoint returned HTTP $HTTP_STATUS"
+      set_check "FAIL" "liveness endpoint returned HTTP $HTTP_STATUS"
     fi
   else
-    set_check "FAIL" "status endpoint is unreachable"
+    set_check "FAIL" "liveness endpoint is unreachable"
   fi
 }
 
 check_readiness_endpoint() {
-  local url="$BASE_URL/api/v1/public/status"
+  local url="$BASE_URL/readyz"
   if ! http_get "$url"; then
     set_check "FAIL" "readiness endpoint is unreachable"
     return 0
@@ -401,10 +401,10 @@ check_readiness_endpoint() {
     set_check "FAIL" "readiness endpoint returned HTTP $HTTP_STATUS"
     return 0
   fi
-  if printf '%s' "$HTTP_BODY" | grep -Eq '"success"[[:space:]]*:[[:space:]]*true'; then
-    set_check "PASS" "readiness endpoint returned success=true"
+  if printf '%s' "$HTTP_BODY" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"'; then
+    set_check "PASS" "PostgreSQL and Redis readiness checks passed"
   else
-    set_check "FAIL" "readiness endpoint did not return success=true"
+    set_check "FAIL" "readiness endpoint reports an unavailable dependency"
   fi
 }
 
@@ -419,7 +419,13 @@ check_config() {
     set_check "FAIL" "database.sql_dsn is not configured"
     return 0
   fi
-  set_check "PASS" "config file is readable and database.sql_dsn is set"
+  local redis_conn
+  redis_conn="$(yaml_value redis conn_string "$CONFIG" 2>/dev/null || true)"
+  if [[ -z "$redis_conn" ]]; then
+    set_check "FAIL" "redis.conn_string is required"
+    return 0
+  fi
+  set_check "PASS" "config file contains required PostgreSQL and Redis connections"
 }
 
 check_database() {
@@ -447,25 +453,26 @@ check_database() {
 }
 
 check_redis() {
-	local redis_conn cache_type
+	local redis_conn
 	redis_conn="$(yaml_value redis conn_string "$CONFIG" 2>/dev/null || true)"
-	cache_type="$(yaml_value cache type "$CONFIG" 2>/dev/null || true)"
-  if [[ -z "$redis_conn" && "$cache_type" != "redis" ]]; then
-    set_check "SKIP" "redis is not configured"
-    return 0
-  fi
   if [[ -z "$redis_conn" ]]; then
-    set_check "FAIL" "cache.type=redis but redis.conn_string is empty"
+    set_check "FAIL" "redis.conn_string is required"
     return 0
   fi
-	if ! command -v redis-cli >/dev/null 2>&1; then
-		set_check "WARN" "redis-cli is not installed; redis dependency check skipped"
-		return 0
-	fi
-	if [[ "$redis_conn" == *","* ]]; then
-		set_check "WARN" "redis sentinel connection string is configured; redis dependency check skipped"
-		return 0
-	fi
+  # Sentinel discovery is performed by the running client's configured topology.
+  if [[ -n "$(yaml_value redis master_name "$CONFIG" 2>/dev/null || true)" ]]; then
+    if http_get "$BASE_URL/readyz" && [[ "$HTTP_STATUS" == "200" || "$HTTP_STATUS" == "503" ]] &&
+        grep -Eq '"redis"[[:space:]]*:[[:space:]]*true' <<<"$HTTP_BODY"; then
+      set_check "PASS" "Redis primary is reachable through Sentinel"
+    else
+      set_check "FAIL" "Router did not confirm Redis readiness through Sentinel"
+    fi
+    return 0
+  fi
+  if ! command -v redis-cli >/dev/null 2>&1; then
+    set_check "WARN" "redis-cli is not installed; redis dependency check skipped"
+    return 0
+  fi
 	local scheme rest authority db auth hostport host port user password
 	local -a tls_arg=()
 	scheme="${redis_conn%%://*}"

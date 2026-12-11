@@ -48,27 +48,23 @@ func Run() {
 		logger.SysLog("running in debug mode")
 	}
 
+	// Check required Redis connectivity before applying database migrations.
+	if err := common.InitRedisClient(); err != nil {
+		logger.FatalLog("failed to initialize Redis: " + err.Error())
+	}
+
 	// Initialize SQL Database
 	model.InitDB()
 	model.InitLogDB()
 
-	var err error
-	err = model.CreateRootAccountIfNeed()
-	if err != nil {
+	if err := model.CreateRootAccountIfNeed(); err != nil {
 		logger.FatalLog("database init error: " + err.Error())
 	}
 	defer func() {
-		err := model.CloseDB()
-		if err != nil {
+		if err := model.CloseDB(); err != nil {
 			logger.FatalLog("failed to close database: " + err.Error())
 		}
 	}()
-
-	// Initialize Redis
-	err = common.InitRedisClient()
-	if err != nil {
-		logger.FatalLog("failed to initialize Redis: " + err.Error())
-	}
 
 	// Initialize options
 	model.InitOptionMap()
@@ -138,7 +134,7 @@ func Run() {
 	defer signal.Stop(stopSignals)
 
 	select {
-	case err = <-serverErr:
+	case err := <-serverErr:
 		if !errors.Is(err, http.ErrServerClosed) {
 			logger.FatalLog("failed to start HTTP server: " + err.Error())
 		}

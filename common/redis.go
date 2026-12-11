@@ -3,16 +3,17 @@ package common
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"strings"
 	"time"
 
 	"github.com/go-redis/redis/v8"
-	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/logger"
 )
 
 var RDB redis.Cmdable
-var RedisEnabled = true
+var RedisEnabled bool
 
 func ensureRedisClient() error {
 	if !RedisEnabled {
@@ -24,55 +25,45 @@ func ensureRedisClient() error {
 	return nil
 }
 
-// InitRedisClient This function is called after init()
-func InitRedisClient() (err error) {
-	cacheType := strings.ToLower(strings.TrimSpace(config.CacheType))
-	if cacheType == "" {
-		cacheType = config.CacheTypeLocal
-	}
-	if cacheType != config.CacheTypeRedis {
-		RedisEnabled = false
-		logger.SysLog("cache.type=" + cacheType + ", Redis is not enabled")
-		return nil
-	}
+// InitRedisClient publishes the shared client only after Redis accepts a PING.
+func InitRedisClient() error {
 	if RedisConnString == "" {
-		RedisEnabled = false
-		return errors.New("cache.type=redis requires redis.conn_string")
+		return errors.New("redis.conn_string is required")
 	}
-	redisConnString := RedisConnString
+	var client redis.UniversalClient
 	if RedisMasterName == "" {
-		logger.SysLog("Redis is enabled")
-		opt, err := redis.ParseURL(redisConnString)
+		opt, err := redis.ParseURL(RedisConnString)
 		if err != nil {
-			logger.FatalLog("failed to parse Redis connection string: " + err.Error())
+			// URL parsing errors may contain the original credentials.
+			return errors.New("invalid redis.conn_string")
 		}
-		RDB = redis.NewClient(opt)
+		client = redis.NewClient(opt)
 	} else {
-		// cluster mode
-		logger.SysLog("Redis cluster mode enabled")
-		RDB = redis.NewUniversalClient(&redis.UniversalOptions{
-			Addrs:      strings.Split(redisConnString, ","),
-			Password:   RedisPassword,
-			MasterName: RedisMasterName,
+		addrs := strings.Split(RedisConnString, ",")
+		for i, addr := range addrs {
+			addrs[i] = strings.TrimSpace(addr)
+			host, port, err := net.SplitHostPort(addrs[i])
+			if err != nil || host == "" || port == "" {
+				return errors.New("redis.conn_string must contain comma-separated host:port addresses in Sentinel mode")
+			}
+		}
+		client = redis.NewFailoverClient(&redis.FailoverOptions{
+			SentinelAddrs:    addrs,
+			Password:         RedisPassword,
+			SentinelPassword: RedisSentinelPassword,
+			MasterName:       RedisMasterName,
 		})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	_, err = RDB.Ping(ctx).Result()
-	if err != nil {
-		logger.FatalLog("Redis ping test failed: " + err.Error())
+	if err := client.Ping(ctx).Err(); err != nil {
+		_ = client.Close()
+		return fmt.Errorf("Redis ping failed: %w", err)
 	}
+	RDB = client
 	RedisEnabled = true
-	return err
-}
-
-func ParseRedisOption() *redis.Options {
-	opt, err := redis.ParseURL(RedisConnString)
-	if err != nil {
-		logger.FatalLog("failed to parse Redis connection string: " + err.Error())
-	}
-	return opt
+	logger.SysLog("Redis dependency initialized")
+	return nil
 }
 
 func RedisSet(key string, value string, expiration time.Duration) error {
