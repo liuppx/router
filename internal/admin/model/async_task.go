@@ -419,14 +419,16 @@ func ClaimNextPendingAsyncTaskWithDB(db *gorm.DB) (*AsyncTask, error) {
 			return nil
 		}
 		now := databaseUnixTime(tx)
+		leaseToken := random.GetUUID()
 		result = tx.Model(&row).Clauses(clause.Returning{}).
 			Where("status = ?", AsyncTaskStatusPending).Updates(map[string]any{
 			"status": AsyncTaskStatusRunning, "started_at": gorm.Expr(now),
-			"lease_token": random.GetUUID(), "lease_expires_at": gorm.Expr(now+" + ?", asyncTaskLeaseSeconds),
+			"lease_token": leaseToken, "lease_expires_at": gorm.Expr(now+" + ?", asyncTaskLeaseSeconds),
 		})
 		if result.Error != nil || result.RowsAffected == 0 {
 			return result.Error
 		}
+		row.LeaseToken = leaseToken
 		normalizeAsyncTaskRow(&row)
 		claimed = &row
 		return nil

@@ -114,24 +114,43 @@ func TestPostgresWorkerOwnership(t *testing.T) {
 		if err := FinishAsyncTaskWithDB(b, &impostor, AsyncTaskStatusSucceeded, "", ""); !errors.Is(err, ErrAsyncTaskLeaseLost) {
 			t.Fatalf("foreign finish: %v", err)
 		}
-		// Move only this task's persisted deadline into the past.
-		if err := a.Model(&AsyncTask{}).Where("id = ?", owner.Id).UpdateColumn("lease_expires_at", 1).Error; err != nil {
+		if _, err := CancelAsyncTaskWithDB(b, owner.Id); err != nil {
+			t.Fatalf("cross-worker cancellation request: %v", err)
+		}
+		cancelRequested, err := RenewAsyncTaskWithDB(a, owner)
+		if err != nil || !cancelRequested {
+			t.Fatalf("heartbeat cancellation request: %v, %v", cancelRequested, err)
+		}
+		if err := FinishAsyncTaskWithDB(a, owner, AsyncTaskStatusCanceled, "", "cancelled from peer"); err != nil {
+			t.Fatalf("finish cancelled task: %v", err)
+		}
+
+		_, _, err = CreateOrReuseAsyncTaskWithDB(a, AsyncTask{Type: AsyncTaskTypeChannelModelTest, DedupeKey: "crashed-worker"})
+		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := RenewAsyncTaskWithDB(a, owner); !errors.Is(err, ErrAsyncTaskLeaseLost) {
+		stale, err := ClaimNextPendingAsyncTaskWithDB(a)
+		if err != nil || stale == nil || stale.LeaseToken == "" {
+			t.Fatalf("claim stale-worker fixture: %+v %v", stale, err)
+		}
+		// Move only this task's persisted deadline into the past.
+		if err := a.Model(&AsyncTask{}).Where("id = ?", stale.Id).UpdateColumn("lease_expires_at", 1).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := RenewAsyncTaskWithDB(a, stale); !errors.Is(err, ErrAsyncTaskLeaseLost) {
 			t.Fatalf("revived expired lease: %v", err)
 		}
-		if err := FinishAsyncTaskWithDB(a, owner, AsyncTaskStatusSucceeded, "late", ""); !errors.Is(err, ErrAsyncTaskLeaseLost) {
+		if err := FinishAsyncTaskWithDB(a, stale, AsyncTaskStatusSucceeded, "late", ""); !errors.Is(err, ErrAsyncTaskLeaseLost) {
 			t.Fatalf("expired write: %v", err)
 		}
 		if n, err := FailExpiredAsyncTasksWithDB(b); err != nil || n != 1 {
 			t.Fatalf("expired sweep: %d %v", n, err)
 		}
-		if err := FinishAsyncTaskWithDB(a, owner, AsyncTaskStatusSucceeded, "late", ""); !errors.Is(err, ErrAsyncTaskLeaseLost) {
+		if err := FinishAsyncTaskWithDB(a, stale, AsyncTaskStatusSucceeded, "late", ""); !errors.Is(err, ErrAsyncTaskLeaseLost) {
 			t.Fatalf("late finish: %v", err)
 		}
 		var final AsyncTask
-		if err := b.First(&final, "id = ?", owner.Id).Error; err != nil || final.Status != AsyncTaskStatusFailed || final.Result != "" {
+		if err := b.First(&final, "id = ?", stale.Id).Error; err != nil || final.Status != AsyncTaskStatusFailed || final.Result != "" {
 			t.Fatalf("unexpected final status %s: %v", final.Status, err)
 		}
 		if next, err := ClaimNextPendingAsyncTaskWithDB(b); next != nil || err != nil {
