@@ -48,9 +48,12 @@ func WalletNonce(c *gin.Context) {
 		return
 	}
 
-	nonce, message := common.GenerateWalletNonce(req.Address, "Login to "+config.SystemName, req.ChainId)
+	nonce, message, expireAt, err := common.GenerateWalletNonce(c.Request.Context(), req.Address, "Login to "+config.SystemName, req.ChainId)
+	if err != nil {
+		walletStateUnavailable(c, err)
+		return
+	}
 	logger.Loginf(c.Request.Context(), "wallet nonce generated addr=%s chain=%s nonce=%s", strings.ToLower(req.Address), req.ChainId, nonce)
-	expireAt := time.Now().Add(time.Duration(config.NonceTTLMinutes) * time.Minute)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -75,6 +78,10 @@ func WalletLogin(c *gin.Context) {
 	}
 
 	user, err := walletAuthenticate(c, req)
+	if errors.Is(err, errWalletStateUnavailable) {
+		walletStateUnavailable(c, err)
+		return
+	}
 	if err != nil {
 		logger.Loginf(c.Request.Context(), "wallet login authenticate failed addr=%s err=%v", strings.ToLower(req.Address), err)
 		c.JSON(http.StatusOK, gin.H{
@@ -119,11 +126,17 @@ func WalletLogin(c *gin.Context) {
 		resp["token"] = token
 		resp["token_expires_at"] = exp.UTC().Format(time.RFC3339)
 	}
-	common.ConsumeWalletNonce(strings.ToLower(req.Address))
 	c.JSON(http.StatusOK, resp)
 }
 
-func verifyWalletRequest(req walletLoginRequest) error {
+var errWalletStateUnavailable = errors.New("钱包登录服务暂时不可用，请稍后重试")
+
+func walletStateUnavailable(c *gin.Context, err error) {
+	logger.SysError("wallet challenge storage unavailable: " + err.Error())
+	c.JSON(http.StatusServiceUnavailable, gin.H{"success": false, "message": errWalletStateUnavailable.Error(), "data": nil})
+}
+
+func verifyWalletRequest(ctx context.Context, req walletLoginRequest) error {
 	if !common.IsValidEthAddress(req.Address) {
 		err := errors.New("无效的钱包地址")
 		logger.Loginf(nil, "wallet verify fail addr=%s err=%v", req.Address, err)
@@ -134,23 +147,23 @@ func verifyWalletRequest(req walletLoginRequest) error {
 		logger.Loginf(nil, "wallet verify fail addr=%s err=%v", req.Address, err)
 		return err
 	}
-	entry, ok := common.GetWalletNonce(req.Address)
-	if !ok {
-		err := errors.New("nonce 无效或已过期")
-		logger.Loginf(nil, "wallet verify fail addr=%s err=%v", req.Address, err)
-		return err
+	nonce, storedMessage, err := common.GetWalletNonce(ctx, req.Address)
+	if err != nil {
+		if errors.Is(err, common.ErrWalletNonceExpired) {
+			return err
+		}
+		return errors.Join(errWalletStateUnavailable, err)
 	}
-	if req.Nonce != "" && entry.Nonce != req.Nonce {
+	if req.Nonce != "" && nonce != req.Nonce {
 		err := errors.New("nonce 无效或已过期")
 		logger.Loginf(nil, "wallet verify fail addr=%s err=%v", req.Address, err)
 		return err
 	}
 
-	message := entry.Message
+	message := storedMessage
 	if strings.TrimSpace(req.Message) != "" {
 		message = req.Message
-		nonce := extractNonceFromMessage(message)
-		if nonce == "" || nonce != entry.Nonce {
+		if extractNonceFromMessage(message) != nonce {
 			err := errors.New("nonce 无效或已过期")
 			logger.Loginf(nil, "wallet verify fail addr=%s err=%v", req.Address, err)
 			return err
@@ -169,6 +182,13 @@ func verifyWalletRequest(req walletLoginRequest) error {
 		err := errors.New("签名地址与请求地址不一致")
 		logger.Loginf(nil, "wallet verify fail addr=%s recovered=%s err=%v", req.Address, recovered, err)
 		return err
+	}
+	// A newer challenge can replace this one while signature validation runs.
+	if err := common.ConsumeWalletNonce(ctx, req.Address, nonce, storedMessage); err != nil {
+		if errors.Is(err, common.ErrWalletNonceExpired) {
+			return err
+		}
+		return errors.Join(errWalletStateUnavailable, err)
 	}
 	return nil
 }
@@ -189,7 +209,7 @@ func extractNonceFromMessage(message string) string {
 
 // walletAuthenticate verifies signature & returns an enabled user (create if allowed)
 func walletAuthenticate(c *gin.Context, req walletLoginRequest) (*model.User, error) {
-	if err := verifyWalletRequest(req); err != nil {
+	if err := verifyWalletRequest(c.Request.Context(), req); err != nil {
 		return nil, err
 	}
 	addr := model.NormalizeWalletAddress(req.Address)
@@ -203,7 +223,6 @@ func walletAuthenticate(c *gin.Context, req walletLoginRequest) (*model.User, er
 		logger.Loginf(c.Request.Context(), "wallet auth user disabled addr=%s err=%v", addr, err)
 		return nil, err
 	}
-	common.ConsumeWalletNonce(addr)
 	logger.Loginf(c.Request.Context(), "wallet auth success user=%s addr=%s", user.Id, addr)
 	return user, nil
 }
@@ -285,9 +304,12 @@ func WalletChallengeProto(c *gin.Context) {
 		writeProtoError(c, 5, "钱包未绑定账户，请先绑定或由管理员开启自动注册")
 		return
 	}
-	nonce, message := common.GenerateWalletNonce(addr, "Login to "+config.SystemName, req.ChainId)
+	nonce, message, expireAt, err := common.GenerateWalletNonce(c.Request.Context(), addr, "Login to "+config.SystemName, req.ChainId)
+	if err != nil {
+		walletStateUnavailable(c, err)
+		return
+	}
 	logger.Loginf(c.Request.Context(), "wallet proto challenge success addr=%s nonce=%s chain=%s", addr, nonce, req.ChainId)
-	expireAt := time.Now().Add(time.Duration(config.NonceTTLMinutes) * time.Minute)
 	body := gin.H{
 		"nonce":      nonce,
 		"message":    message,
@@ -310,6 +332,10 @@ func WalletVerifyProto(c *gin.Context) {
 		return
 	}
 	user, err := walletAuthenticate(c, req)
+	if errors.Is(err, errWalletStateUnavailable) {
+		walletStateUnavailable(c, err)
+		return
+	}
 	if err != nil {
 		logger.Loginf(c.Request.Context(), "wallet proto verify auth fail addr=%s err=%v", req.Address, err)
 		writeProtoError(c, 3, err.Error())

@@ -196,19 +196,8 @@ func recordRouteDecision(c *gin.Context, source string, groupID string, requestM
 	})
 }
 
-func selectPinnedResponsesChannel(c *gin.Context, userID string, userGroup string, requestModel string, requestPath string) (*model.ChannelCandidate, bool) {
-	channelID, ok, conflict := lookupPinnedResponsesChannelID(c)
-	if conflict {
-		previousResponseID := strings.TrimSpace(c.GetString(ctxkey.ResponsesPreviousResponseID))
-		itemIDs := responseItemIDsFromContext(c)
-		logger.RelayWarnf(c.Request.Context(), "DISTRIBUTE decision=state_conflict reason=responses_route_multiple_channels user_id=%s group=%s response_id=%s item_ids=%s endpoint=%s", c.GetString(ctxkey.Id), userGroup, previousResponseID, strings.Join(itemIDs, ","), requestPath)
-		// The pinned state is no longer trustworthy. Let automatic routing pick
-		// a currently healthy channel and replay the request without old IDs.
-		return nil, false
-	}
-	if !ok {
-		previousResponseID := strings.TrimSpace(c.GetString(ctxkey.ResponsesPreviousResponseID))
-		logger.RelayInfof(c.Request.Context(), "DISTRIBUTE decision=miss reason=responses_route_missing user_id=%s group=%s response_id=%s endpoint=%s", c.GetString(ctxkey.Id), userGroup, previousResponseID, requestPath)
+func selectPinnedResponsesChannel(c *gin.Context, userID string, userGroup string, requestModel string, requestPath string, channelID string) (*model.ChannelCandidate, bool) {
+	if channelID == "" {
 		return nil, false
 	}
 	previousResponseID := strings.TrimSpace(c.GetString(ctxkey.ResponsesPreviousResponseID))
@@ -256,20 +245,20 @@ func selectPinnedResponsesChannel(c *gin.Context, userID string, userGroup strin
 	return channel, true
 }
 
-func lookupPinnedResponsesChannelID(c *gin.Context) (string, bool, bool) {
+func lookupPinnedResponsesChannelID(c *gin.Context) (string, bool, error) {
 	if c == nil {
-		return "", false, false
+		return "", false, nil
 	}
 	previousResponseID := strings.TrimSpace(c.GetString(ctxkey.ResponsesPreviousResponseID))
 	itemIDs := responseItemIDsFromContext(c)
 	if previousResponseID == "" && len(itemIDs) == 0 {
-		return "", false, false
+		return "", false, nil
 	}
 	lookupIDs := append([]string{}, itemIDs...)
 	if previousResponseID != "" {
 		lookupIDs = append(lookupIDs, previousResponseID)
 	}
-	return responsestate.LookupRoutes(lookupIDs)
+	return responsestate.LookupRoutes(c.Request.Context(), lookupIDs)
 }
 
 func responseItemIDsFromContext(c *gin.Context) []string {
@@ -430,15 +419,21 @@ func NextEntitlementGroupChannel(c *gin.Context, requestModel string, allowed fu
 	return nil, nil
 }
 
+var errResponseRouteUnavailable = errors.New("Responses 会话路由暂时不可用")
+
 func SelectEntitlementChannelForRequest(ctx context.Context, c *gin.Context, userID string, initialGroup string, initialSource *model.UserEntitlementSource, requestModel string) (*model.ChannelCandidate, string, *model.UserEntitlementSource, error) {
 	requestPath := c.Request.URL.Path
-	if responseStateConflict(c) {
+	pinnedID, conflict, err := lookupPinnedResponsesChannelID(c)
+	if err != nil {
+		return nil, initialGroup, initialSource, errResponseRouteUnavailable
+	}
+	if conflict {
 		logger.RelayWarnf(ctx, "DISTRIBUTE decision=state_recovery reason=responses_route_multiple_channels user_id=%s group=%s model=%s endpoint=%s", userID, initialGroup, requestModel, requestPath)
 		if err := resetConflictingResponsesState(c); err != nil {
 			return nil, initialGroup, initialSource, fmt.Errorf("responses state recovery failed: %w", err)
 		}
 	}
-	if pinnedChannel, ok := selectPinnedResponsesChannel(c, userID, initialGroup, requestModel, requestPath); ok {
+	if pinnedChannel, ok := selectPinnedResponsesChannel(c, userID, initialGroup, requestModel, requestPath, pinnedID); ok {
 		return pinnedChannel, initialGroup, initialSource, nil
 	}
 	candidateSources := []model.UserEntitlementSource{{GroupID: initialGroup}}
@@ -466,7 +461,7 @@ func SelectEntitlementChannelForRequest(ctx context.Context, c *gin.Context, use
 		if groupID == "" {
 			continue
 		}
-		if pinnedChannel, ok := selectPinnedResponsesChannel(c, userID, groupID, requestModel, requestPath); ok {
+		if pinnedChannel, ok := selectPinnedResponsesChannel(c, userID, groupID, requestModel, requestPath, pinnedID); ok {
 			return pinnedChannel, groupID, source, nil
 		}
 		candidates, stats, err := listRouteCandidates(c, groupID, requestModel)
@@ -567,21 +562,6 @@ func stripResponseItemIDs(value any) {
 			stripResponseItemIDs(child)
 		}
 	}
-}
-
-func responseStateConflict(c *gin.Context) bool {
-	if c == nil {
-		return false
-	}
-	ids := responseItemIDsFromContext(c)
-	if previous := strings.TrimSpace(c.GetString(ctxkey.ResponsesPreviousResponseID)); previous != "" {
-		ids = append(ids, previous)
-	}
-	if len(ids) == 0 {
-		return false
-	}
-	_, _, conflict := responsestate.LookupRoutes(ids)
-	return conflict
 }
 
 // requestBodyIsForm 判断请求体是否为表单编码（multipart/form-data 或
@@ -691,20 +671,25 @@ func Distribute() func(c *gin.Context) {
 			// A stateful Responses request must retain the exact upstream account
 			// that issued its response or tool item. It takes precedence over every
 			// source policy, including personal_first and personal_only.
-			if responseStateConflict(c) {
+			pinnedChannelID, conflict, lookupErr := lookupPinnedResponsesChannelID(c)
+			if lookupErr != nil {
+				abortWithMessage(c, http.StatusServiceUnavailable, errResponseRouteUnavailable.Error())
+				return
+			}
+			if conflict {
 				if resetErr := resetConflictingResponsesState(c); resetErr != nil {
 					abortWithMessage(c, http.StatusBadRequest, "Responses 会话状态恢复失败")
 					return
 				}
 			}
-			if pinnedChannelID, pinned, _ := lookupPinnedResponsesChannelID(c); pinned {
+			if pinnedChannelID != "" {
 				if !model.IsPersonalChannelCandidateID(pinnedChannelID) && !model.IsCommunityOfferChannelID(pinnedChannelID) {
 					if groupErr := resolveEntitlement(); groupErr != nil {
 						abortEntitlementResolution(groupErr)
 						return
 					}
 				}
-				channel, _ = selectPinnedResponsesChannel(c, userId, userGroup, requestModel, c.Request.URL.Path)
+				channel, _ = selectPinnedResponsesChannel(c, userId, userGroup, requestModel, c.Request.URL.Path, pinnedChannelID)
 				if channel != nil && model.IsPersonalChannelCandidateID(channel.Id) && personalPolicy == model.RoutePolicyGroupOrder {
 					userGroup = model.PersonalDefaultGroupID
 					entitlementSource = &model.UserEntitlementSource{GroupID: userGroup, SourceType: model.PersonalChannelSourceType, SourceID: userId, SourceName: "个人默认分组"}
@@ -792,7 +777,7 @@ func Distribute() func(c *gin.Context) {
 						return
 					}
 				} else if channel, userGroup, entitlementSource, err = SelectEntitlementChannelForRequest(ctx, c, userId, userGroup, entitlementSource, requestModel); err != nil {
-					if personalPolicy == model.PersonalRoutePolicyCommunityFirst && personalSupported {
+					if !errors.Is(err, errResponseRouteUnavailable) && personalPolicy == model.PersonalRoutePolicyCommunityFirst && personalSupported {
 						personal, personalErr := selectPersonalChannel("personal_provider_fallback", "community_first_fallback")
 						if personalErr != nil || personal != nil {
 							channel, err = personal, personalErr

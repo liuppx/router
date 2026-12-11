@@ -1,10 +1,9 @@
 package middleware
 
 import (
-	"context"
-	"fmt"
 	"net/http"
-	"time"
+
+	"github.com/go-redis/redis/v8"
 
 	"github.com/gin-gonic/gin"
 
@@ -12,79 +11,34 @@ import (
 	"github.com/yeying-community/router/common/config"
 )
 
-var timeFormat = "2006-01-02T15:04:05.000Z"
+// Use Redis time so all instances count the same sliding window. The list
+// retains at most the last limit accepted timestamps, including duplicates.
+var takeRateLimitSlot = redis.NewScript(`
+local limit, window = tonumber(ARGV[1]), tonumber(ARGV[2])
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local oldest = redis.call('LINDEX', KEYS[1], limit - 1)
+if oldest and now - tonumber(oldest) < window * 1000 then return 0 end
+redis.call('LPUSH', KEYS[1], now)
+redis.call('LTRIM', KEYS[1], 0, limit - 1)
+redis.call('EXPIRE', KEYS[1], window)
+return 1`)
 
-var inMemoryRateLimiter common.InMemoryRateLimiter
-
-func redisRateLimiter(c *gin.Context, maxRequestNum int, duration int64, mark string) {
-	ctx := context.Background()
-	rdb := common.RDB
-	key := "rateLimit:" + mark + c.ClientIP()
-	listLength, err := rdb.LLen(ctx, key).Result()
-	if err != nil {
-		fmt.Println(err.Error())
-		c.Status(http.StatusInternalServerError)
-		c.Abort()
-		return
+func rateLimitFactory(maxRequests int, duration int64, mark string) gin.HandlerFunc {
+	if maxRequests <= 0 || duration <= 0 || config.DebugEnabled {
+		return func(c *gin.Context) { c.Next() }
 	}
-	if listLength < int64(maxRequestNum) {
-		rdb.LPush(ctx, key, time.Now().Format(timeFormat))
-		rdb.Expire(ctx, key, config.RateLimitKeyExpirationDuration)
-	} else {
-		oldTimeStr, _ := rdb.LIndex(ctx, key, -1).Result()
-		oldTime, err := time.Parse(timeFormat, oldTimeStr)
+	return func(c *gin.Context) {
+		if common.RDB == nil {
+			c.AbortWithStatus(http.StatusServiceUnavailable)
+			return
+		}
+		key := "rateLimit:v2:" + mark + ":" + c.ClientIP()
+		ok, err := takeRateLimitSlot.Run(c.Request.Context(), common.RDB, []string{key}, maxRequests, duration).Int()
 		if err != nil {
-			fmt.Println(err)
-			c.Status(http.StatusInternalServerError)
-			c.Abort()
-			return
-		}
-		nowTimeStr := time.Now().Format(timeFormat)
-		nowTime, err := time.Parse(timeFormat, nowTimeStr)
-		if err != nil {
-			fmt.Println(err)
-			c.Status(http.StatusInternalServerError)
-			c.Abort()
-			return
-		}
-		// time.Since will return negative number!
-		if int64(nowTime.Sub(oldTime).Seconds()) < duration {
-			rdb.Expire(ctx, key, config.RateLimitKeyExpirationDuration)
-			c.Status(http.StatusTooManyRequests)
-			c.Abort()
-			return
-		} else {
-			rdb.LPush(ctx, key, time.Now().Format(timeFormat))
-			rdb.LTrim(ctx, key, 0, int64(maxRequestNum-1))
-			rdb.Expire(ctx, key, config.RateLimitKeyExpirationDuration)
-		}
-	}
-}
-
-func memoryRateLimiter(c *gin.Context, maxRequestNum int, duration int64, mark string) {
-	key := mark + c.ClientIP()
-	if !inMemoryRateLimiter.Request(key, maxRequestNum, duration) {
-		c.Status(http.StatusTooManyRequests)
-		c.Abort()
-		return
-	}
-}
-
-func rateLimitFactory(maxRequestNum int, duration int64, mark string) func(c *gin.Context) {
-	if maxRequestNum == 0 || config.DebugEnabled {
-		return func(c *gin.Context) {
-			c.Next()
-		}
-	}
-	if common.RedisEnabled {
-		return func(c *gin.Context) {
-			redisRateLimiter(c, maxRequestNum, duration, mark)
-		}
-	} else {
-		// It's safe to call multi times.
-		inMemoryRateLimiter.Init(config.RateLimitKeyExpirationDuration)
-		return func(c *gin.Context) {
-			memoryRateLimiter(c, maxRequestNum, duration, mark)
+			c.AbortWithStatus(http.StatusServiceUnavailable)
+		} else if ok == 0 {
+			c.AbortWithStatus(http.StatusTooManyRequests)
 		}
 	}
 }

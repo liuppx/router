@@ -1,81 +1,71 @@
 package common
 
 import (
+	"context"
+	"errors"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/go-redis/redis/v8"
 	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/random"
 )
 
-type walletNonceValue struct {
-	Nonce    string
-	Message  string
-	ExpireAt time.Time
+var ErrWalletNonceExpired = errors.New("nonce 无效或已过期")
+
+func walletNonceKey(address string) string {
+	return "wallet_challenge:" + strings.ToLower(address)
 }
 
-// simple in-memory nonce store, valid for 10 minutes
-var (
-	walletNonceMutex sync.Mutex
-	walletNonceMap   = make(map[string]walletNonceValue) // key: lower-case address
-	walletNonceTTL   = 10 * time.Minute
-)
-
-// GenerateWalletNonce creates a nonce & message and stores them for later verification
-func GenerateWalletNonce(address, messagePrefix, chainId string) (nonce string, message string) {
-	addr := strings.ToLower(address)
+func GenerateWalletNonce(ctx context.Context, address, prefix, chainID string) (nonce, message string, expires time.Time, err error) {
+	if err = ensureRedisClient(); err != nil {
+		return
+	}
+	ttl := time.Duration(config.NonceTTLMinutes) * time.Minute
+	if ttl <= 0 {
+		ttl = 10 * time.Minute
+	}
+	now := time.Now().UTC()
 	nonce = random.GetUUID()
-	now := time.Now()
-	message = messagePrefix + "\n" +
-		"Nonce: " + nonce + "\n" +
-		"Address: " + address + "\n" +
-		"Issued At: " + now.UTC().Format(time.RFC3339)
-	if chainId != "" {
-		message += "\nChainId: " + chainId
+	message = prefix + "\nNonce: " + nonce + "\nAddress: " + address + "\nIssued At: " + now.Format(time.RFC3339)
+	if chainID != "" {
+		message += "\nChainId: " + chainID
 	}
-
-	walletNonceMutex.Lock()
-	defer walletNonceMutex.Unlock()
-	walletNonceMap[addr] = walletNonceValue{
-		Nonce:    nonce,
-		Message:  message,
-		ExpireAt: now.Add(getWalletNonceTTL()),
-	}
-	cleanupWalletNonces()
-	return
+	err = RDB.Set(ctx, walletNonceKey(address), nonce+"\n"+message, ttl).Err()
+	return nonce, message, now.Add(ttl), err
 }
 
-func getWalletNonceTTL() time.Duration {
-	if config.NonceTTLMinutes <= 0 {
-		return walletNonceTTL
+func GetWalletNonce(ctx context.Context, address string) (nonce, message string, err error) {
+	if err = ensureRedisClient(); err != nil {
+		return
 	}
-	return time.Duration(config.NonceTTLMinutes) * time.Minute
+	raw, err := RDB.Get(ctx, walletNonceKey(address)).Result()
+	if errors.Is(err, redis.Nil) {
+		return "", "", ErrWalletNonceExpired
+	}
+	if err != nil {
+		return "", "", err
+	}
+	nonce, message, ok := strings.Cut(raw, "\n")
+	if !ok {
+		return "", "", ErrWalletNonceExpired
+	}
+	return nonce, message, nil
 }
 
-// GetWalletNonce returns stored nonce entry if valid
-func GetWalletNonce(address string) (walletNonceValue, bool) {
-	walletNonceMutex.Lock()
-	defer walletNonceMutex.Unlock()
-	entry, ok := walletNonceMap[strings.ToLower(address)]
-	if !ok || time.Now().After(entry.ExpireAt) {
-		return walletNonceValue{}, false
-	}
-	return entry, true
-}
+var consumeWalletNonce = redis.NewScript(`
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+	return redis.call("DEL", KEYS[1])
+end
+return 0`)
 
-// ConsumeWalletNonce removes a nonce (used after successful auth)
-func ConsumeWalletNonce(address string) {
-	walletNonceMutex.Lock()
-	defer walletNonceMutex.Unlock()
-	delete(walletNonceMap, strings.ToLower(address))
-}
-
-func cleanupWalletNonces() {
-	now := time.Now()
-	for addr, entry := range walletNonceMap {
-		if now.After(entry.ExpireAt) {
-			delete(walletNonceMap, addr)
-		}
+func ConsumeWalletNonce(ctx context.Context, address, nonce, message string) error {
+	if err := ensureRedisClient(); err != nil {
+		return err
 	}
+	n, err := consumeWalletNonce.Run(ctx, RDB, []string{walletNonceKey(address)}, nonce+"\n"+message).Int()
+	if err == nil && n == 0 {
+		return ErrWalletNonceExpired
+	}
+	return err
 }

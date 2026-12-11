@@ -11,9 +11,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-redis/redis/v8"
 	"github.com/yeying-community/router/common"
 	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/logger"
+	"github.com/yeying-community/router/common/random"
 )
 
 var (
@@ -243,21 +245,39 @@ var channel2model2endpointBaseURL map[string]map[string]map[string]string
 var channel2model2endpointPolicy map[string]map[string]map[string][]ChannelModelEndpointPolicy
 var channelSyncLock sync.RWMutex
 
+// Serialize builders so an older snapshot cannot overwrite a newer one.
+var channelRebuildLock sync.Mutex
+
 func InitChannelCache() {
+	rebuildChannelCache()
+}
+
+func rebuildChannelCache() bool {
+	channelRebuildLock.Lock()
+	defer channelRebuildLock.Unlock()
 	var channels []*ChannelCandidate
-	DB.Where("status IN ?", []int{ChannelStatusEnabled, ChannelStatusHalfOpen}).Find(&channels)
+	if err := DB.Where("status IN ?", []int{ChannelStatusEnabled, ChannelStatusHalfOpen}).Find(&channels).Error; err != nil {
+		logger.SysError("failed to load channels: " + err.Error())
+		return false
+	}
 	if err := HydrateChannelCandidatesWithModels(DB, channels); err != nil {
 		logger.SysError("failed to hydrate channel models for cache: " + err.Error())
+		return false
 	}
 	var rows []*GroupModelChannel
-	DB.Find(&rows)
+	if err := DB.Find(&rows).Error; err != nil {
+		logger.SysError("failed to load channel group mappings: " + err.Error())
+		return false
+	}
 	endpointRows := make([]ChannelModelEndpoint, 0)
 	if err := DB.Find(&endpointRows).Error; err != nil {
 		logger.SysError("failed to load channel model endpoint cache: " + err.Error())
+		return false
 	}
 	policyRows := make([]ChannelModelEndpointPolicy, 0)
 	if err := DB.Find(&policyRows).Error; err != nil {
 		logger.SysError("failed to load channel model endpoint policy cache: " + err.Error())
+		return false
 	}
 	groups := make(map[string]bool)
 	for _, row := range rows {
@@ -338,6 +358,7 @@ func InitChannelCache() {
 	channel2model2endpointPolicy = newChannel2model2endpointPolicy
 	channelSyncLock.Unlock()
 	logger.SysLog("channels synced from database")
+	return true
 }
 
 func resolveRuntimeChannelPriority(channel *ChannelCandidate, priority int64) int64 {
@@ -648,24 +669,28 @@ func CacheGetGroupModelMapping(group string, modelName string, channelID string)
 	}
 }
 
-func RefreshGroupModelChannelCachesForGroups(groupIDs ...string) {
-	if !common.RedisEnabled || common.RDB == nil {
-		if config.MemoryCacheEnabled {
-			InitChannelCache()
-		}
-		return
-	}
-	for _, groupID := range normalizeTrimmedValuesPreserveOrder(groupIDs) {
-		if groupID == "" {
-			continue
-		}
-		if err := common.RedisDel(fmt.Sprintf("group_models:%s", groupID)); err != nil {
-			logger.SysError("Redis delete group models error: " + err.Error())
+const channelCacheVersionKey = "router:channel_cache_version"
+
+func InvalidateChannelCache() {
+	if common.RDB != nil {
+		if err := common.RDB.Set(context.Background(), channelCacheVersionKey, random.GetUUID(), 0).Err(); err != nil {
+			logger.SysError("publish channel cache version: " + err.Error())
 		}
 	}
 	if config.MemoryCacheEnabled {
 		InitChannelCache()
 	}
+}
+
+func RefreshGroupModelChannelCachesForGroups(groupIDs ...string) {
+	if common.RDB != nil {
+		for _, groupID := range normalizeTrimmedValuesPreserveOrder(groupIDs) {
+			if err := common.RedisDel(fmt.Sprintf("group_models:%s", groupID)); err != nil {
+				logger.SysError("Redis delete group models error: " + err.Error())
+			}
+		}
+	}
+	InvalidateChannelCache()
 }
 
 func RefreshUserGroupCaches(userIDs ...string) {
@@ -692,10 +717,25 @@ func RefreshUserGroupCaches(userIDs ...string) {
 }
 
 func SyncChannelCache(frequency int) {
-	for {
-		time.Sleep(time.Duration(frequency) * time.Second)
-		logger.SysLog("syncing channels from database")
-		InitChannelCache()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	fallback := time.Duration(frequency) * time.Second
+	var version string
+	var lastRefresh time.Time
+	for range ticker.C {
+		current, err := common.RedisGet(channelCacheVersionKey)
+		if errors.Is(err, redis.Nil) {
+			err = nil
+		}
+		if time.Since(lastRefresh) < fallback && (err != nil || current == version) {
+			continue
+		}
+		if rebuildChannelCache() {
+			lastRefresh = time.Now()
+			if err == nil {
+				version = current
+			}
+		}
 	}
 }
 

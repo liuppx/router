@@ -188,7 +188,6 @@ var RelayTimeout = 0 // unit is second
 var GeminiSafetySetting = "BLOCK_NONE"
 
 // All duration's unit is seconds
-// Shouldn't larger then RateLimitKeyExpirationDuration
 var (
 	GlobalApiRateLimitNum            = 480
 	GlobalApiRateLimitDuration int64 = 3 * 60
@@ -205,8 +204,6 @@ var (
 	CriticalRateLimitNum            = 20
 	CriticalRateLimitDuration int64 = 20 * 60
 )
-
-var RateLimitKeyExpirationDuration = 20 * time.Minute
 
 var EnableMetric = false
 var MetricQueueSize = 10

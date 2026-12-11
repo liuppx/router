@@ -448,7 +448,7 @@ func UpdateResponseTime(channel *model.PlatformChannel, responseTime int64) {
 }
 
 func Delete(channel *model.PlatformChannel) error {
-	return model.DB.Transaction(func(tx *gorm.DB) error {
+	err := model.DB.Transaction(func(tx *gorm.DB) error {
 		if err := model.DeleteChannelModelsByChannelIDWithDB(tx, channel.Id); err != nil {
 			return err
 		}
@@ -460,6 +460,10 @@ func Delete(channel *model.PlatformChannel) error {
 		}
 		return tx.Delete(&model.PlatformChannel{}, "id = ?", strings.TrimSpace(channel.Id)).Error
 	})
+	if err == nil {
+		model.InvalidateChannelCache()
+	}
+	return err
 }
 
 func DeleteByID(id string) error {
@@ -541,5 +545,8 @@ func deleteChannelsByQuery(query *gorm.DB) (int64, error) {
 		rowsAffected = result.RowsAffected
 		return result.Error
 	})
+	if err == nil && rowsAffected > 0 {
+		model.InvalidateChannelCache()
+	}
 	return rowsAffected, err
 }

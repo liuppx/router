@@ -14,6 +14,7 @@ import (
 	"github.com/yeying-community/router/internal/admin/model"
 	_ "github.com/yeying-community/router/internal/admin/repository/group"
 	"github.com/yeying-community/router/internal/relay/responsestate"
+	"github.com/yeying-community/router/internal/testutil"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -106,8 +107,7 @@ func TestTokenMonetaryQuotaExhaustedUsesTokenAuthSnapshot(t *testing.T) {
 
 func TestDistributeResponsesKeepsPinnedPersonalConnectionAcrossPolicies(t *testing.T) {
 	newPersonalProviderRoutingTestDB(t)
-	responsestate.ResetForTest()
-	t.Cleanup(responsestate.ResetForTest)
+	testutil.UseRedis(t)
 	pinned := &model.PersonalChannel{
 		UserId: "user-a", Name: "pinned connection", Protocol: "openai", BaseURL: "",
 		Models: []string{"private-model"}, Priority: 1,
@@ -140,8 +140,7 @@ func TestDistributeResponsesKeepsPinnedPersonalConnectionAcrossPolicies(t *testi
 
 func TestDistributeResponsesRejectsDeletedPinnedPersonalConnection(t *testing.T) {
 	db := newPersonalProviderRoutingTestDB(t)
-	responsestate.ResetForTest()
-	t.Cleanup(responsestate.ResetForTest)
+	testutil.UseRedis(t)
 	connection := &model.PersonalChannel{
 		UserId: "user-a", Name: "deleted connection", Protocol: "openai", BaseURL: "",
 		Models: []string{"private-model"}, Priority: 1,

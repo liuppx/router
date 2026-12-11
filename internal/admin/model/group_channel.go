@@ -135,15 +135,23 @@ func listGroupChannelsWithDB(db *gorm.DB, groupID string, enabledOnly bool) ([]G
 }
 
 func ReplaceGroupChannels(groupID string, channelIDs []string) error {
-	return DB.Transaction(func(tx *gorm.DB) error {
+	err := DB.Transaction(func(tx *gorm.DB) error {
 		return replaceGroupChannelsWithDB(tx, groupID, channelIDs)
 	})
+	if err == nil {
+		RefreshGroupModelChannelCachesForGroups(groupID)
+	}
+	return err
 }
 
 func ReplaceGroupChannelsWithItems(groupID string, items []GroupChannelItem) error {
-	return DB.Transaction(func(tx *gorm.DB) error {
+	err := DB.Transaction(func(tx *gorm.DB) error {
 		return replaceGroupChannelsWithItemsDB(tx, groupID, items)
 	})
+	if err == nil {
+		RefreshGroupModelChannelCachesForGroups(groupID)
+	}
+	return err
 }
 
 func replaceGroupChannelsWithDB(db *gorm.DB, groupID string, channelIDs []string) error {
@@ -210,16 +218,21 @@ func replaceGroupChannelsWithItemsDB(db *gorm.DB, groupID string, items []GroupC
 	if err != nil {
 		return err
 	}
-	channelsByID := make(map[string]ChannelCandidate, len(normalizedChannelIDs))
+	channelsByID := make(map[string]*PlatformChannel, len(normalizedChannelIDs))
 	if len(normalizedChannelIDs) > 0 {
 		channels, err := loadChannelsByIDWithDB(db, normalizedChannelIDs)
 		if err != nil {
 			return err
 		}
+		enabled := make([]*PlatformChannel, 0, len(channels))
 		for channelID, channel := range channels {
 			if channel.Status == ChannelStatusEnabled {
-				channelsByID[channelID] = *NewPlatformChannelCandidate(channel)
+				enabled = append(enabled, channel)
+				channelsByID[channelID] = channel
 			}
+		}
+		if err := HydrateChannelsWithModels(db, enabled); err != nil {
+			return err
 		}
 	}
 
@@ -262,7 +275,7 @@ func replaceGroupChannelsWithItemsDB(db *gorm.DB, groupID string, items []GroupC
 		if !ok {
 			continue
 		}
-		channelAbilities := BuildGroupModelChannelsForChannel(groupID, &channel, groupModels, priorityByChannelID[id])
+		channelAbilities := BuildGroupModelChannelsForChannel(groupID, NewPlatformChannelCandidate(channel), groupModels, priorityByChannelID[id])
 		if priority, ok := priorityByChannelID[id]; ok {
 			for idx := range channelAbilities {
 				channelAbilities[idx].Priority = helperInt64Pointer(priority)

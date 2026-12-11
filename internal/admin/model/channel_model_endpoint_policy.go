@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/helper"
 	"github.com/yeying-community/router/common/random"
 	"gorm.io/gorm"
@@ -272,9 +271,7 @@ func DeleteChannelModelEndpointPolicyWithDB(dbHandle *gorm.DB, channelID string,
 	}); err != nil {
 		return err
 	}
-	if config.MemoryCacheEnabled {
-		InitChannelCache()
-	}
+	InvalidateChannelCache()
 	return nil
 }
 
@@ -351,9 +348,7 @@ func UpsertChannelModelEndpointPolicyWithDB(dbHandle *gorm.DB, row ChannelModelE
 	}); err != nil {
 		return ChannelModelEndpointPolicy{}, err
 	}
-	if config.MemoryCacheEnabled {
-		InitChannelCache()
-	}
+	InvalidateChannelCache()
 	return normalized, nil
 }
 
@@ -457,8 +452,6 @@ func SeedChannelDefaultEndpointPoliciesWithDB(db *gorm.DB, channelID string) err
 	}).Create(&payloads).Error; err != nil {
 		return err
 	}
-	if config.MemoryCacheEnabled {
-		InitChannelCache()
-	}
+	InvalidateChannelCache()
 	return nil
 }

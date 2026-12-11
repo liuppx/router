@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/helper"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 	"github.com/yeying-community/router/internal/relay/relaymode"
@@ -345,9 +344,7 @@ func ReplaceChannelModelEndpointsWithDB(db *gorm.DB, channelID string, rows []Ch
 	if err := replaceChannelModelEndpointRowsWithDB(db, channelID, rows); err != nil {
 		return err
 	}
-	if config.MemoryCacheEnabled {
-		InitChannelCache()
-	}
+	InvalidateChannelCache()
 	return nil
 }
 
@@ -491,9 +488,7 @@ func DisableChannelModelRequestEndpointCapabilityWithReason(channelID string, mo
 	if err != nil || !changed {
 		return changed, err
 	}
-	if config.MemoryCacheEnabled {
-		InitChannelCache()
-	}
+	InvalidateChannelCache()
 	return true, nil
 }
 
@@ -534,9 +529,7 @@ func RestoreRuntimeDisabledChannelModelEndpointCapabilityWithDB(db *gorm.DB, cha
 	if err := replaceChannelModelEndpointRowsWithDB(db, normalizedChannelID, rows); err != nil {
 		return false, err
 	}
-	if config.MemoryCacheEnabled {
-		InitChannelCache()
-	}
+	InvalidateChannelCache()
 	return true, nil
 }
 

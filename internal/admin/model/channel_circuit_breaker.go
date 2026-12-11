@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/helper"
 	"gorm.io/gorm"
 )
@@ -103,9 +102,6 @@ func DisableInsufficientBalanceChannel(channelID string, modelName string, upstr
 	}
 	if err := channel.UpdateGroupModelChannels(); err != nil {
 		return true, err
-	}
-	if config.MemoryCacheEnabled {
-		InitChannelCache()
 	}
 	return true, nil
 }
@@ -503,8 +499,8 @@ func restoreInsufficientBalanceChannelIfAutoDisabledWithDB(db *gorm.DB, channelI
 	if err != nil {
 		return false, err
 	}
-	if restored && config.MemoryCacheEnabled {
-		InitChannelCache()
+	if restored {
+		InvalidateChannelCache()
 	}
 	return restored, nil
 }

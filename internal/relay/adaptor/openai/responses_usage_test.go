@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/yeying-community/router/common/ctxkey"
 	"github.com/yeying-community/router/internal/relay/responsestate"
+	"github.com/yeying-community/router/internal/testutil"
 )
 
 func newOpenAITestContext() (*gin.Context, *httptest.ResponseRecorder) {
@@ -22,8 +24,7 @@ func newOpenAITestContext() (*gin.Context, *httptest.ResponseRecorder) {
 func TestRelayResponsesResponseSkipsUpstreamCORSHeaders(t *testing.T) {
 	ctx, recorder := newOpenAITestContext()
 	ctx.Set(ctxkey.ChannelId, "channel-1")
-	responsestate.ResetForTest()
-	defer responsestate.ResetForTest()
+	testutil.UseRedis(t)
 	recorder.Header().Set("Access-Control-Allow-Origin", "http://localhost:3020")
 	recorder.Header().Set("Access-Control-Allow-Credentials", "true")
 	resp := &http.Response{
@@ -58,16 +59,15 @@ func TestRelayResponsesResponseSkipsUpstreamCORSHeaders(t *testing.T) {
 	if recorder.Header().Get("X-Upstream") != "ok" {
 		t.Fatalf("expected non-CORS upstream headers to remain copied, got %q", recorder.Header().Get("X-Upstream"))
 	}
-	if channelID, ok := responsestate.LookupRoute("resp_123"); !ok || channelID != "channel-1" {
-		t.Fatalf("response route = (%q, %t), want (channel-1, true)", channelID, ok)
+	if channelID, _, err := responsestate.LookupRoutes(context.Background(), []string{"resp_123"}); err != nil || channelID != "channel-1" {
+		t.Fatalf("response route = (%q, %v), want (channel-1, nil)", channelID, err)
 	}
 }
 
 func TestStreamResponsesHandlerStoresResponseRoute(t *testing.T) {
 	ctx, _ := newOpenAITestContext()
 	ctx.Set(ctxkey.ChannelId, "channel-stream")
-	responsestate.ResetForTest()
-	defer responsestate.ResetForTest()
+	testutil.UseRedis(t)
 	resp := &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{},
@@ -83,8 +83,8 @@ func TestStreamResponsesHandlerStoresResponseRoute(t *testing.T) {
 	if usage == nil || usage.TotalTokens != 3 {
 		t.Fatalf("unexpected usage: %#v", usage)
 	}
-	if channelID, ok := responsestate.LookupRoute("resp_stream"); !ok || channelID != "channel-stream" {
-		t.Fatalf("response route = (%q, %t), want (channel-stream, true)", channelID, ok)
+	if channelID, _, err := responsestate.LookupRoutes(context.Background(), []string{"resp_stream"}); err != nil || channelID != "channel-stream" {
+		t.Fatalf("response route = (%q, %v), want (channel-stream, nil)", channelID, err)
 	}
 }
 

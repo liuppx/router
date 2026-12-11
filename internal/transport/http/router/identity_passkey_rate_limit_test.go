@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/yeying-community/router/common"
 	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/internal/admin/model"
+	"github.com/yeying-community/router/internal/testutil"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -16,7 +16,6 @@ import (
 func TestIdentityPasskeyLoginStatusUsesGlobalButNotCriticalRateLimit(t *testing.T) {
 	previousDB := model.DB
 	previousDebugEnabled := config.DebugEnabled
-	previousRedisEnabled := common.RedisEnabled
 	previousGlobalLimit := config.GlobalApiRateLimitNum
 	previousGlobalDuration := config.GlobalApiRateLimitDuration
 	previousCriticalLimit := config.CriticalRateLimitNum
@@ -26,7 +25,6 @@ func TestIdentityPasskeyLoginStatusUsesGlobalButNotCriticalRateLimit(t *testing.
 	t.Cleanup(func() {
 		model.DB = previousDB
 		config.DebugEnabled = previousDebugEnabled
-		common.RedisEnabled = previousRedisEnabled
 		config.GlobalApiRateLimitNum = previousGlobalLimit
 		config.GlobalApiRateLimitDuration = previousGlobalDuration
 		config.CriticalRateLimitNum = previousCriticalLimit
@@ -44,7 +42,7 @@ func TestIdentityPasskeyLoginStatusUsesGlobalButNotCriticalRateLimit(t *testing.
 	}
 	model.DB = db
 	config.DebugEnabled = false
-	common.RedisEnabled = false
+	testutil.UseRedis(t)
 	config.GlobalApiRateLimitNum = 25
 	config.GlobalApiRateLimitDuration = 180
 	config.CriticalRateLimitNum = 20

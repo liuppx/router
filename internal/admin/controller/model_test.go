@@ -594,6 +594,7 @@ func TestListGroupModelSupportedEndpointsUsesUpstreamModelMapping(t *testing.T) 
 		&model.GroupModelChannel{},
 		&model.ChannelModelEndpoint{},
 		&model.ChannelModelEndpointPolicy{},
+		&model.ChannelModelEndpointTestResult{},
 	); err != nil {
 		t.Fatalf("auto migrate: %v", err)
 	}

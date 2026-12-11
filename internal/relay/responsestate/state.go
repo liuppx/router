@@ -1,12 +1,12 @@
 package responsestate
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/go-redis/redis/v8"
 	"github.com/yeying-community/router/common"
 	"github.com/yeying-community/router/common/logger"
 )
@@ -14,26 +14,6 @@ import (
 const (
 	defaultResponseRouteTTL = 6 * time.Hour
 	responseRouteKeyPrefix  = "responses_route:"
-)
-
-type routeEntry struct {
-	ChannelID string
-	ExpireAt  time.Time
-}
-
-var (
-	routeMu       sync.Mutex
-	routeStore    = make(map[string]routeEntry)
-	routeTTL      = defaultResponseRouteTTL
-	routeNow      = time.Now
-	lastPrunedAt  time.Time
-	pruneInterval = 10 * time.Minute
-
-	redisRouteEnabledFunc = func() bool {
-		return common.RedisEnabled && common.RDB != nil
-	}
-	redisSetRouteFunc = common.RedisSet
-	redisGetRouteFunc = common.RedisGet
 )
 
 type RequestState struct {
@@ -157,22 +137,8 @@ func StoreRoute(responseID string, channelID string) {
 	if normalizedResponseID == "" || normalizedChannelID == "" {
 		return
 	}
-	if redisRouteEnabledFunc() {
-		if err := redisSetRouteFunc(responseRouteKey(normalizedResponseID), normalizedChannelID, routeTTL); err != nil {
-			logger.SysError("Redis set responses route error: " + err.Error())
-		}
-		return
-	}
-	now := routeNow()
-	routeMu.Lock()
-	defer routeMu.Unlock()
-	if now.Sub(lastPrunedAt) >= pruneInterval {
-		pruneExpiredLocked(now)
-		lastPrunedAt = now
-	}
-	routeStore[normalizedResponseID] = routeEntry{
-		ChannelID: normalizedChannelID,
-		ExpireAt:  now.Add(routeTTL),
+	if err := common.RedisSet(responseRouteKey(normalizedResponseID), normalizedChannelID, defaultResponseRouteTTL); err != nil {
+		logger.SysError("Redis set responses route error: " + err.Error())
 	}
 }
 
@@ -182,78 +148,36 @@ func StoreRoutes(responseIDs []string, channelID string) {
 	}
 }
 
-func LookupRoute(responseID string) (string, bool) {
-	normalizedResponseID := strings.TrimSpace(responseID)
-	if normalizedResponseID == "" {
-		return "", false
-	}
-	if redisRouteEnabledFunc() {
-		channelID, err := redisGetRouteFunc(responseRouteKey(normalizedResponseID))
-		if err != nil {
-			if err != redis.Nil {
-				logger.SysError("Redis get responses route error: " + err.Error())
-			}
-			return "", false
+// LookupRoutes resolves the complete set in one snapshot. A missing binding
+// and a failure to read Redis have different routing semantics.
+func LookupRoutes(ctx context.Context, ids []string) (channel string, conflict bool, err error) {
+	keys := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id = strings.TrimSpace(id); id != "" {
+			keys = append(keys, responseRouteKey(id))
 		}
-		channelID = strings.TrimSpace(channelID)
-		if channelID == "" {
-			return "", false
-		}
-		return channelID, true
 	}
-	return lookupMemoryRoute(normalizedResponseID)
-}
-
-func LookupRoutes(responseIDs []string) (string, bool, bool) {
-	selected := ""
-	for _, responseID := range responseIDs {
-		channelID, ok := LookupRoute(responseID)
-		if !ok {
+	if len(keys) == 0 {
+		return "", false, nil
+	}
+	if common.RDB == nil {
+		return "", false, errors.New("Redis client unavailable")
+	}
+	values, err := common.RDB.MGet(ctx, keys...).Result()
+	if err != nil {
+		return "", false, err
+	}
+	for _, value := range values {
+		id := strings.TrimSpace(asString(value))
+		if id == "" {
 			continue
 		}
-		if selected != "" && selected != channelID {
-			return "", false, true
+		if channel != "" && channel != id {
+			return "", true, nil
 		}
-		selected = channelID
+		channel = id
 	}
-	return selected, selected != "", false
-}
-
-func lookupMemoryRoute(responseID string) (string, bool) {
-	now := routeNow()
-	routeMu.Lock()
-	defer routeMu.Unlock()
-	entry, ok := routeStore[responseID]
-	if !ok {
-		return "", false
-	}
-	if !entry.ExpireAt.IsZero() && now.After(entry.ExpireAt) {
-		delete(routeStore, responseID)
-		return "", false
-	}
-	return entry.ChannelID, true
-}
-
-func pruneExpiredLocked(now time.Time) {
-	for responseID, entry := range routeStore {
-		if !entry.ExpireAt.IsZero() && now.After(entry.ExpireAt) {
-			delete(routeStore, responseID)
-		}
-	}
-}
-
-func ResetForTest() {
-	routeMu.Lock()
-	defer routeMu.Unlock()
-	routeStore = make(map[string]routeEntry)
-	routeTTL = defaultResponseRouteTTL
-	routeNow = time.Now
-	lastPrunedAt = time.Time{}
-	redisRouteEnabledFunc = func() bool {
-		return common.RedisEnabled && common.RDB != nil
-	}
-	redisSetRouteFunc = common.RedisSet
-	redisGetRouteFunc = common.RedisGet
+	return channel, false, nil
 }
 
 func responseRouteKey(responseID string) string {
