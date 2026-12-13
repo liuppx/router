@@ -132,6 +132,29 @@ func TestParseTextModelTestResponse_ResponsesSSEStartsWithID(t *testing.T) {
 	}
 }
 
+func TestParseTextModelTestResponse_ResponsesSSEStartsWithKeepaliveComment(t *testing.T) {
+	resp := strings.Join([]string{
+		": cch-keepalive 1797167972195",
+		"event: response.created",
+		`data: {"type":"response.created","response":{"status":"in_progress"}}`,
+		"",
+		"event: response.output_text.delta",
+		`data: {"type":"response.output_text.delta","delta":"Hello"}`,
+		"",
+		"event: response.completed",
+		`data: {"type":"response.completed","output_text":"Hello"}`,
+		"",
+	}, "\n")
+
+	got, err := parseTextModelTestResponseByEndpoint(adminmodel.ChannelModelEndpointResponses, resp)
+	if err != nil {
+		t.Fatalf("expected keepalive-prefixed Responses SSE to parse, got %v", err)
+	}
+	if got != "Hello" {
+		t.Fatalf("unexpected parsed text: %q", got)
+	}
+}
+
 func TestParseTextModelTestResponse_ResponsesSSECompletedContainsFullText(t *testing.T) {
 	resp := strings.Join([]string{
 		"event: response.output_text.delta",
