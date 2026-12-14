@@ -146,6 +146,13 @@ func mainVersionedMigrations() []versionedMigration {
 			},
 		},
 		{
+			Version:     "202612140900_channel_model_availability",
+			Description: "ensure model catalogue availability schema for databases with recorded probe migrations",
+			Up: func(tx *gorm.DB) error {
+				return tx.AutoMigrate(&ChannelModelAvailability{})
+			},
+		},
+		{
 			Version:     "202612011000_channel_circuit_breaker_recovery_target",
 			Description: "persist normalized insufficient-balance recovery target and probe state",
 			Up: func(tx *gorm.DB) error {

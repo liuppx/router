@@ -113,6 +113,75 @@ func TestChannelProviderUsageReportsMigrationCreatesTables(t *testing.T) {
 	}
 }
 
+func TestChannelModelAvailabilityMigrationUpgradesExistingDatabases(t *testing.T) {
+	for _, scenario := range []string{"fresh", "recorded_without_availability", "recorded_with_availability"} {
+		t.Run(scenario, func(t *testing.T) {
+			db := newProviderMigrationTestDB(t)
+			migrations := make([]versionedMigration, 0, 2)
+			for _, migration := range mainVersionedMigrations() {
+				switch migration.Version {
+				case "202612071200_channel_probe_observations", "202612140900_channel_model_availability":
+					migrations = append(migrations, migration)
+				}
+			}
+			if len(migrations) != 2 {
+				t.Fatal("probe and availability migrations must both be registered")
+			}
+			if scenario != "fresh" {
+				if err := db.AutoMigrate(&SchemaMigration{}, &ChannelProbeObservation{}); err != nil {
+					t.Fatal(err)
+				}
+				if err := db.Create(&SchemaMigration{Scope: migrationScopeMain, Version: "202612071200_channel_probe_observations", AppliedAt: 123}).Error; err != nil {
+					t.Fatal(err)
+				}
+				if err := db.Create(&ChannelProbeObservation{ID: "existing-probe", ChannelID: "channel-1", BucketStart: 300, State: ChannelProbeObservationSuccess}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario == "recorded_with_availability" {
+				if err := db.AutoMigrate(&ChannelModelAvailability{}); err != nil {
+					t.Fatal(err)
+				}
+				if err := db.Create(&ChannelModelAvailability{ChannelID: "channel-1", Model: "existing-model", State: ChannelModelAvailabilityMissing, CheckedAt: 600, MissingSince: 300}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			for attempt := 0; attempt < 2; attempt++ {
+				if err := runVersionedMigrations(db, migrationScopeMain, migrations); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !db.Migrator().HasTable(&ChannelModelAvailability{}) || !db.Migrator().HasIndex(&ChannelModelAvailability{}, "State") || !db.Migrator().HasIndex(&ChannelModelAvailability{}, "CheckedAt") {
+				t.Fatal("availability table and observation indexes must exist")
+			}
+			if scenario != "fresh" {
+				var observation ChannelProbeObservation
+				if err := db.First(&observation, "id = ?", "existing-probe").Error; err != nil || observation.State != ChannelProbeObservationSuccess {
+					t.Fatalf("existing probe was changed: %+v, error=%v", observation, err)
+				}
+				var original SchemaMigration
+				if err := db.First(&original, "scope = ? AND version = ?", migrationScopeMain, "202612071200_channel_probe_observations").Error; err != nil || original.AppliedAt != 123 {
+					t.Fatalf("original migration record was changed: %+v, error=%v", original, err)
+				}
+			}
+			if scenario == "recorded_with_availability" {
+				var existing ChannelModelAvailability
+				if err := db.First(&existing, "channel_id = ? AND model = ?", "channel-1", "existing-model").Error; err != nil || existing.State != ChannelModelAvailabilityMissing || existing.MissingSince != 300 {
+					t.Fatalf("existing availability was changed: %+v, error=%v", existing, err)
+				}
+			}
+			configured := []ChannelModel{{Model: "model-a"}}
+			if _, err := ReconcileChannelModelAvailability(db, PersonalChannelIDPrefix+"channel-1", configured, configured, nil, 900); err != nil {
+				t.Fatalf("personal catalogue reconciliation after migration: %v", err)
+			}
+			var availability ChannelModelAvailability
+			if err := db.First(&availability, "channel_id = ? AND model = ?", PersonalChannelIDPrefix+"channel-1", "model-a").Error; err != nil || availability.State != ChannelModelAvailabilityPresent {
+				t.Fatalf("personal availability = %+v, error=%v", availability, err)
+			}
+		})
+	}
+}
+
 func TestCorrectDeepSeekFlashChannelTypeRestoresTextEndpointCandidates(t *testing.T) {
 	db := newProviderMigrationTestDB(t)
 	if err := db.AutoMigrate(&PlatformChannel{}, &ChannelModel{}, &ChannelModelPriceComponent{}, &ChannelModelEndpoint{}, &ChannelModelEndpointTestResult{}); err != nil {
