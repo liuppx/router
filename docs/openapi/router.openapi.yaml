@@ -1798,6 +1798,100 @@ paths:
         - $ref: "#/components/parameters/IDPath"
       responses:
         "200": { $ref: "#/components/responses/APIResponse" }
+  /api/v1/admin/channel/{id}/billing/reports/sync:
+    post:
+      tags: [Admin Channels]
+      summary: Synchronize a page of aggregate provider usage or cost reports
+      description: Fetches one aggregate report page and upserts stable time buckets separately from the per-request usage ledger. Pending pagination retains its original query window.
+      parameters:
+        - $ref: "#/components/parameters/IDPath"
+        - name: report_type
+          in: query
+          required: true
+          schema: { type: string, enum: [usage, cost] }
+        - name: start_at
+          in: query
+          schema: { type: integer, format: int64, description: Inclusive UTC Unix seconds }
+        - name: end_at
+          in: query
+          schema: { type: integer, format: int64, description: Exclusive UTC Unix seconds }
+        - name: bucket_width
+          in: query
+          schema: { type: string, enum: [1m, 1h, 1d] }
+        - name: group_by
+          in: query
+          style: form
+          explode: true
+          schema: { type: array, items: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/APIResponse" }
+  /api/v1/admin/channel/{id}/billing/reports:
+    get:
+      tags: [Admin Channels]
+      summary: List synchronized provider report buckets
+      parameters:
+        - $ref: "#/components/parameters/IDPath"
+        - name: adapter
+          in: query
+          schema: { type: string }
+        - name: report_type
+          in: query
+          schema: { type: string, enum: [usage, cost] }
+        - name: start_at
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: end_at
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 5000 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200": { $ref: "#/components/responses/APIResponse" }
+  /api/v1/admin/channel/{id}/billing/reports/state:
+    get:
+      tags: [Admin Channels]
+      summary: Get aggregate provider report synchronization state
+      description: Returns synchronization health without exposing the opaque provider cursor.
+      parameters:
+        - $ref: "#/components/parameters/IDPath"
+        - name: adapter
+          in: query
+          required: true
+          schema: { type: string }
+        - name: report_type
+          in: query
+          required: true
+          schema: { type: string, enum: [usage, cost] }
+      responses:
+        "200": { $ref: "#/components/responses/APIResponse" }
+  /api/v1/admin/channel/{id}/billing/reports/reconciliation:
+    get:
+      tags: [Admin Channels]
+      summary: Compare aggregate provider usage buckets with Router usage
+      description: Reports aggregate usage comparison eligibility at matching UTC bucket boundaries. OpenAI and Anthropic organization reports return comparable=false until their exclusive channel scope is configured. Other adapters require model-only or ungrouped buckets and complete local logs. This read-only endpoint does not modify settlements.
+      parameters:
+        - $ref: "#/components/parameters/IDPath"
+        - name: adapter
+          in: query
+          schema: { type: string }
+        - name: report_type
+          in: query
+          schema: { type: string, enum: [usage], default: usage }
+        - name: start_at
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: end_at
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 5000 }
+      responses:
+        "200": { $ref: "#/components/responses/APIResponse" }
   /api/v1/admin/channel/{id}/billing/usage:
     get:
       tags: [Admin Channels]

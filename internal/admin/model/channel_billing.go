@@ -15,13 +15,15 @@ import (
 )
 
 const (
-	ChannelBillingProfilesTableName         = "channel_billing_profiles"
-	ChannelBillingSnapshotsTableName        = "channel_billing_snapshots"
-	ChannelBillingSnapshotItemsTableName    = "channel_billing_snapshot_items"
-	ChannelBillingActionsTableName          = "channel_billing_actions"
-	ChannelBillingAlertEventsTableName      = "channel_billing_alert_events"
-	ChannelProviderUsageRecordsTableName    = "channel_provider_usage_records"
-	ChannelProviderUsageSyncStatesTableName = "channel_provider_usage_sync_states"
+	ChannelBillingProfilesTableName               = "channel_billing_profiles"
+	ChannelBillingSnapshotsTableName              = "channel_billing_snapshots"
+	ChannelBillingSnapshotItemsTableName          = "channel_billing_snapshot_items"
+	ChannelBillingActionsTableName                = "channel_billing_actions"
+	ChannelBillingAlertEventsTableName            = "channel_billing_alert_events"
+	ChannelProviderUsageRecordsTableName          = "channel_provider_usage_records"
+	ChannelProviderUsageSyncStatesTableName       = "channel_provider_usage_sync_states"
+	ChannelProviderUsageReportBucketsTableName    = "channel_provider_usage_report_buckets"
+	ChannelProviderUsageReportSyncStatesTableName = "channel_provider_usage_report_sync_states"
 
 	ChannelBillingSourceManual = "manual"
 
@@ -104,6 +106,51 @@ type ChannelProviderUsageSyncState struct {
 	UpdatedAt           int64  `json:"updated_at" gorm:"bigint;not null"`
 }
 
+type ChannelProviderUsageReportBucket struct {
+	Id               string   `json:"id" gorm:"type:char(36);primaryKey"`
+	ChannelId        string   `json:"channel_id" gorm:"type:char(36);not null;index;uniqueIndex:idx_provider_usage_report_identity,priority:1"`
+	Adapter          string   `json:"adapter" gorm:"type:varchar(64);not null;uniqueIndex:idx_provider_usage_report_identity,priority:2"`
+	ReportType       string   `json:"report_type" gorm:"type:varchar(16);not null;uniqueIndex:idx_provider_usage_report_identity,priority:3"`
+	BucketId         string   `json:"bucket_id" gorm:"type:varchar(80);not null;uniqueIndex:idx_provider_usage_report_identity,priority:4"`
+	BucketStartAt    int64    `json:"bucket_start_at" gorm:"bigint;not null;index"`
+	BucketEndAt      int64    `json:"bucket_end_at" gorm:"bigint;not null;index"`
+	Dimensions       string   `json:"dimensions" gorm:"type:text"`
+	Requests         int64    `json:"requests" gorm:"not null;default:0"`
+	InputTokens      int64    `json:"input_tokens" gorm:"not null;default:0"`
+	OutputTokens     int64    `json:"output_tokens" gorm:"not null;default:0"`
+	CacheReadTokens  int64    `json:"cache_read_tokens" gorm:"not null;default:0"`
+	CacheWriteTokens int64    `json:"cache_write_tokens" gorm:"not null;default:0"`
+	CostAmount       *float64 `json:"cost_amount" gorm:"type:double precision"`
+	Currency         string   `json:"currency" gorm:"type:varchar(16);not null;default:''"`
+	Metadata         string   `json:"metadata,omitempty" gorm:"type:text"`
+	FetchedAt        int64    `json:"fetched_at" gorm:"bigint;not null;index"`
+	CreatedAt        int64    `json:"created_at" gorm:"bigint;not null"`
+	UpdatedAt        int64    `json:"updated_at" gorm:"bigint;not null"`
+}
+
+func (ChannelProviderUsageReportBucket) TableName() string {
+	return ChannelProviderUsageReportBucketsTableName
+}
+
+type ChannelProviderUsageReportSyncState struct {
+	ChannelId           string `json:"channel_id" gorm:"type:char(36);primaryKey"`
+	Adapter             string `json:"adapter" gorm:"type:varchar(64);primaryKey"`
+	ReportType          string `json:"report_type" gorm:"type:varchar(16);primaryKey"`
+	Cursor              string `json:"cursor,omitempty" gorm:"type:text"`
+	WindowStartAt       int64  `json:"window_start_at" gorm:"bigint;not null;default:0"`
+	WindowEndAt         int64  `json:"window_end_at" gorm:"bigint;not null;default:0"`
+	BucketWidth         string `json:"bucket_width" gorm:"type:varchar(8);not null;default:''"`
+	GroupBy             string `json:"group_by" gorm:"type:text"`
+	LastSuccessAt       int64  `json:"last_success_at" gorm:"bigint;default:0"`
+	LastError           string `json:"last_error,omitempty" gorm:"type:text"`
+	ConsecutiveFailures int    `json:"consecutive_failures" gorm:"not null;default:0"`
+	UpdatedAt           int64  `json:"updated_at" gorm:"bigint;not null"`
+}
+
+func (ChannelProviderUsageReportSyncState) TableName() string {
+	return ChannelProviderUsageReportSyncStatesTableName
+}
+
 func (ChannelProviderUsageSyncState) TableName() string {
 	return ChannelProviderUsageSyncStatesTableName
 }
@@ -182,6 +229,57 @@ func GetChannelProviderUsageSyncStateWithDB(db *gorm.DB, channelID, adapter stri
 	return row, err
 }
 func SaveChannelProviderUsageSyncStateWithDB(db *gorm.DB, row ChannelProviderUsageSyncState) error {
+	return db.Save(&row).Error
+}
+
+func UpsertChannelProviderUsageReportBucketWithDB(db *gorm.DB, row ChannelProviderUsageReportBucket) error {
+	if row.Id == "" {
+		row.Id = random.GetUUID()
+	}
+	if row.CreatedAt == 0 {
+		row.CreatedAt = time.Now().Unix()
+	}
+	if row.UpdatedAt == 0 {
+		row.UpdatedAt = row.CreatedAt
+	}
+	if strings.TrimSpace(row.ChannelId) == "" || strings.TrimSpace(row.Adapter) == "" || strings.TrimSpace(row.ReportType) == "" || strings.TrimSpace(row.BucketId) == "" {
+		return fmt.Errorf("channel, adapter, report type and bucket id are required")
+	}
+	return db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "channel_id"}, {Name: "adapter"}, {Name: "report_type"}, {Name: "bucket_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"bucket_start_at", "bucket_end_at", "dimensions", "requests", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cost_amount", "currency", "metadata", "fetched_at", "updated_at"}),
+	}).Create(&row).Error
+}
+
+func ListChannelProviderUsageReportBucketsWithDB(db *gorm.DB, channelID, adapter, reportType string, startAt, endAt int64, limit, offset int) ([]ChannelProviderUsageReportBucket, error) {
+	if limit <= 0 || limit > 5000 {
+		limit = 500
+	}
+	query := db.Where("channel_id = ?", channelID)
+	if adapter != "" {
+		query = query.Where("adapter = ?", adapter)
+	}
+	if reportType != "" {
+		query = query.Where("report_type = ?", reportType)
+	}
+	if startAt > 0 {
+		query = query.Where("bucket_start_at >= ?", startAt)
+	}
+	if endAt > 0 {
+		query = query.Where("bucket_start_at < ?", endAt)
+	}
+	rows := make([]ChannelProviderUsageReportBucket, 0)
+	err := query.Order("bucket_start_at DESC, id DESC").Limit(limit).Offset(offset).Find(&rows).Error
+	return rows, err
+}
+
+func GetChannelProviderUsageReportSyncStateWithDB(db *gorm.DB, channelID, adapter, reportType string) (ChannelProviderUsageReportSyncState, error) {
+	var row ChannelProviderUsageReportSyncState
+	err := db.Where("channel_id = ? AND adapter = ? AND report_type = ?", channelID, adapter, reportType).First(&row).Error
+	return row, err
+}
+
+func SaveChannelProviderUsageReportSyncStateWithDB(db *gorm.DB, row ChannelProviderUsageReportSyncState) error {
 	return db.Save(&row).Error
 }
 

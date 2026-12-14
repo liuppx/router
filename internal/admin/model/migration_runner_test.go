@@ -92,6 +92,27 @@ func TestMainVersionedMigrationsExposeCurrentCatalog(t *testing.T) {
 	}
 }
 
+func TestChannelProviderUsageReportsMigrationCreatesTables(t *testing.T) {
+	db := newProviderMigrationTestDB(t)
+	var target *versionedMigration
+	for _, migration := range mainVersionedMigrations() {
+		if migration.Version == "202612131200_channel_provider_usage_reports" {
+			candidate := migration
+			target = &candidate
+			break
+		}
+	}
+	if target == nil {
+		t.Fatal("provider usage report migration is not registered")
+	}
+	if err := runVersionedMigrations(db, migrationScopeMain, []versionedMigration{*target}); err != nil {
+		t.Fatal(err)
+	}
+	if !db.Migrator().HasTable(&ChannelProviderUsageReportBucket{}) || !db.Migrator().HasTable(&ChannelProviderUsageReportSyncState{}) {
+		t.Fatal("provider usage report migration did not create the report and sync tables")
+	}
+}
+
 func TestCorrectDeepSeekFlashChannelTypeRestoresTextEndpointCandidates(t *testing.T) {
 	db := newProviderMigrationTestDB(t)
 	if err := db.AutoMigrate(&PlatformChannel{}, &ChannelModel{}, &ChannelModelPriceComponent{}, &ChannelModelEndpoint{}, &ChannelModelEndpointTestResult{}); err != nil {
@@ -853,4 +874,25 @@ func TestSelectWalletAddressDuplicateKeeperBreaksRootAddressTiesByStatusThenOlde
 
 func stringPtr(value string) *string {
 	return &value
+}
+
+func TestRunVersionedMigrationsPreservesNewerHistory(t *testing.T) {
+	db := newProviderMigrationTestDB(t)
+	migrations := []versionedMigration{
+		{Version: "one", Up: func(tx *gorm.DB) error { return tx.Exec("CREATE TABLE migration_one (id integer)").Error }},
+		{Version: "two", Up: func(tx *gorm.DB) error { return tx.Exec("CREATE TABLE migration_two (id integer)").Error }},
+	}
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an older instance starting after the newer binary migrated.
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations[:1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureVersionedMigrationsCurrent(db, migrationScopeMain, migrations); err != nil {
+		t.Fatalf("older instance erased migration history: %v", err)
+	}
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations); err != nil {
+		t.Fatalf("migration was applied again: %v", err)
+	}
 }

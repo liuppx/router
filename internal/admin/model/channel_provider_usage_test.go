@@ -45,3 +45,42 @@ func TestUpsertChannelProviderUsageRecordIsIdempotent(t *testing.T) {
 		t.Fatalf("stored=%+v", stored)
 	}
 }
+
+func TestUpsertChannelProviderUsageReportBucketIsIdempotentAndPreservesUnknownCost(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:provider-usage-report-upsert?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&ChannelProviderUsageReportBucket{}, &ChannelProviderUsageReportSyncState{}); err != nil {
+		t.Fatal(err)
+	}
+	first := ChannelProviderUsageReportBucket{ChannelId: "channel-1", Adapter: "openai", ReportType: "usage", BucketId: "sha256:bucket", BucketStartAt: 100, BucketEndAt: 200, Requests: 2}
+	if err := UpsertChannelProviderUsageReportBucketWithDB(db, first); err != nil {
+		t.Fatal(err)
+	}
+	var stored ChannelProviderUsageReportBucket
+	if err := db.Where("channel_id = ? AND adapter = ? AND report_type = ? AND bucket_id = ?", first.ChannelId, first.Adapter, first.ReportType, first.BucketId).First(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.CostAmount != nil || stored.Requests != 2 {
+		t.Fatalf("unknown cost should stay null: %+v", stored)
+	}
+	cost := 1.25
+	second := first
+	second.Requests = 3
+	second.CostAmount = &cost
+	second.FetchedAt = 300
+	if err := UpsertChannelProviderUsageReportBucketWithDB(db, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Where("channel_id = ? AND adapter = ? AND report_type = ? AND bucket_id = ?", first.ChannelId, first.Adapter, first.ReportType, first.BucketId).First(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	var count int64
+	if err := db.Model(&ChannelProviderUsageReportBucket{}).Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 || stored.Requests != 3 || stored.CostAmount == nil || *stored.CostAmount != cost {
+		t.Fatalf("bucket upsert was not idempotent: count=%d stored=%+v", count, stored)
+	}
+}

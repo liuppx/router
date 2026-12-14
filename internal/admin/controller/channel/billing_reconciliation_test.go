@@ -58,3 +58,12 @@ func TestReconcileChannelProviderUsageDoesNotCompareDifferentCurrencies(t *testi
 		t.Fatalf("summary=%+v items=%+v", summary, items)
 	}
 }
+
+func TestSameStringValuesIgnoresOrder(t *testing.T) {
+	if !sameStringValues([]string{"model", "project_id"}, []string{"project_id", "model"}) {
+		t.Fatal("group-by comparison should ignore dimension order")
+	}
+	if sameStringValues([]string{"model"}, []string{"api_key_id"}) {
+		t.Fatal("different group-by dimensions must not match")
+	}
+}

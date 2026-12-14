@@ -1285,6 +1285,13 @@ func mainVersionedMigrations() []versionedMigration {
 			},
 		},
 		{
+			Version:     "202612131200_channel_provider_usage_reports",
+			Description: "add aggregate provider usage and cost report bucket storage",
+			Up: func(tx *gorm.DB) error {
+				return tx.AutoMigrate(&ChannelProviderUsageReportBucket{}, &ChannelProviderUsageReportSyncState{})
+			},
+		},
+		{
 			Version:     "202605191430_channel_billing_fetch_config_api_base_url",
 			Description: "retired legacy billing fetch config backfill",
 			Up: func(tx *gorm.DB) error {
@@ -4036,7 +4043,7 @@ func runVersionedMigrationsUnlocked(db *gorm.DB, scope string, migrations []vers
 	if strings.TrimSpace(scope) == "" {
 		return fmt.Errorf("migration scope cannot be empty")
 	}
-	keepVersions, err := configuredMigrationVersions(migrations)
+	_, err := configuredMigrationVersions(migrations)
 	if err != nil {
 		return err
 	}
@@ -4085,7 +4092,8 @@ func runVersionedMigrationsUnlocked(db *gorm.DB, scope string, migrations []vers
 		}
 		logger.SysLogf("migration[%s] applied %s", scope, migration.Version)
 	}
-	return cleanupObsoleteSchemaMigrations(migrationDB, scope, keepVersions)
+	// Retain all applied versions so older instances cannot erase newer history.
+	return nil
 }
 
 func configuredMigrationVersions(migrations []versionedMigration) ([]string, error) {
@@ -4106,21 +4114,4 @@ func configuredMigrationVersions(migrations []versionedMigration) ([]string, err
 		versions = append(versions, version)
 	}
 	return versions, nil
-}
-
-func cleanupObsoleteSchemaMigrations(db *gorm.DB, scope string, keepVersions []string) error {
-	if db == nil {
-		return nil
-	}
-	if len(keepVersions) == 0 {
-		return fmt.Errorf("no migration versions configured for scope %s", scope)
-	}
-	result := db.Where("scope = ? AND version NOT IN ?", scope, keepVersions).Delete(&SchemaMigration{})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected > 0 {
-		logger.SysLogf("migration[%s] removed %d obsolete schema_migrations rows", scope, result.RowsAffected)
-	}
-	return nil
 }
