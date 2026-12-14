@@ -77,8 +77,7 @@ type RedisConfig struct {
 }
 
 type NodeConfig struct {
-	Type                   string `yaml:"type"`
-	PollingIntervalSeconds int    `yaml:"polling_interval_seconds"`
+	PollingIntervalSeconds int `yaml:"polling_interval_seconds"`
 }
 
 type CacheConfig struct {
@@ -221,7 +220,6 @@ func defaultAppConfig() AppConfig {
 			Password:   "",
 		},
 		Node: NodeConfig{
-			Type:                   "master",
 			PollingIntervalSeconds: 0,
 		},
 		Cache: CacheConfig{
@@ -343,12 +341,12 @@ func LoadAppConfig(path string) (*AppConfig, error) {
 }
 
 func ApplyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool) error {
-	return ApplyAppConfigForMode(cfg, portFlagSet, logDirFlagSet, config.RuntimeModeLegacy)
+	return ApplyAppConfigForMode(cfg, portFlagSet, logDirFlagSet, config.RuntimeModeCluster)
 }
 
 func ApplyAppConfigForMode(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool, mode config.RuntimeMode) error {
 	switch mode {
-	case config.RuntimeModeLegacy, config.RuntimeModeMigrate, config.RuntimeModeAPI, config.RuntimeModeWorker:
+	case config.RuntimeModeCluster, config.RuntimeModeMigrate, config.RuntimeModeAPI, config.RuntimeModeWorker:
 	default:
 		return fmt.Errorf("invalid runtime mode: %q", mode)
 	}
@@ -492,14 +490,7 @@ func applyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool, mode c
 		config.SyncFrequency = 10 * 60
 	}
 
-	nodeType := strings.ToLower(strings.TrimSpace(cfg.Node.Type))
 	config.Mode = mode
-	config.IsMasterNode = nodeType != "slave"
-	if mode == config.RuntimeModeAPI || mode == config.RuntimeModeMigrate {
-		config.IsMasterNode = false
-	} else if mode == config.RuntimeModeWorker {
-		config.IsMasterNode = true
-	}
 	config.RequestInterval = time.Duration(cfg.Node.PollingIntervalSeconds) * time.Second
 
 	config.RelayTimeout = cfg.Relay.TimeoutSeconds
@@ -723,11 +714,6 @@ func setCompatibilityEnvs() {
 	_ = os.Setenv("REDIS_CONN_STRING", RedisConnString)
 	_ = os.Setenv("REDIS_MASTER_NAME", RedisMasterName)
 	_ = os.Setenv("REDIS_PASSWORD", RedisPassword)
-	if config.IsMasterNode {
-		_ = os.Setenv("NODE_TYPE", "master")
-	} else {
-		_ = os.Setenv("NODE_TYPE", "slave")
-	}
 	_ = os.Setenv("POLLING_INTERVAL", strconv.Itoa(int(config.RequestInterval.Seconds())))
 	_ = os.Setenv("SYNC_FREQUENCY", strconv.Itoa(config.SyncFrequency))
 	_ = os.Setenv("MEMORY_CACHE_ENABLED", strconv.FormatBool(config.MemoryCacheEnabled))

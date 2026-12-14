@@ -6,9 +6,9 @@ root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bin_path="$root_dir/build/router"
 pid_dir="$root_dir/run"
 port="${ROUTER_PORT:-3011}"
-mode="${ROUTER_MODE:-legacy}"
+mode="${ROUTER_MODE:-cluster}"
 case "$mode" in
-  legacy)
+  cluster)
     pid_file="$pid_dir/router.pid"
     default_log_dir="$root_dir/logs"
     ;;
@@ -63,9 +63,9 @@ start() {
 
   cd "$root_dir"
   case "$mode" in
-    legacy|api|worker) ;;
+    cluster|api|worker) ;;
     *)
-      echo "ROUTER_MODE must be one of legacy, api, or worker." >&2
+      echo "ROUTER_MODE must be one of cluster, api, or worker." >&2
       exit 1
       ;;
   esac

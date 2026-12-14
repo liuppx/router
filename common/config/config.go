@@ -7,13 +7,12 @@ import (
 	"github.com/google/uuid"
 )
 
-// RuntimeMode selects which responsibilities a Router process owns. An empty
-// mode keeps the historical node.type behavior until the compatibility path is
-// removed in a later release.
+// RuntimeMode selects the responsibilities of a Router process. The default
+// cluster mode runs HTTP services and coordinated background workers.
 type RuntimeMode string
 
 const (
-	RuntimeModeLegacy  RuntimeMode = "legacy"
+	RuntimeModeCluster RuntimeMode = "cluster"
 	RuntimeModeMigrate RuntimeMode = "migrate"
 	RuntimeModeAPI     RuntimeMode = "api"
 	RuntimeModeWorker  RuntimeMode = "worker"
@@ -186,12 +185,10 @@ var RetryTimes = 0
 
 var RootUserEmail = ""
 
-var IsMasterNode = true
+var Mode = RuntimeModeCluster
 
-var Mode = RuntimeModeLegacy
-
-func IsLegacyMode() bool {
-	return Mode == RuntimeModeLegacy
+func IsClusterMode() bool {
+	return Mode == RuntimeModeCluster
 }
 
 func IsMigrationMode() bool {
@@ -207,7 +204,7 @@ func IsWorkerMode() bool {
 }
 
 func RunsBackgroundWorkers() bool {
-	return IsWorkerMode() || (IsLegacyMode() && IsMasterNode)
+	return IsClusterMode() || IsWorkerMode()
 }
 
 var RequestInterval = time.Duration(0)

@@ -5,9 +5,9 @@ command_name="${1:-status}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 binary_path="${ROUTER_BINARY:-$root_dir/build/router}"
 port="${ROUTER_PORT:-3011}"
-mode="${ROUTER_MODE:-legacy}"
+mode="${ROUTER_MODE:-cluster}"
 case "$mode" in
-  legacy)
+  cluster)
     default_service_name="yeying-router-localhost"
     default_log_dir="$root_dir/logs"
     ;;
@@ -203,8 +203,8 @@ linux_status() {
 
 require_safe_service_name
 case "$mode" in
-  legacy|api|worker) ;;
-  *) die "ROUTER_MODE must be one of legacy, api, or worker." ;;
+  cluster|api|worker) ;;
+  *) die "ROUTER_MODE must be one of cluster, api, or worker." ;;
 esac
 case "$(uname -s)" in
   Darwin)

@@ -48,7 +48,7 @@ func Run() {
 		logger.SysLog("running in debug mode")
 	}
 
-	// API and Worker modes require Redis. The one-shot migration mode only
+	// Serving processes require Redis. The one-shot migration mode only
 	// touches PostgreSQL so a Redis outage cannot block schema deployment.
 	if !config.IsMigrationMode() {
 		if err := common.InitRedisClient(); err != nil {

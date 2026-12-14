@@ -92,7 +92,7 @@ func changeMetricStatus(channelID string, from, to int, rate float64) {
 }
 
 func StartMetricMonitor() {
-	if !config.EnableMetric || !config.IsMasterNode {
+	if !config.EnableMetric || !config.RunsBackgroundWorkers() {
 		return
 	}
 	go func() {

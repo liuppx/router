@@ -18,14 +18,14 @@ var (
 	PrintHelp    = flag.Bool("help", false, "print help and exit")
 	LogDir       = flag.String("log-dir", "./logs", "specify the log directory")
 	ConfigPath   = flag.String("config", "./config.yaml", "path to the YAML config file")
-	RunMode      = flag.String("mode", string(config.RuntimeModeLegacy), "runtime mode: legacy, migrate, api, or worker")
+	RunMode      = flag.String("mode", string(config.RuntimeModeCluster), "runtime mode: cluster, migrate, api, or worker")
 )
 
 func printHelp() {
 	fmt.Println("Router " + Version + " - All in router service for OpenAI API.")
 	fmt.Println("Copyright (C) 2023 JustSong. All rights reserved.")
 	fmt.Println("GitHub: https://github.com/yeying-community/router")
-	fmt.Println("Usage: router [--mode legacy|migrate|api|worker] [--config <config file>] [--port <port>] [--log-dir <log directory>] [--version] [--help]")
+	fmt.Println("Usage: router [--mode cluster|migrate|api|worker] [--config <config file>] [--port <port>] [--log-dir <log directory>] [--version] [--help]")
 }
 
 func Init() {
@@ -71,10 +71,10 @@ func Init() {
 func parseRuntimeMode(raw string) (config.RuntimeMode, error) {
 	mode := config.RuntimeMode(strings.ToLower(strings.TrimSpace(raw)))
 	switch mode {
-	case config.RuntimeModeLegacy, config.RuntimeModeMigrate, config.RuntimeModeAPI, config.RuntimeModeWorker:
+	case config.RuntimeModeCluster, config.RuntimeModeMigrate, config.RuntimeModeAPI, config.RuntimeModeWorker:
 		return mode, nil
 	default:
-		return "", fmt.Errorf("invalid --mode %q: want legacy, migrate, api, or worker", raw)
+		return "", fmt.Errorf("invalid --mode %q: want cluster, migrate, api, or worker", raw)
 	}
 }
 

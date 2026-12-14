@@ -30,7 +30,7 @@ func TestApplyAppConfigAcceptsRedisWithoutCacheType(t *testing.T) {
 }
 
 func TestApplyAppConfigForModeRequiresRedisExceptMigration(t *testing.T) {
-	for _, mode := range []config.RuntimeMode{config.RuntimeModeAPI, config.RuntimeModeWorker} {
+	for _, mode := range []config.RuntimeMode{config.RuntimeModeCluster, config.RuntimeModeAPI, config.RuntimeModeWorker} {
 		t.Run(string(mode), func(t *testing.T) {
 			cfg := defaultAppConfig()
 			cfg.Redis.ConnString = ""
@@ -58,23 +58,43 @@ func TestMigrationModeDoesNotRequireAPIListenPort(t *testing.T) {
 	}
 }
 
-func TestApplyAppConfigForModeOverridesLegacyNodeRole(t *testing.T) {
+func TestApplyAppConfigRuntimeResponsibilities(t *testing.T) {
+	originalMode := config.Mode
+	t.Cleanup(func() { config.Mode = originalMode })
+	for _, mode := range []config.RuntimeMode{config.RuntimeModeCluster, config.RuntimeModeAPI, config.RuntimeModeWorker, config.RuntimeModeMigrate} {
+		t.Run(string(mode), func(t *testing.T) {
+			cfg := defaultAppConfig()
+			cfg.Redis.ConnString = "redis://127.0.0.1:6379/0"
+			if err := ApplyAppConfigForMode(&cfg, false, false, mode); err != nil {
+				t.Fatal(err)
+			}
+			wantWorkers := mode == config.RuntimeModeCluster || mode == config.RuntimeModeWorker
+			if config.Mode != mode || config.RunsBackgroundWorkers() != wantWorkers {
+				t.Fatalf("mode=%q workers=%v, want mode=%q workers=%v", config.Mode, config.RunsBackgroundWorkers(), mode, wantWorkers)
+			}
+		})
+	}
 	cfg := defaultAppConfig()
 	cfg.Redis.ConnString = "redis://127.0.0.1:6379/0"
-	cfg.Node.Type = "slave"
+	if err := ApplyAppConfig(&cfg, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if !config.IsClusterMode() || !config.RunsBackgroundWorkers() {
+		t.Fatal("default mode must run a complete cluster instance")
+	}
+}
 
-	if err := ApplyAppConfigForMode(&cfg, false, false, config.RuntimeModeAPI); err != nil {
-		t.Fatalf("API mode: %v", err)
+func TestParseRuntimeMode(t *testing.T) {
+	for _, value := range []string{"cluster", "migrate", "api", "worker"} {
+		mode, err := parseRuntimeMode(value)
+		if err != nil || string(mode) != value {
+			t.Fatalf("parseRuntimeMode(%q) = %q, %v", value, mode, err)
+		}
 	}
-	if !config.IsAPIMode() || config.IsMasterNode {
-		t.Fatalf("API mode selected unexpected role: mode=%q master=%v", config.Mode, config.IsMasterNode)
-	}
-
-	if err := ApplyAppConfigForMode(&cfg, false, false, config.RuntimeModeWorker); err != nil {
-		t.Fatalf("Worker mode: %v", err)
-	}
-	if !config.IsWorkerMode() || !config.IsMasterNode || !config.RunsBackgroundWorkers() {
-		t.Fatalf("Worker mode selected unexpected role: mode=%q master=%v", config.Mode, config.IsMasterNode)
+	for _, value := range []string{"legacy", "master", "slave", "unknown"} {
+		if _, err := parseRuntimeMode(value); err == nil {
+			t.Fatalf("parseRuntimeMode(%q) must reject removed or invalid mode", value)
+		}
 	}
 }
 

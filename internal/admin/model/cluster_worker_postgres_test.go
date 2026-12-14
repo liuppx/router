@@ -54,6 +54,53 @@ func TestPostgresWorkerOwnership(t *testing.T) {
 	if err := a.AutoMigrate(&AsyncTask{}, &PeriodicJob{}); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("concurrent startup migrations and preserved history", func(t *testing.T) {
+		migrations := []versionedMigration{
+			{Version: "one", Up: func(tx *gorm.DB) error { return tx.Exec("CREATE TABLE cluster_migration_one (id integer)").Error }},
+			{Version: "two", Up: func(tx *gorm.DB) error { return tx.Exec("CREATE TABLE cluster_migration_two (id integer)").Error }},
+		}
+		ready := make(chan struct{})
+		results := make(chan error, 2)
+		for _, db := range []*gorm.DB{a, b} {
+			go func() { <-ready; results <- runVersionedMigrations(db, "cluster-startup", migrations) }()
+		}
+		close(ready)
+		for range 2 {
+			if err := <-results; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := runVersionedMigrations(b, "cluster-startup", migrations[:1]); err != nil {
+			t.Fatal(err)
+		}
+		if err := ensureVersionedMigrationsCurrent(a, "cluster-startup", migrations); err != nil {
+			t.Fatal(err)
+		}
+		var count int64
+		if err := a.Model(&SchemaMigration{}).Where("scope = ?", "cluster-startup").Count(&count).Error; err != nil || count != 2 {
+			t.Fatalf("migration count=%d error=%v", count, err)
+		}
+	})
+	t.Run("failed migration rolls back its scope", func(t *testing.T) {
+		migrations := []versionedMigration{
+			{Version: "one", Up: func(tx *gorm.DB) error { return tx.Exec("CREATE TABLE cluster_rollback (id integer)").Error }},
+			{Version: "two", Up: func(tx *gorm.DB) error { return errors.New("injected migration failure") }},
+		}
+		if err := runVersionedMigrations(a, "cluster-rollback", migrations); err == nil {
+			t.Fatal("expected migration failure")
+		}
+		if a.Migrator().HasTable("cluster_rollback") {
+			t.Fatal("failed scope retained schema changes")
+		}
+		var count int64
+		if err := a.Model(&SchemaMigration{}).Where("scope = ?", "cluster-rollback").Count(&count).Error; err != nil || count != 0 {
+			t.Fatalf("failed scope retained migration records: count=%d error=%v", count, err)
+		}
+		migrations[1].Up = func(tx *gorm.DB) error { return nil }
+		if err := runVersionedMigrations(b, "cluster-rollback", migrations); err != nil {
+			t.Fatalf("retry failed: %v", err)
+		}
+	})
 	t.Run("concurrent claim and lease expiry", func(t *testing.T) {
 		input := AsyncTask{Type: AsyncTaskTypeChannelModelTest, DedupeKey: "same-probe"}
 		var tasks [2]AsyncTask

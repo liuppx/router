@@ -98,13 +98,6 @@ func InitDB() {
 		return
 	}
 
-	if !config.IsMasterNode {
-		if err = SyncModelPricingCatalogWithDB(DB); err != nil {
-			logger.SysError("failed to sync model pricing catalog: " + err.Error())
-		}
-		return
-	}
-
 	logger.SysLog("database migration started")
 	if err = migrateDB(); err != nil {
 		logger.FatalLog("failed to migrate database: " + err.Error())
@@ -139,77 +132,33 @@ func migrateDB() error {
 }
 
 func InitLogDB() {
-	if common.LogSQLDSN == "" {
+	dsn := common.LogSQLDSN
+	if dsn == "" {
 		LOG_DB = DB
-		if config.IsMigrationMode() {
-			logger.SysLog("log database migration started")
-			if err := migrateLOGDBWithDSN(common.SQLDSN); err != nil {
-				logger.FatalLog("failed to migrate log database: " + err.Error())
-				return
-			}
-			logger.SysLog("log database migrated")
-			return
-		}
-		if config.IsAPIMode() || config.IsWorkerMode() {
-			if err := ensureVersionedMigrationsCurrent(DB, migrationScopeLog, logVersionedMigrations()); err != nil {
-				logger.FatalLog("log database schema is not ready: " + err.Error())
-			}
-			return
-		}
-		if !config.IsMasterNode {
-			return
-		}
-		logger.SysLog("log database migration started")
-		err := migrateLOGDBWithDSN(common.SQLDSN)
+		dsn = common.SQLDSN
+	} else {
+		logger.SysLog("using secondary database for table event_logs")
+		var err error
+		LOG_DB, err = chooseDB(dsn)
 		if err != nil {
-			logger.FatalLog("failed to migrate log database: " + err.Error())
+			logger.FatalLog("failed to initialize secondary database: " + err.Error())
 			return
 		}
-		logger.SysLog("log database migrated")
-		return
+		setDBConns(LOG_DB)
 	}
 
-	logger.SysLog("using secondary database for table event_logs")
-	var err error
-	LOG_DB, err = chooseDB(common.LogSQLDSN)
-	if err != nil {
-		logger.FatalLog("failed to initialize secondary database: " + err.Error())
-		return
-	}
-
-	setDBConns(LOG_DB)
-
-	if config.IsMigrationMode() {
-		logger.SysLog("secondary database migration started")
-		if err = migrateLOGDB(); err != nil {
-			logger.FatalLog("failed to migrate secondary database: " + err.Error())
-			return
-		}
-		logger.SysLog("secondary database migrated")
-		return
-	}
 	if config.IsAPIMode() || config.IsWorkerMode() {
-		if err = ensureVersionedMigrationsCurrent(LOG_DB, migrationScopeLog, logVersionedMigrations()); err != nil {
-			logger.FatalLog("secondary database schema is not ready: " + err.Error())
+		if err := ensureVersionedMigrationsCurrent(LOG_DB, migrationScopeLog, logVersionedMigrations()); err != nil {
+			logger.FatalLog("log database schema is not ready: " + err.Error())
 		}
 		return
 	}
-
-	if !config.IsMasterNode {
+	logger.SysLog("log database migration started")
+	if err := migrateLOGDBWithDSN(dsn); err != nil {
+		logger.FatalLog("failed to migrate log database: " + err.Error())
 		return
 	}
-
-	logger.SysLog("secondary database migration started")
-	err = migrateLOGDB()
-	if err != nil {
-		logger.FatalLog("failed to migrate secondary database: " + err.Error())
-		return
-	}
-	logger.SysLog("secondary database migrated")
-}
-
-func migrateLOGDB() error {
-	return migrateLOGDBWithDSN(common.LogSQLDSN)
+	logger.SysLog("log database migrated")
 }
 
 func migrateLOGDBWithDSN(dsn string) error {

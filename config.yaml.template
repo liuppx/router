@@ -51,11 +51,7 @@ redis:
   sentinel_password: ""
 
 node:
-  # 节点类型：master / slave。
-  # - master：完整能力（任务、对账、后台调度等）
-  # - slave：只承载转发/服务流量
-  type: master
-  # slave 轮询间隔（秒）；master 可设为 0。
+  # 批量账务刷新时，渠道之间的调用间隔（秒）。
   polling_interval_seconds: 0
 
 identity:
@@ -148,7 +144,7 @@ feature:
   debug_sql: false
   # 是否禁用 OpenAI 兼容层（通常保持 false）。
   disable_openai_compat: false
-  # slave 节点可配置前端跳转地址（可留空）。
+  # HTTP 服务可配置前端跳转地址（可留空）。
   frontend_base_url: ""
 
 operation:
