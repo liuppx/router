@@ -99,7 +99,11 @@ func (a *Adaptor) GetRequestURL(m *meta.Meta) (string, error) {
 }
 
 func isDefaultRouterPathForAdapter(kind string, path string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(path))
+	// Router exposes relay endpoints under /api/v1/public, while upstream
+	// OpenAI-compatible services expect the canonical /v1 path. A binding with
+	// no explicit upstream_path must use the upstream path even when the
+	// incoming request used Router's public prefix.
+	normalized := strings.ToLower(strings.TrimSpace(relaymode.NormalizePath(path)))
 	switch kind {
 	case adminmodel.ChannelEndpointAdapterChatCompletions:
 		return normalized == "/v1/chat/completions"

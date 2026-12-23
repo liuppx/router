@@ -42,6 +42,33 @@ func TestAdaptorGetRequestURLDoesNotDuplicateVersionPath(t *testing.T) {
 	}
 }
 
+func TestAdaptorGetRequestURLMapsRouterPublicPathToUpstreamDefault(t *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		adapter string
+		public  string
+		want    string
+	}{
+		{name: "chat", adapter: adminmodel.ChannelEndpointAdapterChatCompletions, public: "/api/v1/public/chat/completions", want: "/v1/chat/completions"},
+		{name: "messages", adapter: adminmodel.ChannelEndpointAdapterMessages, public: "/api/v1/public/messages", want: "/v1/messages"},
+		{name: "responses", adapter: adminmodel.ChannelEndpointAdapterResponses, public: "/api/v1/public/responses", want: "/v1/responses"},
+		{name: "embeddings", adapter: adminmodel.ChannelEndpointAdapterEmbeddings, public: "/api/v1/public/embeddings", want: "/v1/embeddings"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			a := New(testCase.adapter)
+			m := &meta.Meta{BaseURL: "https://provider.example", UpstreamRequestPath: testCase.public}
+			got, err := a.GetRequestURL(m)
+			if err != nil {
+				t.Fatalf("GetRequestURL returned error: %v", err)
+			}
+			want := "https://provider.example" + testCase.want
+			if got != want {
+				t.Fatalf("GetRequestURL = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestGeminiEndpointAdapterUsesNativeDefaultURL(t *testing.T) {
 	a := New(adminmodel.ChannelEndpointAdapterGeminiContent)
 	m := &meta.Meta{
