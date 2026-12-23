@@ -114,6 +114,11 @@ func (m *Meta) ResolveEndpointBinding(path string, modelCandidates ...string) {
 	if m == nil {
 		return
 	}
+	// Keep the request path in upstream form even when a caller passes one of
+	// Router's public API aliases. RelayTextHelper resolves the endpoint again
+	// after parsing the request, so central normalization prevents that second
+	// resolution from restoring /api/v1/public to the upstream URL.
+	path = relaymode.NormalizePath(strings.TrimSpace(path))
 	if m.channelBaseURL == "" {
 		m.channelBaseURL = m.Config.GetAPIBaseURL()
 		if m.channelBaseURL == "" {

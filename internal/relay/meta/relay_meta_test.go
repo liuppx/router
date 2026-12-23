@@ -51,6 +51,29 @@ func TestResolveEndpointBindingResetsPreviousOverrides(t *testing.T) {
 	}
 }
 
+func TestResolveEndpointBindingNormalizesRouterPublicPath(t *testing.T) {
+	db := newEndpointBindingTestDB(t)
+	custom := model.ChannelModelEndpoint{
+		ChannelId: "aggregate", Model: "logical", Endpoint: model.ChannelModelEndpointChat,
+		Adapter: model.ChannelEndpointAdapterChatCompletions, UpstreamPath: "/provider/chat", Enabled: true,
+	}
+	if err := db.Create(&custom).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	withExplicitPath := &Meta{ChannelId: custom.ChannelId, BaseURL: "https://channel.example"}
+	withExplicitPath.ResolveEndpointBinding("/api/v1/public/chat/completions", custom.Model)
+	if withExplicitPath.UpstreamRequestPath != custom.UpstreamPath {
+		t.Fatalf("explicit upstream path = %q, want %q", withExplicitPath.UpstreamRequestPath, custom.UpstreamPath)
+	}
+
+	withoutExplicitPath := &Meta{ChannelId: "other", BaseURL: "https://channel.example"}
+	withoutExplicitPath.ResolveEndpointBinding("/api/v1/public/chat/completions", "logical")
+	if withoutExplicitPath.UpstreamRequestPath != model.ChannelModelEndpointChat {
+		t.Fatalf("default upstream path = %q, want %q", withoutExplicitPath.UpstreamRequestPath, model.ChannelModelEndpointChat)
+	}
+}
+
 func TestResolveEndpointBindingAccessPolicyTakesPrecedence(t *testing.T) {
 	db := newEndpointBindingTestDB(t)
 	binding := model.ChannelModelEndpoint{ChannelId: "aggregate", Model: "logical", Endpoint: model.ChannelModelEndpointChat, BaseURL: "https://binding.example"}
