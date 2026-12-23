@@ -96,6 +96,7 @@ var providerTextCachePricingRules = []providerTextCachePricingRule{
 
 	// Zhipu publishes context cache read pricing for the GLM text models below.
 	{Provider: "zhipu", Model: "glm-5.2", Condition: "mode=standard", CacheReadPrice: 0.002, SourceURL: providerTextCachePricingZhipuURL},
+	{Provider: "zhipu", Model: "glm-5.4", Condition: "mode=standard", CacheReadPrice: 0.002, SourceURL: "https://docs.bigmodel.cn/cn/guide/start/pricing"},
 }
 
 func upsertProviderTextCachePricingComponentsWithDB(db *gorm.DB) error {

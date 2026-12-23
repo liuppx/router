@@ -2578,6 +2578,13 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "migrate the historical Qwen provider ID to the canonical Bailian ID",
 			Up:          migrateQwenProviderToBailianWithDB,
 		},
+		{
+			Version:     "202612231200_refresh_zhipu_deepseek_catalog",
+			Description: "add Zhipu GLM-5.4 pricing and refresh DeepSeek model versions and peak pricing",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "zhipu", "deepseek")
+			},
+		},
 	}
 }
 

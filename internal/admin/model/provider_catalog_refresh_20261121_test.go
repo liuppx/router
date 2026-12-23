@@ -20,7 +20,7 @@ func TestProviderCatalogRefresh20261121AddsOfficialModelsAndUpdatesLifecycle(t *
 		{"bailian", "qwen3.5-omni-plus", ProviderModelStatusActive, false, 0.007, 0.04, ProviderPriceUnitPer1KTokens},
 		{"bailian", "qwen3.7-text-embedding-flash", ProviderModelStatusActive, false, 0.000125, 0, ProviderPriceUnitPer1KTokens},
 		{"bailian", "qwen-audio-3.1-realtime-plus", ProviderModelStatusActive, false, 0.005, 0.04, ProviderPriceUnitPer1KTokens},
-		{"deepseek", "deepseek-v4-pro", ProviderModelStatusActive, false, 0.00132, 0.00396, ProviderPriceUnitPer1KTokens},
+		{"deepseek", "deepseek-v4-pro", ProviderModelStatusActive, false, 1.32, 3.96, ProviderPriceUnitPer1MTokens},
 		{"xai", "grok-4.20-0309-reasoning", ProviderModelStatusActive, false, 0.00125, 0.0025, ProviderPriceUnitPer1KTokens},
 		{"minimax", "MiniMax-H3-Image", ProviderModelStatusActive, false, 0, 0, ProviderPriceUnitPerImage},
 		{"minimax", "MiniMax-M2.7", ProviderModelStatusDeprecated, true, 0, 0, ProviderPriceUnitPer1KTokens},
@@ -58,7 +58,7 @@ func TestProviderCatalogRefresh20261121AddsOfficialModelsAndUpdatesLifecycle(t *
 	if got := details["bailian"]["qwen3-vl-embedding"].SupportedEndpoints; len(got) != 1 || got[0] != ChannelModelEndpointEmbeddings {
 		t.Fatalf("Qwen VL embedding endpoints=%#v, want embeddings", got)
 	}
-	if got := details["deepseek"]["deepseek-v4-pro"].PriceComponents; len(got) != 1 || got[0].Component != ProviderModelPriceComponentTextCacheRead || got[0].InputPrice != 0.000044 {
+	if got := details["deepseek"]["deepseek-v4-pro"].PriceComponents; len(got) != 1 || got[0].Component != ProviderModelPriceComponentTextCacheRead || got[0].InputPrice != 0.044 {
 		t.Fatalf("DeepSeek V4 Pro cache component=%#v", got)
 	}
 	if got := details["xai"]["grok-4.20-0309-reasoning"].PriceComponents; len(got) != 4 {

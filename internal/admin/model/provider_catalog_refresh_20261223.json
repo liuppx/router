@@ -1,0 +1,210 @@
+[
+  {
+    "Provider": "zhipu",
+    "OfficialURL": "https://docs.bigmodel.cn/cn/guide/models/glm-5.4",
+    "PricingURL": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+    "ModelDetails": [
+      {
+        "model": "glm-5.4",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision"
+        ],
+        "status": "active",
+        "description": "GLM-5.4 是智谱的旗舰多模态模型，支持文本、图像、视频和文件输入，面向长程推理与泛 Coding 任务。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ],
+        "input_price": 8,
+        "output_price": 28,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "file",
+                "image",
+                "text",
+                "video"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/responses": {
+              "input_modalities": [
+                "file",
+                "image",
+                "text",
+                "video"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/messages": {
+              "input_modalities": [
+                "file",
+                "image",
+                "text",
+                "video"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "Provider": "deepseek",
+    "OfficialURL": "https://api-docs.deepseek.com/quick_start/pricing",
+    "PricingURL": "https://api-docs.deepseek.com/quick_start/pricing",
+    "ModelDetails": [
+      {
+        "model": "deepseek-flash",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision"
+        ],
+        "status": "active",
+        "description": "DeepSeek-V4.1-Flash-1214，支持文本和图片输入、思考模式及工具调用。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/messages",
+          "/v1/responses"
+        ],
+        "input_price": 0.3,
+        "output_price": 1.2,
+        "price_unit": "per_1m_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.006,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+            "sort_order": 910
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4-pro",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "DeepSeek-V4-Pro-0813，支持文本输入、思考模式及工具调用。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/messages",
+          "/v1/responses"
+        ],
+        "input_price": 1.32,
+        "output_price": 3.96,
+        "price_unit": "per_1m_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.044,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+            "sort_order": 910
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4-flash",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision"
+        ],
+        "status": "deprecated",
+        "description": "已退役的兼容模型名，请求由 DeepSeek-V4.1-Flash-1214 处理，并按 Flash 费率计价。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/messages"
+        ],
+        "input_price": 0.3,
+        "output_price": 1.2,
+        "price_unit": "per_1m_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.006,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+            "sort_order": 910
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4-flash-vision-exp",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision"
+        ],
+        "status": "deprecated",
+        "description": "已退役的兼容模型名，请求由 DeepSeek-V4.1-Flash-1214 处理，并按 Flash 费率计价。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/messages"
+        ],
+        "input_price": 0.3,
+        "output_price": 1.2,
+        "price_unit": "per_1m_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.006,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+            "sort_order": 910
+          }
+        ]
+      }
+    ]
+  }
+]

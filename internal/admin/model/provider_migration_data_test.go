@@ -1460,9 +1460,9 @@ func TestBuildProviderMigrationSeeds_OfficialPricingBackfillForPreviouslyUnprice
 			"grok-2-image-1212": {modelType: ProviderModelTypeImage, input: 0.07, priceUnit: ProviderPriceUnitPerImage, currency: ProviderPriceCurrencyUSD},
 		},
 		"deepseek": {
-			"deepseek-flash":    {modelType: ProviderModelTypeText, input: 0.0003, output: 0.0012, priceUnit: ProviderPriceUnitPer1KTokens, currency: ProviderPriceCurrencyUSD},
-			"deepseek-v4-flash": {modelType: ProviderModelTypeText, input: 0.0003, output: 0.0012, priceUnit: ProviderPriceUnitPer1KTokens, currency: ProviderPriceCurrencyUSD},
-			"deepseek-v4-pro":   {modelType: ProviderModelTypeText, input: 0.00132, output: 0.00396, priceUnit: ProviderPriceUnitPer1KTokens, currency: ProviderPriceCurrencyUSD},
+			"deepseek-flash":    {modelType: ProviderModelTypeText, input: 0.3, output: 1.2, priceUnit: ProviderPriceUnitPer1MTokens, currency: ProviderPriceCurrencyUSD},
+			"deepseek-v4-flash": {modelType: ProviderModelTypeText, input: 0.3, output: 1.2, priceUnit: ProviderPriceUnitPer1MTokens, currency: ProviderPriceCurrencyUSD},
+			"deepseek-v4-pro":   {modelType: ProviderModelTypeText, input: 1.32, output: 3.96, priceUnit: ProviderPriceUnitPer1MTokens, currency: ProviderPriceCurrencyUSD},
 			"deepseek-chat":     {modelType: ProviderModelTypeText, input: 0.0003, output: 0.0012, priceUnit: ProviderPriceUnitPer1KTokens, currency: ProviderPriceCurrencyUSD},
 			"deepseek-reasoner": {modelType: ProviderModelTypeText, input: 0.0003, output: 0.0012, priceUnit: ProviderPriceUnitPer1KTokens, currency: ProviderPriceCurrencyUSD},
 		},
@@ -1740,6 +1740,16 @@ func TestBuildProviderMigrationSeeds_ZhipuClaudeCompatibleModelsExposeMessagesEn
 			continue
 		}
 		for _, detail := range seed.ModelDetails {
+			if detail.Model == "glm-5.4" {
+				if !slices.Equal(detail.SupportedEndpoints, []string{
+					ChannelModelEndpointChat,
+					ChannelModelEndpointResponses,
+					ChannelModelEndpointMessages,
+				}) {
+					t.Fatalf("%s supported_endpoints=%#v, want [chat responses messages]", detail.Model, detail.SupportedEndpoints)
+				}
+				continue
+			}
 			if providerModelEndpointsContain(detail.SupportedEndpoints, ChannelModelEndpointResponses) {
 				t.Fatalf("%s supported_endpoints=%#v, zhipu should not expose responses endpoint", detail.Model, detail.SupportedEndpoints)
 			}
