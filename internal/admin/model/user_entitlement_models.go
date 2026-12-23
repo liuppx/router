@@ -225,8 +225,8 @@ func providerLabel(provider string) string {
 		return "Google"
 	case "deepseek":
 		return "DeepSeek"
-	case "qwen":
-		return "QianWen"
+	case "bailian":
+		return "BaiLian"
 	case "zhipu":
 		return "ZhiPu"
 	case "volcengine":

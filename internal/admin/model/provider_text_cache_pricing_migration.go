@@ -77,17 +77,17 @@ var providerTextCachePricingRules = []providerTextCachePricingRule{
 	// non-tiered Qwen text models currently present in the catalog. Tiered Qwen
 	// rows are expressed explicitly by prompt token range. Explicit cache writes
 	// are priced at 125% of the matched regular input price.
-	{Provider: "qwen", Model: "qwen3.7-max", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
-	{Provider: "qwen", Model: "qwen3.7-plus", Condition: "mode=standard;prompt_tokens_lte=256000", CacheReadPrice: 0.0004, CacheWritePrice: 0.0025, SourceURL: providerTextCachePricingQwenURL},
-	{Provider: "qwen", Model: "qwen3.7-plus", Condition: "mode=standard;prompt_tokens_gt=256000;prompt_tokens_lte=1000000", CacheReadPrice: 0.0012, CacheWritePrice: 0.0075, SourceURL: providerTextCachePricingQwenURL},
-	{Provider: "qwen", Model: "qwen3.6-plus", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
-	{Provider: "qwen", Model: "qwen3.6-flash", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
-	{Provider: "qwen", Model: "qwen3.5-plus", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
-	{Provider: "qwen", Model: "qwen3.5-flash", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
-	{Provider: "qwen", Model: "qwen3-max", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
-	{Provider: "qwen", Model: "qwen3-max-2026-01-23", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
-	{Provider: "qwen", Model: "qwen3-coder-next", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
-	{Provider: "qwen", Model: "qwen3-coder-plus", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3.7-max", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3.7-plus", Condition: "mode=standard;prompt_tokens_lte=256000", CacheReadPrice: 0.0004, CacheWritePrice: 0.0025, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3.7-plus", Condition: "mode=standard;prompt_tokens_gt=256000;prompt_tokens_lte=1000000", CacheReadPrice: 0.0012, CacheWritePrice: 0.0075, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3.6-plus", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3.6-flash", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3.5-plus", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3.5-flash", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3-max", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3-max-2026-01-23", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3-coder-next", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
+	{Provider: "bailian", Model: "qwen3-coder-plus", CacheReadRate: 0.2, CacheWriteRate: 1.25, SourceURL: providerTextCachePricingQwenURL},
 
 	// Keep history for retired DeepSeek IDs. Supported IDs have explicit
 	// cache-hit prices in the catalog refresh.

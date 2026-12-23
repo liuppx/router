@@ -38,7 +38,7 @@ func refreshQwenChinaPricingWithDB(db *gorm.DB) error {
 		},
 	})
 	if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "provider"}, {Name: "model"}}, DoUpdates: clause.AssignmentColumns([]string{"tags", "supported_endpoints", "specification", "input_price", "output_price", "price_unit", "currency", "source", "updated_at"})}).Create(&ProviderModel{
-		Provider: "qwen", Model: "qwen3-asr-flash-filetrans", Tags: fileTranscriptionTags,
+		Provider: "bailian", Model: "qwen3-asr-flash-filetrans", Tags: fileTranscriptionTags,
 		SupportedEndpoints: string(fileTranscriptionEndpoints), Specification: string(fileTranscriptionSpec), InputPrice: 0.00022, PriceUnit: ProviderPriceUnitPerSecond,
 		Currency: "CNY", Source: "migration", UpdatedAt: helper.GetTimestamp(),
 	}).Error; err != nil {
@@ -54,15 +54,15 @@ func refreshQwenChinaPricingWithDB(db *gorm.DB) error {
 		{model: "qwen3.5-omni-flash", textIn: 0.0022, textOut: 0.0133, audioIn: 0.018, audioOut: 0.072},
 	} {
 		if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "provider"}, {Name: "model"}}, DoUpdates: clause.AssignmentColumns([]string{"tags", "supported_endpoints", "input_price", "output_price", "price_unit", "currency", "source", "updated_at"})}).Create(&ProviderModel{
-			Provider: "qwen", Model: omni.model, Tags: omniTags, SupportedEndpoints: string(omniEndpoints),
+			Provider: "bailian", Model: omni.model, Tags: omniTags, SupportedEndpoints: string(omniEndpoints),
 			InputPrice: omni.textIn, OutputPrice: omni.textOut, PriceUnit: ProviderPriceUnitPer1KTokens,
 			Currency: "CNY", Source: "migration", UpdatedAt: helper.GetTimestamp(),
 		}).Error; err != nil {
 			return err
 		}
 		for _, component := range []ProviderModelPriceComponent{
-			{Provider: "qwen", Model: omni.model, Component: ProviderModelPriceComponentRealtimeText, InputPrice: omni.textIn, OutputPrice: omni.textOut, PriceUnit: ProviderPriceUnitPer1KTokens, Currency: "CNY", Source: "migration", SourceURL: sourceURL, SortOrder: 10, UpdatedAt: helper.GetTimestamp()},
-			{Provider: "qwen", Model: omni.model, Component: ProviderModelPriceComponentRealtimeAudio, InputPrice: omni.audioIn, OutputPrice: omni.audioOut, PriceUnit: ProviderPriceUnitPer1KTokens, Currency: "CNY", Source: "migration", SourceURL: sourceURL, SortOrder: 20, UpdatedAt: helper.GetTimestamp()},
+			{Provider: "bailian", Model: omni.model, Component: ProviderModelPriceComponentRealtimeText, InputPrice: omni.textIn, OutputPrice: omni.textOut, PriceUnit: ProviderPriceUnitPer1KTokens, Currency: "CNY", Source: "migration", SourceURL: sourceURL, SortOrder: 10, UpdatedAt: helper.GetTimestamp()},
+			{Provider: "bailian", Model: omni.model, Component: ProviderModelPriceComponentRealtimeAudio, InputPrice: omni.audioIn, OutputPrice: omni.audioOut, PriceUnit: ProviderPriceUnitPer1KTokens, Currency: "CNY", Source: "migration", SourceURL: sourceURL, SortOrder: 20, UpdatedAt: helper.GetTimestamp()},
 		} {
 			if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "provider"}, {Name: "model"}, {Name: "component"}, {Name: "condition"}}, DoUpdates: clause.AssignmentColumns([]string{"input_price", "output_price", "price_unit", "currency", "source", "source_url", "sort_order", "updated_at"})}).Create(&component).Error; err != nil {
 				return err
@@ -86,7 +86,7 @@ func refreshQwenChinaPricingWithDB(db *gorm.DB) error {
 	}
 	for _, row := range rows {
 		component := ProviderModelPriceComponent{
-			Provider: "qwen", Model: row.model, Component: row.component,
+			Provider: "bailian", Model: row.model, Component: row.component,
 			InputPrice: row.input, OutputPrice: row.output, PriceUnit: row.unit,
 			Currency: "CNY", Source: "migration", SourceURL: sourceURL,
 			SortOrder: 10, UpdatedAt: helper.GetTimestamp(),
@@ -98,7 +98,7 @@ func refreshQwenChinaPricingWithDB(db *gorm.DB) error {
 	// File-transfer models are file inputs, not vision models. Apply the tag only
 	// when a provider catalog row already exists; catalog insertion is separate.
 	var models []ProviderModel
-	if err := db.Where("provider = ? AND (model LIKE ? OR model LIKE ?)", "qwen", "%filetrans%", "%file-trans%").Find(&models).Error; err != nil {
+	if err := db.Where("provider = ? AND (model LIKE ? OR model LIKE ?)", "bailian", "%filetrans%", "%file-trans%").Find(&models).Error; err != nil {
 		return err
 	}
 	for _, model := range models {
@@ -123,7 +123,7 @@ func refreshQwenChinaPricingWithDB(db *gorm.DB) error {
 		{model: "qwen3-vl-8b-instruct", input: 0.5, output: 2, tags: []string{ProviderModelTagVision, ProviderModelTagToolCalling}},
 	} {
 		if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "provider"}, {Name: "model"}}, DoUpdates: clause.AssignmentColumns([]string{"tags", "supported_endpoints", "input_price", "output_price", "price_unit", "currency", "source", "updated_at"})}).Create(&ProviderModel{
-			Provider: "qwen", Model: vl.model, Tags: strings.Join(NormalizeProviderModelTags(append([]string{ProviderModelTagText}, vl.tags...)), ","), SupportedEndpoints: string(vlEndpoints),
+			Provider: "bailian", Model: vl.model, Tags: strings.Join(NormalizeProviderModelTags(append([]string{ProviderModelTagText}, vl.tags...)), ","), SupportedEndpoints: string(vlEndpoints),
 			InputPrice: vl.input, OutputPrice: vl.output, PriceUnit: ProviderPriceUnitPer1KTokens, Currency: "CNY", Source: "migration", UpdatedAt: helper.GetTimestamp(),
 		}).Error; err != nil {
 			return err
@@ -156,7 +156,7 @@ func refreshQwenChinaPricingWithDB(db *gorm.DB) error {
 			endpoints, _ = json.Marshal([]string{audio.endpoint})
 		}
 		if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "provider"}, {Name: "model"}}, DoUpdates: clause.AssignmentColumns([]string{"tags", "supported_endpoints", "input_price", "output_price", "price_unit", "currency", "source", "updated_at"})}).Create(&ProviderModel{
-			Provider: "qwen", Model: audio.model, Tags: strings.Join(NormalizeProviderModelTags(audio.tags), ","), SupportedEndpoints: string(endpoints),
+			Provider: "bailian", Model: audio.model, Tags: strings.Join(NormalizeProviderModelTags(audio.tags), ","), SupportedEndpoints: string(endpoints),
 			InputPrice: audio.input, OutputPrice: audio.output, PriceUnit: audio.unit, Currency: "CNY", Source: "migration", UpdatedAt: helper.GetTimestamp(),
 		}).Error; err != nil {
 			return err
@@ -172,7 +172,7 @@ func refreshQwenChinaPricingWithDB(db *gorm.DB) error {
 		{model: "qwen-image-edit", price: 0.3},
 	} {
 		if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "provider"}, {Name: "model"}}, DoUpdates: clause.AssignmentColumns([]string{"tags", "supported_endpoints", "input_price", "output_price", "price_unit", "currency", "source", "updated_at"})}).Create(&ProviderModel{
-			Provider: "qwen", Model: image.model, Tags: strings.Join(NormalizeProviderModelTags([]string{ProviderModelTagImage}), ","), SupportedEndpoints: string(imageEndpoints),
+			Provider: "bailian", Model: image.model, Tags: strings.Join(NormalizeProviderModelTags([]string{ProviderModelTagImage}), ","), SupportedEndpoints: string(imageEndpoints),
 			InputPrice: image.price, PriceUnit: ProviderPriceUnitPerImage, Currency: "CNY", Source: "migration", UpdatedAt: helper.GetTimestamp(),
 		}).Error; err != nil {
 			return err
@@ -187,7 +187,7 @@ func refreshQwenChinaPricingWithDB(db *gorm.DB) error {
 		{model: "qwen3-vl-embedding", input: 0.0007, output: 0.0018},
 	} {
 		if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "provider"}, {Name: "model"}}, DoUpdates: clause.AssignmentColumns([]string{"tags", "supported_endpoints", "input_price", "output_price", "price_unit", "currency", "source", "updated_at"})}).Create(&ProviderModel{
-			Provider: "qwen", Model: embedding.model, Tags: ProviderModelTagEmbedding, SupportedEndpoints: string(embeddingEndpoints),
+			Provider: "bailian", Model: embedding.model, Tags: ProviderModelTagEmbedding, SupportedEndpoints: string(embeddingEndpoints),
 			InputPrice: embedding.input, OutputPrice: embedding.output, PriceUnit: ProviderPriceUnitPer1KTokens, Currency: "CNY", Source: "migration", UpdatedAt: helper.GetTimestamp(),
 		}).Error; err != nil {
 			return err
@@ -202,7 +202,7 @@ func refreshQwenChinaPricingWithDB(db *gorm.DB) error {
 		{model: "qwen3-rerank", input: 0.0005},
 	} {
 		if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "provider"}, {Name: "model"}}, DoUpdates: clause.AssignmentColumns([]string{"tags", "supported_endpoints", "input_price", "output_price", "price_unit", "currency", "source", "updated_at"})}).Create(&ProviderModel{
-			Provider: "qwen", Model: rerank.model, Tags: ProviderModelTagText, SupportedEndpoints: string(rerankEndpoints),
+			Provider: "bailian", Model: rerank.model, Tags: ProviderModelTagText, SupportedEndpoints: string(rerankEndpoints),
 			InputPrice: rerank.input, OutputPrice: rerank.output, PriceUnit: ProviderPriceUnitPer1KTokens, Currency: "CNY", Source: "migration", UpdatedAt: helper.GetTimestamp(),
 		}).Error; err != nil {
 			return err

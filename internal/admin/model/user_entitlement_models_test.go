@@ -76,7 +76,7 @@ func seedEntitlementGroup(t *testing.T, db *gorm.DB, id string, name string, mod
 				case "glm-5.2":
 					return "zhipu"
 				case "qwen-plus":
-					return "qwen"
+					return "bailian"
 				case "deepseek-chat":
 					return "deepseek"
 				default:
@@ -196,11 +196,11 @@ func TestBuildUserEntitlementModelsMergesPackageTopupAndRedemption(t *testing.T)
 	if got := itemsByModel["glm-5.2"].ProviderLabel; got != "ZhiPu" {
 		t.Fatalf("glm-5.2 provider_label=%q, want ZhiPu", got)
 	}
-	if got := itemsByModel["qwen-plus"].Provider; got != "qwen" {
-		t.Fatalf("qwen-plus provider=%q, want qwen", got)
+	if got := itemsByModel["qwen-plus"].Provider; got != "bailian" {
+		t.Fatalf("qwen-plus provider=%q, want bailian", got)
 	}
-	if got := itemsByModel["qwen-plus"].ProviderLabel; got != "QianWen" {
-		t.Fatalf("qwen-plus provider_label=%q, want QianWen", got)
+	if got := itemsByModel["qwen-plus"].ProviderLabel; got != "BaiLian" {
+		t.Fatalf("qwen-plus provider_label=%q, want BaiLian", got)
 	}
 
 	groupID, source, err := ResolveUserEntitlementGroupForModelWithDB(context.Background(), db, "user-1", "qwen-plus")

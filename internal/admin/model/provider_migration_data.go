@@ -3,7 +3,7 @@ package model
 import "strings"
 
 func normalizeProviderMigrationSeedModelDetails(provider string, details []ProviderModelDetail, now int64) []ProviderModelDetail {
-	normalizedProvider := strings.TrimSpace(strings.ToLower(provider))
+	normalizedProvider := NormalizeGroupModelProviderValue(provider)
 	cloned := make([]ProviderModelDetail, 0, len(details))
 	for _, detail := range details {
 		next := detail
@@ -108,7 +108,7 @@ func providerModelAllowsReasoningOnlyTags(provider string, modelName string) boo
 
 func explicitProviderModelSupportedEndpoints(provider string, modelType string, modelName string, current []string) ([]string, bool) {
 	switch provider {
-	case "qwen":
+	case "bailian":
 		return qwenProviderSupportedEndpoints(modelType, modelName, current)
 	case "zhipu":
 		return zhipuProviderSupportedEndpoints(modelType, modelName, current)
@@ -197,7 +197,7 @@ func zhipuProviderSupportedEndpoints(modelType string, modelName string, current
 }
 
 func DefaultProviderModelSupportedEndpoints(provider string, modelType string, modelName string) []string {
-	normalizedProvider := strings.TrimSpace(strings.ToLower(provider))
+	normalizedProvider := NormalizeGroupModelProviderValue(provider)
 	normalizedModelName := strings.TrimSpace(strings.ToLower(modelName))
 	if explicitEndpoints, handled := explicitProviderModelSupportedEndpoints(normalizedProvider, modelType, modelName, nil); handled {
 		return explicitEndpoints

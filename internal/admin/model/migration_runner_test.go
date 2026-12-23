@@ -92,6 +92,28 @@ func TestMainVersionedMigrationsExposeCurrentCatalog(t *testing.T) {
 	}
 }
 
+func TestBaiLianProviderRenameMigrationIsRegisteredForMainAndLog(t *testing.T) {
+	const version = "202612231000_rename_qwen_provider_to_bailian"
+	for _, migrationSet := range []struct {
+		scope      string
+		migrations []versionedMigration
+	}{
+		{scope: migrationScopeMain, migrations: mainVersionedMigrations()},
+		{scope: migrationScopeLog, migrations: logVersionedMigrations()},
+	} {
+		found := false
+		for _, migration := range migrationSet.migrations {
+			if migration.Version == version {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("BaiLian provider rename migration is not registered for %s database", migrationSet.scope)
+		}
+	}
+}
+
 func TestChannelProviderUsageReportsMigrationCreatesTables(t *testing.T) {
 	db := newProviderMigrationTestDB(t)
 	var target *versionedMigration

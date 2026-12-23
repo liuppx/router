@@ -16,20 +16,20 @@ func TestUnifyQwenPricingToCNYWithDB(t *testing.T) {
 		t.Fatalf("auto migrate: %v", err)
 	}
 
-	if err := db.Create(&Provider{Id: "qwen", Name: "QianWen"}).Error; err != nil {
+	if err := db.Create(&Provider{Id: "bailian", Name: "BaiLian"}).Error; err != nil {
 		t.Fatalf("seed provider: %v", err)
 	}
 	// USD models with stray international source URLs, plus an already-CNY model.
 	seeds := []ProviderModel{
-		{Provider: "qwen", Model: "qwen3.8-max", Currency: ProviderPriceCurrencyUSD, InputPrice: 0.00165, OutputPrice: 0.004951, PriceUnit: ProviderPriceUnitPer1KTokens, SourceURL: "https://www.alibabacloud.com/help/en/model-studio/model-pricing"},
-		{Provider: "qwen", Model: "qwen3.8-flash", Currency: ProviderPriceCurrencyUSD, InputPrice: 0.00015, OutputPrice: 0.00047, PriceUnit: ProviderPriceUnitPer1KTokens, SourceURL: "https://www.alibabacloud.com/help/en/model-studio/model-pricing"},
-		{Provider: "qwen", Model: "qwen-image-3.0-pro", Currency: ProviderPriceCurrencyUSD, InputPrice: 0.04, PriceUnit: ProviderPriceUnitPerImage, SourceURL: "https://www.alibabacloud.com/help/en/model-studio/model-pricing"},
-		{Provider: "qwen", Model: "qwen3.7-max", Currency: ProviderPriceCurrencyCNY, InputPrice: 0.012, OutputPrice: 0.036, PriceUnit: ProviderPriceUnitPer1KTokens, SourceURL: "https://help.aliyun.com/zh/model-studio/model-pricing"},
+		{Provider: "bailian", Model: "qwen3.8-max", Currency: ProviderPriceCurrencyUSD, InputPrice: 0.00165, OutputPrice: 0.004951, PriceUnit: ProviderPriceUnitPer1KTokens, SourceURL: "https://www.alibabacloud.com/help/en/model-studio/model-pricing"},
+		{Provider: "bailian", Model: "qwen3.8-flash", Currency: ProviderPriceCurrencyUSD, InputPrice: 0.00015, OutputPrice: 0.00047, PriceUnit: ProviderPriceUnitPer1KTokens, SourceURL: "https://www.alibabacloud.com/help/en/model-studio/model-pricing"},
+		{Provider: "bailian", Model: "qwen-image-3.0-pro", Currency: ProviderPriceCurrencyUSD, InputPrice: 0.04, PriceUnit: ProviderPriceUnitPerImage, SourceURL: "https://www.alibabacloud.com/help/en/model-studio/model-pricing"},
+		{Provider: "bailian", Model: "qwen3.7-max", Currency: ProviderPriceCurrencyCNY, InputPrice: 0.012, OutputPrice: 0.036, PriceUnit: ProviderPriceUnitPer1KTokens, SourceURL: "https://help.aliyun.com/zh/model-studio/model-pricing"},
 	}
 	if err := db.Create(&seeds).Error; err != nil {
 		t.Fatalf("seed models: %v", err)
 	}
-	if err := db.Create(&ProviderModelPriceComponent{Provider: "qwen", Model: "qwen3.7-max", Component: "text", Currency: ProviderPriceCurrencyUSD, SourceURL: "https://www.alibabacloud.com/help/en/model-studio/model-pricing"}).Error; err != nil {
+	if err := db.Create(&ProviderModelPriceComponent{Provider: "bailian", Model: "qwen3.7-max", Component: "text", Currency: ProviderPriceCurrencyUSD, SourceURL: "https://www.alibabacloud.com/help/en/model-studio/model-pricing"}).Error; err != nil {
 		t.Fatalf("seed component: %v", err)
 	}
 
@@ -42,7 +42,7 @@ func TestUnifyQwenPricingToCNYWithDB(t *testing.T) {
 
 	// Provider-level pricing_url is set.
 	var provider Provider
-	if err := db.First(&provider, "id = ?", "qwen").Error; err != nil {
+	if err := db.First(&provider, "id = ?", "bailian").Error; err != nil {
 		t.Fatalf("load provider: %v", err)
 	}
 	if provider.PricingURL != qwenPricingURLChina {
@@ -51,7 +51,7 @@ func TestUnifyQwenPricingToCNYWithDB(t *testing.T) {
 
 	loadModel := func(name string) ProviderModel {
 		var row ProviderModel
-		if err := db.Where("provider = ? AND model = ?", "qwen", name).First(&row).Error; err != nil {
+		if err := db.Where("provider = ? AND model = ?", "bailian", name).First(&row).Error; err != nil {
 			t.Fatalf("load %s: %v", name, err)
 		}
 		return row
@@ -87,7 +87,7 @@ func TestUnifyQwenPricingToCNYWithDB(t *testing.T) {
 
 	// Component source_url cleared and CNY.
 	var comp ProviderModelPriceComponent
-	if err := db.Where("provider = ? AND model = ? AND component = ?", "qwen", "qwen3.7-max", "text").First(&comp).Error; err != nil {
+	if err := db.Where("provider = ? AND model = ? AND component = ?", "bailian", "qwen3.7-max", "text").First(&comp).Error; err != nil {
 		t.Fatalf("load component: %v", err)
 	}
 	if comp.SourceURL != "" || comp.Currency != ProviderPriceCurrencyCNY {

@@ -1,9 +1,13 @@
 package model
 
-import "strings"
+import (
+	"strings"
+
+	commonutils "github.com/yeying-community/router/common/utils"
+)
 
 func defaultProviderModelDescription(provider string, modelName string, modelType string) string {
-	provider = strings.TrimSpace(strings.ToLower(provider))
+	provider = commonutils.NormalizeProvider(provider)
 	modelName = strings.TrimSpace(strings.ToLower(modelName))
 	switch provider {
 	case "openai":
@@ -16,7 +20,7 @@ func defaultProviderModelDescription(provider string, modelName string, modelTyp
 		return deepSeekProviderModelDescription(modelName)
 	case "xai":
 		return xAIProviderModelDescription(modelName)
-	case "qwen":
+	case "bailian":
 		return qwenProviderModelDescription(modelName)
 	case "mistral":
 		return mistralProviderModelDescription(modelName)

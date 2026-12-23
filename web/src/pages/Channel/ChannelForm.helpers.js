@@ -1399,10 +1399,12 @@ const normalizeProviderIdentifier = (value) => {
     case 'commandr':
       return 'cohere';
     case 'qwen':
+    case 'qianwen':
     case 'qwq':
     case 'qvq':
     case '千问':
-      return 'qwen';
+    case '通义千问':
+      return 'bailian';
     case 'zhipu':
     case 'glm':
     case '智谱':
@@ -1503,7 +1505,7 @@ const resolveProviderIdentifierFromModelName = (modelName) => {
     lower.startsWith('qwq-') ||
     lower.startsWith('qvq-')
   ) {
-    return 'qwen';
+    return 'bailian';
   }
   if (
     lower.startsWith('glm-') ||

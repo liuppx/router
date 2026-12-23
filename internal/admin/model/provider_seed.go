@@ -28,11 +28,28 @@ func replaceProviderMigrationSeedsWithDB(db *gorm.DB) error {
 }
 
 func upsertProviderMigrationProvidersWithDB(db *gorm.DB, providers ...string) error {
-	normalizedProviders := normalizeTrimmedValuesPreserveOrder(providers)
+	normalizedProviders := normalizeProviderIDsPreserveOrder(providers)
 	if len(normalizedProviders) == 0 {
 		return fmt.Errorf("at least one provider is required")
 	}
 	return upsertProviderMigrationSeedsWithDB(db, normalizedProviders)
+}
+
+func normalizeProviderIDsPreserveOrder(values []string) []string {
+	result := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		provider := NormalizeGroupModelProviderValue(value)
+		if provider == "" {
+			continue
+		}
+		if _, exists := seen[provider]; exists {
+			continue
+		}
+		seen[provider] = struct{}{}
+		result = append(result, provider)
+	}
+	return result
 }
 
 func replaceProviderSeedsToTable(db *gorm.DB, seeds []ProviderSeed) error {
@@ -54,7 +71,7 @@ func replaceProviderSeedsToTable(db *gorm.DB, seeds []ProviderSeed) error {
 		existingCreatedAtByProvider[provider] = row.CreatedAt
 	}
 	for _, seed := range seeds {
-		provider := strings.TrimSpace(strings.ToLower(seed.Provider))
+		provider := NormalizeGroupModelProviderValue(seed.Provider)
 		if provider == "" {
 			continue
 		}
@@ -142,7 +159,7 @@ func upsertProviderMigrationSeedsWithDB(db *gorm.DB, providers []string) error {
 		existingCreatedAtByProvider[provider] = row.CreatedAt
 	}
 	for _, seed := range seeds {
-		provider := strings.TrimSpace(strings.ToLower(seed.Provider))
+		provider := NormalizeGroupModelProviderValue(seed.Provider)
 		if provider == "" {
 			continue
 		}
@@ -298,7 +315,7 @@ func loadSelectedProviderMigrationSeeds(now int64, providers []string) ([]Provid
 	}
 	seedByProvider := make(map[string]ProviderSeed, len(allSeeds))
 	for _, seed := range allSeeds {
-		provider := strings.TrimSpace(strings.ToLower(seed.Provider))
+		provider := NormalizeGroupModelProviderValue(seed.Provider)
 		if provider == "" {
 			continue
 		}
@@ -306,7 +323,7 @@ func loadSelectedProviderMigrationSeeds(now int64, providers []string) ([]Provid
 	}
 	selected := make([]ProviderSeed, 0, len(providers))
 	for _, rawProvider := range providers {
-		provider := strings.TrimSpace(strings.ToLower(rawProvider))
+		provider := NormalizeGroupModelProviderValue(rawProvider)
 		if provider == "" {
 			continue
 		}

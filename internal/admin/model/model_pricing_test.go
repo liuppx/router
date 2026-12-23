@@ -136,7 +136,7 @@ func TestResolveChannelModelPricingUsesVolcengineOfficialModelID(t *testing.T) {
 
 func TestResolveChannelModelPricingUsesCanonicalProviderModelForSnapshotUpstream(t *testing.T) {
 	providerEntry := providerModelPricingEntry{
-		Provider: "qwen",
+		Provider: "bailian",
 		Detail: ProviderModelDetail{
 			Model:       "qwen3.7-max",
 			Type:        ProviderModelTypeText,
@@ -148,7 +148,7 @@ func TestResolveChannelModelPricingUsesCanonicalProviderModelForSnapshotUpstream
 	}
 	restore := setModelPricingIndexForTest(providerModelPricingIndex{
 		byProviderAndModel: map[string]providerModelPricingEntry{
-			"qwen:qwen3.7-max": providerEntry,
+			"bailian:qwen3.7-max": providerEntry,
 		},
 		byModel: map[string][]providerModelPricingEntry{
 			"qwen3.7-max": {providerEntry},
@@ -170,8 +170,8 @@ func TestResolveChannelModelPricingUsesCanonicalProviderModelForSnapshotUpstream
 	if err != nil {
 		t.Fatalf("ResolveChannelModelPricing returned error: %v", err)
 	}
-	if pricing.Provider != "qwen" {
-		t.Fatalf("expected qwen provider, got %q", pricing.Provider)
+	if pricing.Provider != "bailian" {
+		t.Fatalf("expected bailian provider, got %q", pricing.Provider)
 	}
 	if pricing.Model != "qwen3.7-max-2026-05-20" {
 		t.Fatalf("expected snapshot request model to be preserved, got %q", pricing.Model)
@@ -192,7 +192,7 @@ func TestResolveChannelModelPricingUsesCanonicalProviderModelForSnapshotUpstream
 
 func TestResolveChannelModelPricingPrefersSnapshotProviderModelWhenConfigured(t *testing.T) {
 	canonicalEntry := providerModelPricingEntry{
-		Provider: "qwen",
+		Provider: "bailian",
 		Detail: ProviderModelDetail{
 			Model:       "qwen3.7-max",
 			Type:        ProviderModelTypeText,
@@ -203,7 +203,7 @@ func TestResolveChannelModelPricingPrefersSnapshotProviderModelWhenConfigured(t 
 		},
 	}
 	snapshotEntry := providerModelPricingEntry{
-		Provider: "qwen",
+		Provider: "bailian",
 		Detail: ProviderModelDetail{
 			Model:       "qwen3.7-max-2026-05-20",
 			Type:        ProviderModelTypeText,
@@ -215,8 +215,8 @@ func TestResolveChannelModelPricingPrefersSnapshotProviderModelWhenConfigured(t 
 	}
 	restore := setModelPricingIndexForTest(providerModelPricingIndex{
 		byProviderAndModel: map[string]providerModelPricingEntry{
-			"qwen:qwen3.7-max":            canonicalEntry,
-			"qwen:qwen3.7-max-2026-05-20": snapshotEntry,
+			"bailian:qwen3.7-max":            canonicalEntry,
+			"bailian:qwen3.7-max-2026-05-20": snapshotEntry,
 		},
 		byModel: map[string][]providerModelPricingEntry{
 			"qwen3.7-max":            {canonicalEntry},

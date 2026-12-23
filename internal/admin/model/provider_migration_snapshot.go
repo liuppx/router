@@ -114,7 +114,7 @@ func mergeProviderMigrationSeedSets(seedSets ...[]ProviderSeed) []ProviderSeed {
 
 	for _, seeds := range seedSets {
 		for _, rawSeed := range seeds {
-			provider := strings.TrimSpace(strings.ToLower(rawSeed.Provider))
+			provider := NormalizeGroupModelProviderValue(rawSeed.Provider)
 			if provider == "" {
 				continue
 			}

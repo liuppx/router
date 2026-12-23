@@ -16,10 +16,10 @@ func TestProviderCatalogRefresh20261121AddsOfficialModelsAndUpdatesLifecycle(t *
 		{"openai", "gpt-image-2.6-sunburst", ProviderModelStatusActive, false, 0.008, 0.03, ProviderPriceUnitPer1KTokens},
 		{"openai", "gpt-live-1.1", ProviderModelStatusActive, false, 0.05, 0.02, ProviderPriceUnitPerMinute},
 		{"anthropic", "claude-fable-5-2", ProviderModelStatusActive, false, 0.008, 0.04, ProviderPriceUnitPer1KTokens},
-		{"qwen", "qwen4-max", ProviderModelStatusActive, false, 0.01, 0.03, ProviderPriceUnitPer1KTokens},
-		{"qwen", "qwen3.5-omni-plus", ProviderModelStatusActive, false, 0.007, 0.04, ProviderPriceUnitPer1KTokens},
-		{"qwen", "qwen3.7-text-embedding-flash", ProviderModelStatusActive, false, 0.000125, 0, ProviderPriceUnitPer1KTokens},
-		{"qwen", "qwen-audio-3.1-realtime-plus", ProviderModelStatusActive, false, 0.005, 0.04, ProviderPriceUnitPer1KTokens},
+		{"bailian", "qwen4-max", ProviderModelStatusActive, false, 0.01, 0.03, ProviderPriceUnitPer1KTokens},
+		{"bailian", "qwen3.5-omni-plus", ProviderModelStatusActive, false, 0.007, 0.04, ProviderPriceUnitPer1KTokens},
+		{"bailian", "qwen3.7-text-embedding-flash", ProviderModelStatusActive, false, 0.000125, 0, ProviderPriceUnitPer1KTokens},
+		{"bailian", "qwen-audio-3.1-realtime-plus", ProviderModelStatusActive, false, 0.005, 0.04, ProviderPriceUnitPer1KTokens},
 		{"deepseek", "deepseek-v4-pro", ProviderModelStatusActive, false, 0.00132, 0.00396, ProviderPriceUnitPer1KTokens},
 		{"xai", "grok-4.20-0309-reasoning", ProviderModelStatusActive, false, 0.00125, 0.0025, ProviderPriceUnitPer1KTokens},
 		{"minimax", "MiniMax-H3-Image", ProviderModelStatusActive, false, 0, 0, ProviderPriceUnitPerImage},
@@ -52,10 +52,10 @@ func TestProviderCatalogRefresh20261121AddsOfficialModelsAndUpdatesLifecycle(t *
 	if !ProviderModelTagsContain(details["deepgram"]["flux-general-en"].Tags, ProviderModelTagNativeAdapterRequired) || len(details["deepgram"]["flux-general-en"].SupportedEndpoints) != 0 {
 		t.Fatal("Deepgram Flux models must remain catalogued without exposing unsupported Router endpoints")
 	}
-	if got := details["qwen"]["qwen-audio-3.1-tts-plus"]; len(got.SupportedEndpoints) != 0 || !ProviderModelTagsContain(got.Tags, ProviderModelTagNativeAdapterRequired) {
+	if got := details["bailian"]["qwen-audio-3.1-tts-plus"]; len(got.SupportedEndpoints) != 0 || !ProviderModelTagsContain(got.Tags, ProviderModelTagNativeAdapterRequired) {
 		t.Fatalf("Qwen proprietary Audio TTS model must remain unroutable until an adapter exists: %#v", got)
 	}
-	if got := details["qwen"]["qwen3-vl-embedding"].SupportedEndpoints; len(got) != 1 || got[0] != ChannelModelEndpointEmbeddings {
+	if got := details["bailian"]["qwen3-vl-embedding"].SupportedEndpoints; len(got) != 1 || got[0] != ChannelModelEndpointEmbeddings {
 		t.Fatalf("Qwen VL embedding endpoints=%#v, want embeddings", got)
 	}
 	if got := details["deepseek"]["deepseek-v4-pro"].PriceComponents; len(got) != 1 || got[0].Component != ProviderModelPriceComponentTextCacheRead || got[0].InputPrice != 0.000044 {
@@ -68,7 +68,7 @@ func TestProviderCatalogRefresh20261121AddsOfficialModelsAndUpdatesLifecycle(t *
 
 func TestProviderCatalogRefresh20261121UpsertIsIdempotentAndDoesNotEnableChannels(t *testing.T) {
 	db := newProviderMigrationTestDB(t)
-	providers := []string{"openai", "anthropic", "qwen", "deepseek", "minimax", "xai", "deepgram"}
+	providers := []string{"openai", "anthropic", "bailian", "deepseek", "minimax", "xai", "deepgram"}
 	if err := upsertProviderMigrationProvidersWithDB(db, providers...); err != nil {
 		t.Fatalf("first provider catalog refresh: %v", err)
 	}

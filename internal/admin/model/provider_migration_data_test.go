@@ -252,7 +252,7 @@ func TestUpsertProviderTextCachePricingComponentsWithDB(t *testing.T) {
 		t.Fatalf("create google provider model: %v", err)
 	}
 	if err := db.Create(&ProviderModel{
-		Provider:    "qwen",
+		Provider:    "bailian",
 		Model:       "qwen3.7-plus",
 		Tags:        ProviderModelTypeText,
 		InputPrice:  0.002,
@@ -428,7 +428,7 @@ func TestUpsertProviderTextCachePricingComponentsWithDB(t *testing.T) {
 	if err := db.First(
 		&qwenWrite,
 		"provider = ? AND model = ? AND component = ? AND condition = ?",
-		"qwen",
+		"bailian",
 		"qwen3.7-plus",
 		ProviderModelPriceComponentTextCacheWrite,
 		"mode=standard;prompt_tokens_gt=256000;prompt_tokens_lte=1000000",
@@ -651,7 +651,7 @@ func TestBuildProviderMigrationSeeds_TokenBasedImageModelsUseResponsesEndpoint(t
 func TestBuildProviderMigrationSeeds_QwenUsesExplicitEndpointTruthTable(t *testing.T) {
 	seeds := mustLoadProviderMigrationSeeds(t)
 	for _, seed := range seeds {
-		if seed.Provider != "qwen" {
+		if seed.Provider != "bailian" {
 			continue
 		}
 		found := map[string]bool{}
@@ -703,7 +703,7 @@ func TestBuildProviderMigrationSeeds_QwenVisionModelsExposeOfficialVisionSpecifi
 	}
 
 	for _, seed := range seeds {
-		if seed.Provider != "qwen" {
+		if seed.Provider != "bailian" {
 			continue
 		}
 		for _, detail := range seed.ModelDetails {
@@ -951,7 +951,7 @@ func TestBuildProviderMigrationSeeds_MiniMaxVisionTagsMatchOfficialModels(t *tes
 func TestBuildProviderMigrationSeeds_QwenUsesConcreteModelVersions(t *testing.T) {
 	seeds := mustLoadProviderMigrationSeeds(t)
 	for _, seed := range seeds {
-		if seed.Provider != "qwen" {
+		if seed.Provider != "bailian" {
 			continue
 		}
 		for _, detail := range seed.ModelDetails {
@@ -975,7 +975,7 @@ func TestBuildProviderMigrationSeeds_QwenIncludesRealtimeVoiceModels(t *testing.
 		"qwen3-tts-instruct-flash-realtime":    false,
 	}
 	for _, seed := range seeds {
-		if seed.Provider != "qwen" {
+		if seed.Provider != "bailian" {
 			continue
 		}
 		for _, detail := range seed.ModelDetails {
@@ -1471,7 +1471,7 @@ func TestBuildProviderMigrationSeeds_OfficialPricingBackfillForPreviouslyUnprice
 			"step-1o-audio":        {modelType: ProviderModelTypeAudio, input: 0.025, output: 0.06, priceUnit: ProviderPriceUnitPer1KTokens, currency: "CNY"},
 			"step-1x-medium":       {modelType: ProviderModelTypeImage, input: 0.1, priceUnit: ProviderPriceUnitPerImage, currency: "CNY"},
 		},
-		"qwen": {
+		"bailian": {
 			"qwen3.7-max":          {modelType: ProviderModelTypeText, input: 0.012, output: 0.036, priceUnit: ProviderPriceUnitPer1KTokens, currency: "CNY"},
 			"qwen3.6-plus":         {modelType: ProviderModelTypeText, input: 0.002, output: 0.012, priceUnit: ProviderPriceUnitPer1KTokens, currency: "CNY"},
 			"qwen3.6-flash":        {modelType: ProviderModelTypeText, input: 0.0012, output: 0.0072, priceUnit: ProviderPriceUnitPer1KTokens, currency: "CNY"},
@@ -1896,7 +1896,7 @@ func TestBuildProviderMigrationSeeds_ImageSpecificationsFromOfficialProviders(t 
 				t.Fatalf("image-01 width min=%v, want 512", spec.Parameters["width"].Min)
 			}
 		},
-		"qwen/qwen-image-2.0": func(detail ProviderModelDetail, t *testing.T) {
+		"bailian/qwen-image-2.0": func(detail ProviderModelDetail, t *testing.T) {
 			spec := detail.Specification.Endpoints[ChannelModelEndpointImages]
 			if spec.Parameters["n"].Max == nil || *spec.Parameters["n"].Max != 6 {
 				t.Fatalf("qwen-image-2.0 n max=%v, want 6", spec.Parameters["n"].Max)

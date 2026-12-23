@@ -269,7 +269,7 @@ func TestValidateChannelModelTestEndpointAgainstProviderRejectsOutsideProviderRa
 		t.Fatalf("AutoMigrate: %v", err)
 	}
 	if err := db.Create(&adminmodel.ProviderModel{
-		Provider:           "qwen",
+		Provider:           "bailian",
 		Model:              "qwen3.7-max",
 		Tags:               adminmodel.ProviderModelTypeText,
 		Status:             adminmodel.ProviderModelStatusActive,
@@ -281,7 +281,7 @@ func TestValidateChannelModelTestEndpointAgainstProviderRejectsOutsideProviderRa
 	err = validateChannelModelTestEndpointAgainstProvider(adminmodel.ChannelModel{
 		Model:         "qwen3.7-max",
 		UpstreamModel: "qwen3.7-max",
-		Provider:      "qwen",
+		Provider:      "bailian",
 		Type:          adminmodel.ProviderModelTypeText,
 		Endpoint:      adminmodel.ChannelModelEndpointResponses,
 		Endpoints: []string{
@@ -308,7 +308,7 @@ func TestValidateChannelModelTestEndpointAgainstProviderAllowsProviderEndpoint(t
 		t.Fatalf("AutoMigrate: %v", err)
 	}
 	if err := db.Create(&adminmodel.ProviderModel{
-		Provider:           "qwen",
+		Provider:           "bailian",
 		Model:              "qwen3.7-max",
 		Tags:               adminmodel.ProviderModelTypeText,
 		Status:             adminmodel.ProviderModelStatusActive,
@@ -320,7 +320,7 @@ func TestValidateChannelModelTestEndpointAgainstProviderAllowsProviderEndpoint(t
 	if err := validateChannelModelTestEndpointAgainstProvider(adminmodel.ChannelModel{
 		Model:         "qwen3.7-max",
 		UpstreamModel: "qwen3.7-max",
-		Provider:      "qwen",
+		Provider:      "bailian",
 		Type:          adminmodel.ProviderModelTypeText,
 		Endpoint:      adminmodel.ChannelModelEndpointChat,
 		Endpoints: []string{
@@ -346,7 +346,7 @@ func TestValidateChannelModelTestEndpointAgainstProviderUsesCanonicalProviderMod
 		t.Fatalf("AutoMigrate: %v", err)
 	}
 	if err := db.Create(&adminmodel.ProviderModel{
-		Provider:           "qwen",
+		Provider:           "bailian",
 		Model:              "qwen3.7-max",
 		Tags:               adminmodel.ProviderModelTypeText,
 		Status:             adminmodel.ProviderModelStatusActive,
@@ -358,7 +358,7 @@ func TestValidateChannelModelTestEndpointAgainstProviderUsesCanonicalProviderMod
 	if err := validateChannelModelTestEndpointAgainstProvider(adminmodel.ChannelModel{
 		Model:         "qwen3.7-max",
 		UpstreamModel: "qwen3.7-max-2026-05-20",
-		Provider:      "qwen",
+		Provider:      "bailian",
 		Type:          adminmodel.ProviderModelTypeText,
 		Endpoint:      adminmodel.ChannelModelEndpointChat,
 		Endpoints: []string{
@@ -384,14 +384,14 @@ func TestValidateChannelModelTestEndpointAgainstProviderPrefersSnapshotProviderM
 	}
 	for _, row := range []adminmodel.ProviderModel{
 		{
-			Provider:           "qwen",
+			Provider:           "bailian",
 			Model:              "qwen3.7-max",
 			Tags:               adminmodel.ProviderModelTypeText,
 			Status:             adminmodel.ProviderModelStatusActive,
 			SupportedEndpoints: adminmodel.ChannelModelEndpointChat,
 		},
 		{
-			Provider:           "qwen",
+			Provider:           "bailian",
 			Model:              "qwen3.7-max-2026-05-20",
 			Tags:               adminmodel.ProviderModelTypeText,
 			Status:             adminmodel.ProviderModelStatusActive,
@@ -406,7 +406,7 @@ func TestValidateChannelModelTestEndpointAgainstProviderPrefersSnapshotProviderM
 	err = validateChannelModelTestEndpointAgainstProvider(adminmodel.ChannelModel{
 		Model:         "qwen3.7-max",
 		UpstreamModel: "qwen3.7-max-2026-05-20",
-		Provider:      "qwen",
+		Provider:      "bailian",
 		Type:          adminmodel.ProviderModelTypeText,
 		Endpoint:      adminmodel.ChannelModelEndpointChat,
 		Endpoints: []string{
@@ -623,7 +623,7 @@ func TestRestoreRuntimeDisabledCapabilitiesAfterSuccessfulTests(t *testing.T) {
 		t.Fatalf("create channel: %v", err)
 	}
 	if err := db.Create(&adminmodel.ProviderModel{
-		Provider:           "qwen",
+		Provider:           "bailian",
 		Model:              "qwen3.7-max",
 		Tags:               adminmodel.ProviderModelTypeText,
 		Status:             adminmodel.ProviderModelStatusActive,
@@ -635,7 +635,7 @@ func TestRestoreRuntimeDisabledCapabilitiesAfterSuccessfulTests(t *testing.T) {
 		ChannelId:      "channel-1",
 		Model:          "qwen3.7-max",
 		UpstreamModel:  "qwen3.7-max",
-		Provider:       "qwen",
+		Provider:       "bailian",
 		Type:           adminmodel.ProviderModelTypeText,
 		Endpoint:       adminmodel.ChannelModelEndpointChat,
 		Endpoints:      []string{adminmodel.ChannelModelEndpointChat},

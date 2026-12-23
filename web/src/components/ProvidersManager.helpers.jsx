@@ -84,7 +84,7 @@ const normalizeProvider = (provider) => {
     case 'qwen':
     case 'qwq':
     case 'qvq':
-      return 'qwen';
+      return 'bailian';
     case 'zhipu':
     case 'zhipuai':
     case 'zhipu-ai':
@@ -127,7 +127,7 @@ const normalizeProvider = (provider) => {
     case 'assembly-ai':
       return 'assemblyai';
     default:
-      if (trimmed === '千问' || trimmed === '通义千问') return 'qwen';
+      if (trimmed === '千问' || trimmed === '通义千问') return 'bailian';
       if (trimmed === '智谱' || trimmed === '智谱AI') return 'zhipu';
       if (trimmed === '腾讯' || trimmed === '混元') return 'hunyuan';
       if (trimmed === '火山' || trimmed === '豆包' || trimmed === '字节')
@@ -137,14 +137,14 @@ const normalizeProvider = (provider) => {
 };
 
 const PROVIDER_DISPLAY_ID_MAP = {
-  qwen: 'bailian',
+  bailian: 'bailian',
   hunyuan: 'hunyuan',
   baidu: 'baidu',
   zhipu: 'zhipu',
 };
 
 const PROVIDER_DISPLAY_NAME_MAP = {
-  qwen: 'Bailian',
+  bailian: 'BaiLian',
   hunyuan: 'Hunyuan',
   baidu: 'BaiDu',
   zhipu: 'ZhiPu',
@@ -167,7 +167,7 @@ const PROVIDER_ICON_PATHS = {
   mistral: '/provider/icons/mistral.svg',
   cohere: '/provider/icons/cohere.ico',
   deepseek: '/provider/icons/deepseek.svg',
-  qwen: '/provider/icons/qwen.svg',
+  bailian: '/provider/icons/qwen.svg',
   zhipu: '/provider/icons/zhipu.png',
   baidu: '/provider/icons/baidu.svg',
   hunyuan: '/provider/icons/hunyuan.ico',
@@ -192,7 +192,7 @@ const PROVIDER_BRAND_TONES = {
   mistral: 'orange',
   cohere: 'coral',
   deepseek: 'blue',
-  qwen: 'orange',
+  bailian: 'orange',
   zhipu: 'teal',
   baidu: 'blue',
   hunyuan: 'teal',
@@ -677,7 +677,7 @@ const OFFICIAL_PROVIDER_BASE_URLS = {
   cohere: 'https://api.cohere.com/compatibility/v1',
   deepseek: 'https://api.deepseek.com',
   baidu: 'https://qianfan.baidubce.com/v2',
-  qwen: 'https://dashscope.aliyuncs.com',
+  bailian: 'https://dashscope.aliyuncs.com',
   zhipu: 'https://open.bigmodel.cn',
   hunyuan: 'https://api.hunyuan.cloud.tencent.com/v1',
   minimax: 'https://api.minimax.io/v1',

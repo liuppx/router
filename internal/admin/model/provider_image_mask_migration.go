@@ -31,7 +31,7 @@ func refreshProviderImageEditMaskCapabilityWithDB(db *gorm.DB) error {
 	}
 	entries := []providerImageMaskCatalogEntry{
 		{provider: "openai", models: []string{"dall-e-2", "gpt-image-1", "gpt-image-2"}},
-		{provider: "qwen", models: []string{"wanx2.1-imageedit"}, create: true},
+		{provider: "bailian", models: []string{"wanx2.1-imageedit"}, create: true},
 	}
 	now := helper.GetTimestamp()
 	for _, entry := range entries {

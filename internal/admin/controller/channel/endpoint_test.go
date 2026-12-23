@@ -95,14 +95,14 @@ func seedEndpointControllerChannel(t *testing.T, db *gorm.DB) {
 		ChannelId:     "channel-1",
 		Model:         "qwen3.7-max",
 		UpstreamModel: "qwen3.7-max",
-		Provider:      "qwen",
+		Provider:      "bailian",
 		Type:          model.ProviderModelTypeText,
 		Selected:      true,
 	}).Error; err != nil {
 		t.Fatalf("create channel model: %v", err)
 	}
 	if err := db.Create(&model.ProviderModel{
-		Provider:           "qwen",
+		Provider:           "bailian",
 		Model:              "qwen3.7-max",
 		Tags:               model.ProviderModelTypeText,
 		Status:             model.ProviderModelStatusActive,

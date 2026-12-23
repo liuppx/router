@@ -35,7 +35,7 @@ func refreshQwenPricingSourceURLWithDB(db *gorm.DB) error {
 	// so the corrected row still receives its source URL below. Official overseas
 	// list price is $1.65 / $4.951 per 1M tokens (per_1k_tokens: 0.00165 / 0.004951).
 	if err := db.Model(&ProviderModel{}).
-		Where("provider = ? AND model = ?", "qwen", "qwen3.8-max").
+		Where("provider = ? AND model = ?", canonicalBaiLianID, "qwen3.8-max").
 		Updates(map[string]any{
 			"input_price":  0.00165,
 			"output_price": 0.004951,
@@ -53,7 +53,7 @@ func refreshQwenPricingSourceURLWithDB(db *gorm.DB) error {
 		{currency: ProviderPriceCurrencyUSD, sourceURL: qwenPricingSourceURLIntl},
 	} {
 		if err := db.Model(&ProviderModel{}).
-			Where("provider = ? AND currency = ? AND (source_url = ? OR source_url IS NULL)", "qwen", backfill.currency, "").
+			Where("provider = ? AND currency = ? AND (source_url = ? OR source_url IS NULL)", canonicalBaiLianID, backfill.currency, "").
 			Updates(map[string]any{
 				"source_url": backfill.sourceURL,
 				"updated_at": now,
@@ -61,7 +61,7 @@ func refreshQwenPricingSourceURLWithDB(db *gorm.DB) error {
 			return err
 		}
 		if err := db.Model(&ProviderModelPriceComponent{}).
-			Where("provider = ? AND currency = ? AND (source_url = ? OR source_url IS NULL)", "qwen", backfill.currency, "").
+			Where("provider = ? AND currency = ? AND (source_url = ? OR source_url IS NULL)", canonicalBaiLianID, backfill.currency, "").
 			Updates(map[string]any{
 				"source_url": backfill.sourceURL,
 				"updated_at": now,

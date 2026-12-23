@@ -1,6 +1,6 @@
 [
   {
-    "Provider": "qwen",
+    "Provider": "bailian",
     "OfficialURL": "https://help.aliyun.com/zh/model-studio/models",
     "PricingURL": "https://help.aliyun.com/zh/model-studio/model-pricing",
     "ModelDetails": [

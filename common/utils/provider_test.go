@@ -11,7 +11,7 @@ func TestResolveProvider(t *testing.T) {
 		{
 			name:  "qwen3 prefix",
 			model: "qwen3-vl-8b-instruct",
-			want:  "qwen",
+			want:  "bailian",
 		},
 		{
 			name:  "llama prefix",
@@ -88,6 +88,11 @@ func TestNormalizeProviderAliases(t *testing.T) {
 		{input: "amazon_nova", want: "amazon-nova"},
 		{input: "Voyage AI", want: "voyageai"},
 		{input: "Assembly-AI", want: "assemblyai"},
+		{input: "qwen", want: "bailian"},
+		{input: "qianwen", want: "bailian"},
+		{input: "BaiLian", want: "bailian"},
+		{input: "千问", want: "bailian"},
+		{input: "通义千问", want: "bailian"},
 	}
 	for _, tt := range tests {
 		if got := NormalizeProvider(tt.input); got != tt.want {

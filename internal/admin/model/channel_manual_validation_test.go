@@ -23,7 +23,7 @@ func newChannelManualValidationTestDB(t *testing.T) *gorm.DB {
 func TestValidateManualChannelModelChangesSkipsUnchangedDirtySelectedRows(t *testing.T) {
 	db := newChannelManualValidationTestDB(t)
 	if err := db.Create(&ProviderModel{
-		Provider: "qwen",
+		Provider: "bailian",
 		Model:    "qwen3.7-max",
 		Tags:     ProviderModelTypeText,
 		Status:   ProviderModelStatusActive,
@@ -70,7 +70,7 @@ func TestValidateManualChannelModelChangesValidatesNewlyEnabledRows(t *testing.T
 func TestValidateManualChannelModelChangesRequiresSuccessfulTestBeforeRuntimeRestore(t *testing.T) {
 	db := newChannelManualValidationTestDB(t)
 	if err := db.Create(&ProviderModel{
-		Provider: "qwen",
+		Provider: "bailian",
 		Model:    "qwen3.7-max",
 		Tags:     ProviderModelTypeText,
 		Status:   ProviderModelStatusActive,
@@ -130,7 +130,7 @@ func TestValidateManualChannelEndpointBindingEnableDoesNotRequireTestResult(t *t
 		t.Fatalf("create channel: %v", err)
 	}
 	if err := db.Create(&ProviderModel{
-		Provider:           "qwen",
+		Provider:           "bailian",
 		Model:              "qwen3.7-max",
 		Tags:               ProviderModelTypeText,
 		Status:             ProviderModelStatusActive,
@@ -161,7 +161,7 @@ func TestValidateManualChannelEndpointBindingEnableUsesCanonicalProviderModelFor
 		t.Fatalf("create channel: %v", err)
 	}
 	if err := db.Create(&ProviderModel{
-		Provider:           "qwen",
+		Provider:           "bailian",
 		Model:              "qwen3.7-max",
 		Tags:               ProviderModelTypeText,
 		Status:             ProviderModelStatusActive,
@@ -193,14 +193,14 @@ func TestValidateManualChannelEndpointBindingEnablePrefersSnapshotProviderModelW
 	}
 	for _, row := range []ProviderModel{
 		{
-			Provider:           "qwen",
+			Provider:           "bailian",
 			Model:              "qwen3.7-max",
 			Tags:               ProviderModelTypeText,
 			Status:             ProviderModelStatusActive,
 			SupportedEndpoints: "/v1/chat/completions",
 		},
 		{
-			Provider:           "qwen",
+			Provider:           "bailian",
 			Model:              "qwen3.7-max-2026-05-20",
 			Tags:               ProviderModelTypeText,
 			Status:             ProviderModelStatusActive,
@@ -234,7 +234,7 @@ func TestValidateManualChannelEndpointBindingEnableBlocksUnsupportedRouterRoute(
 		t.Fatalf("create channel: %v", err)
 	}
 	if err := db.Create(&ProviderModel{
-		Provider:           "qwen",
+		Provider:           "bailian",
 		Model:              "qwen3.7-max",
 		Tags:               ProviderModelTypeText,
 		Status:             ProviderModelStatusActive,

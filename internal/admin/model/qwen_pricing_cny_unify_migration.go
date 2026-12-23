@@ -41,7 +41,7 @@ func unifyQwenPricingToCNYWithDB(db *gorm.DB) error {
 
 	// Provider-level default price source (inherited by models with empty source_url).
 	if err := db.Model(&Provider{}).
-		Where("id = ?", "qwen").
+		Where("id = ?", canonicalBaiLianID).
 		Updates(map[string]any{
 			"pricing_url": qwenPricingURLChina,
 			"updated_at":  now,
@@ -52,7 +52,7 @@ func unifyQwenPricingToCNYWithDB(db *gorm.DB) error {
 	// Clear per-model and per-component source URLs so they inherit the provider
 	// default, and unify every Qwen row to CNY.
 	if err := db.Model(&ProviderModel{}).
-		Where("provider = ?", "qwen").
+		Where("provider = ?", canonicalBaiLianID).
 		Updates(map[string]any{
 			"source_url": "",
 			"currency":   ProviderPriceCurrencyCNY,
@@ -61,7 +61,7 @@ func unifyQwenPricingToCNYWithDB(db *gorm.DB) error {
 		return err
 	}
 	if err := db.Model(&ProviderModelPriceComponent{}).
-		Where("provider = ?", "qwen").
+		Where("provider = ?", canonicalBaiLianID).
 		Updates(map[string]any{
 			"source_url": "",
 			"currency":   ProviderPriceCurrencyCNY,
@@ -86,7 +86,7 @@ func unifyQwenPricingToCNYWithDB(db *gorm.DB) error {
 		{model: "qwen-image-3.0-pro", inputPrice: 0.25, outputPrice: 0, priceUnit: ProviderPriceUnitPerImage},
 	} {
 		if err := db.Model(&ProviderModel{}).
-			Where("provider = ? AND model = ?", "qwen", correction.model).
+			Where("provider = ? AND model = ?", canonicalBaiLianID, correction.model).
 			Updates(map[string]any{
 				"input_price":  correction.inputPrice,
 				"output_price": correction.outputPrice,
@@ -107,7 +107,7 @@ func unifyQwenPricingToCNYWithDB(db *gorm.DB) error {
 			"input_price", "output_price", "price_unit", "currency", "source", "source_url", "sort_order", "updated_at",
 		}),
 	}).Create(&ProviderModelPriceComponent{
-		Provider: "qwen", Model: "qwen-image-3.0-pro", Component: ProviderModelPriceComponentImageGeneration, Condition: "size=2k",
+		Provider: canonicalBaiLianID, Model: "qwen-image-3.0-pro", Component: ProviderModelPriceComponentImageGeneration, Condition: "size=2k",
 		InputPrice: 0.5, PriceUnit: ProviderPriceUnitPerImage, Currency: ProviderPriceCurrencyCNY, Source: "migration", SortOrder: 20, UpdatedAt: now,
 	}).Error; err != nil {
 		return err
@@ -122,7 +122,7 @@ func unifyQwenPricingToCNYWithDB(db *gorm.DB) error {
 			"price_unit", "currency", "source", "updated_at",
 		}),
 	}).Create(&ProviderModel{
-		Provider:           "qwen",
+		Provider:           canonicalBaiLianID,
 		Model:              "qwen-image-3.0",
 		Tags:               strings.Join(NormalizeProviderModelTags([]string{ProviderModelTagImage}), ","),
 		SupportedEndpoints: string(imageEndpoints),

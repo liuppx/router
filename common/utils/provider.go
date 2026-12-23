@@ -26,8 +26,8 @@ func NormalizeProvider(provider string) string {
 		return "cohere"
 	case "deepseek":
 		return "deepseek"
-	case "qwen", "qwq", "qvq", "千问":
-		return "qwen"
+	case "qwen", "qianwen", "qwq", "qvq", "千问", "通义千问":
+		return "bailian"
 	case "zhipu", "glm", "智谱", "bigmodel":
 		return "zhipu"
 	case "hunyuan", "tencent", "腾讯", "混元":
@@ -106,7 +106,7 @@ func ResolveProvider(modelName string) string {
 	case strings.HasPrefix(lower, "qwen"),
 		strings.HasPrefix(lower, "qwq-"),
 		strings.HasPrefix(lower, "qvq-"):
-		return "qwen"
+		return "bailian"
 	case strings.HasPrefix(lower, "glm-"),
 		strings.HasPrefix(lower, "cogview-"):
 		return "zhipu"
@@ -171,7 +171,7 @@ func ResolveOwnedByProvider(ownedBy string) string {
 	case strings.Contains(value, "qwen"),
 		strings.Contains(value, "qwq"),
 		strings.Contains(value, "qvq"):
-		return "qwen"
+		return "bailian"
 	case strings.Contains(value, "zhipu"),
 		strings.Contains(value, "bigmodel"),
 		strings.Contains(value, "glm"):

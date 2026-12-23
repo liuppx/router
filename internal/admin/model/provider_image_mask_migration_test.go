@@ -32,7 +32,7 @@ func TestRefreshProviderImageEditMaskCapabilityWithDB(t *testing.T) {
 		t.Fatalf("seed dall-e-2: %v", err)
 	}
 	// 指令式编辑模型：不得被声明 mask
-	if err := db.Create(&ProviderModel{Provider: "qwen", Model: "qwen-image-3.0-pro"}).Error; err != nil {
+	if err := db.Create(&ProviderModel{Provider: "bailian", Model: "qwen-image-3.0-pro"}).Error; err != nil {
 		t.Fatalf("seed qwen-image-3.0-pro: %v", err)
 	}
 
@@ -58,7 +58,7 @@ func TestRefreshProviderImageEditMaskCapabilityWithDB(t *testing.T) {
 
 	// wanx2.1-imageedit 不存在时应被补建，且声明 mask 与 /v1/images/edits
 	var wanx ProviderModel
-	if err := db.Where("provider = ? AND model = ?", "qwen", "wanx2.1-imageedit").First(&wanx).Error; err != nil {
+	if err := db.Where("provider = ? AND model = ?", "bailian", "wanx2.1-imageedit").First(&wanx).Error; err != nil {
 		t.Fatalf("wanx2.1-imageedit should be created: %v", err)
 	}
 	if !strings.Contains(wanx.SupportedEndpoints, ChannelModelEndpointImageEdit) {
@@ -83,7 +83,7 @@ func TestRefreshProviderImageEditMaskCapabilityWithDB(t *testing.T) {
 	}
 
 	var qwen ProviderModel
-	if err := db.Where("provider = ? AND model = ?", "qwen", "qwen-image-3.0-pro").First(&qwen).Error; err != nil {
+	if err := db.Where("provider = ? AND model = ?", "bailian", "qwen-image-3.0-pro").First(&qwen).Error; err != nil {
 		t.Fatalf("load qwen-image-3.0-pro: %v", err)
 	}
 	qwenSpec, err := ParseProviderModelSpecification(qwen.Specification)
@@ -132,7 +132,7 @@ func TestRefreshProviderImageEditMaskCapabilityWithDBMigratesLegacyProviderModel
 		t.Fatal("provider_models.source_url was not added")
 	}
 	var wanx ProviderModel
-	if err := db.Where("provider = ? AND model = ?", "qwen", "wanx2.1-imageedit").First(&wanx).Error; err != nil {
+	if err := db.Where("provider = ? AND model = ?", "bailian", "wanx2.1-imageedit").First(&wanx).Error; err != nil {
 		t.Fatalf("wanx2.1-imageedit should be created: %v", err)
 	}
 }

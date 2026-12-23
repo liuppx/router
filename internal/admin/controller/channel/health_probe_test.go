@@ -117,7 +117,7 @@ func TestSelectChannelHealthProbeEndpointUsesEnabledOfficialEndpoint(t *testing.
 		Endpoint:      model.ChannelModelEndpointResponses,
 	}
 	if err := db.Create(&model.ProviderModel{
-		Provider:           "qwen",
+		Provider:           "bailian",
 		Model:              row.Model,
 		Tags:               model.ProviderModelTagText,
 		SupportedEndpoints: model.ChannelModelEndpointChat,
@@ -153,7 +153,7 @@ func TestSelectChannelHealthProbeEndpointRequiresOfficialIntersection(t *testing
 		Endpoint:      model.ChannelModelEndpointResponses,
 	}
 	if err := db.Create(&model.ProviderModel{
-		Provider:           "qwen",
+		Provider:           "bailian",
 		Model:              row.Model,
 		Tags:               model.ProviderModelTagText,
 		SupportedEndpoints: model.ChannelModelEndpointChat,

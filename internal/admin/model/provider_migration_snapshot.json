@@ -6179,8 +6179,8 @@
     ]
   },
   {
-    "Provider": "qwen",
-    "Name": "QianWen",
+    "Provider": "bailian",
+    "Name": "BaiLian",
     "BaseURL": "https://dashscope.aliyuncs.com",
     "OfficialURL": "https://help.aliyun.com/zh/model-studio/models",
     "PricingURL": "https://help.aliyun.com/zh/model-studio/model-pricing",

@@ -30,14 +30,14 @@ var (
 		"minimax",
 		"mistral",
 		"openai",
-		"qwen",
+		"bailian",
 		"stepfun",
 		"volcengine",
 		"xai",
 		"zhipu",
 	}
-	openAIAndXAIProviderMigrationCatalogProviders  = []string{"openai", "xai"}
-	googleAndQwenProviderMigrationCatalogProviders = []string{"google", "qwen"}
+	openAIAndXAIProviderMigrationCatalogProviders     = []string{"openai", "xai"}
+	googleAndBaiLianProviderMigrationCatalogProviders = []string{"google", "bailian"}
 )
 
 // SchemaMigration records Flyway-style versioned migrations.
@@ -1140,7 +1140,7 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202605111330_refresh_retired_google_and_qwen_model_descriptions",
 			Description: "clear descriptions for retired or stopped-updating google and qwen models while keeping catalog rows for backward compatibility",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, googleAndQwenProviderMigrationCatalogProviders...)
+				return upsertProviderMigrationProvidersWithDB(tx, googleAndBaiLianProviderMigrationCatalogProviders...)
 			},
 		},
 		{
@@ -1408,7 +1408,7 @@ func mainVersionedMigrations() []versionedMigration {
 				if err := normalizeProviderPricingLegacySourcesWithDB(tx); err != nil {
 					return err
 				}
-				if err := upsertProviderMigrationProvidersWithDB(tx, "qwen"); err != nil {
+				if err := upsertProviderMigrationProvidersWithDB(tx, "bailian"); err != nil {
 					return err
 				}
 				return nil
@@ -1418,21 +1418,21 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202605231330_qwen_provider_response_and_image_endpoints",
 			Description: "upsert qwen provider response and image endpoint support",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, "qwen")
+				return upsertProviderMigrationProvidersWithDB(tx, "bailian")
 			},
 		},
 		{
 			Version:     "202605231430_qwen_provider_image_edit_endpoint",
 			Description: "upsert qwen provider image edit endpoint support",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, "qwen")
+				return upsertProviderMigrationProvidersWithDB(tx, "bailian")
 			},
 		},
 		{
 			Version:     "202605231500_qwen_image_provider_pricing",
 			Description: "upsert qwen image provider per-image pricing",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, "qwen")
+				return upsertProviderMigrationProvidersWithDB(tx, "bailian")
 			},
 		},
 		{
@@ -1521,7 +1521,7 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202606091030_add_qwen37_plus_provider_model",
 			Description: "upsert qwen3.7-plus official provider model and tiered pricing",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, "qwen")
+				return upsertProviderMigrationProvidersWithDB(tx, "bailian")
 			},
 		},
 		{
@@ -1581,10 +1581,10 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202606111160_qwen_channel_endpoint_baseline_cleanup",
 			Description: "rebuild qwen channel endpoints from official provider endpoint baseline",
 			Up: func(tx *gorm.DB) error {
-				if err := upsertProviderMigrationProvidersWithDB(tx, "qwen"); err != nil {
+				if err := upsertProviderMigrationProvidersWithDB(tx, "bailian"); err != nil {
 					return err
 				}
-				return cleanupChannelEndpointBaselineWithDB(tx, "ali", "qwen", false)
+				return cleanupChannelEndpointBaselineWithDB(tx, "ali", "bailian", false)
 			},
 		},
 		{
@@ -1662,7 +1662,7 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202606261430_refresh_qwen_new_model_aliases",
 			Description: "upsert qwen official qwen3 max snapshot and coder models",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, "qwen")
+				return upsertProviderMigrationProvidersWithDB(tx, "bailian")
 			},
 		},
 		{
@@ -1675,7 +1675,7 @@ func mainVersionedMigrations() []versionedMigration {
 					"google",
 					"hunyuan",
 					"minimax",
-					"qwen",
+					"bailian",
 					"stepfun",
 					"volcengine",
 					"zhipu",
@@ -1714,10 +1714,10 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202606231130_qwen_realtime_voice_models",
 			Description: "upsert qwen official realtime voice and omni websocket models and refresh channel endpoint baseline",
 			Up: func(tx *gorm.DB) error {
-				if err := upsertProviderMigrationProvidersWithDB(tx, "qwen"); err != nil {
+				if err := upsertProviderMigrationProvidersWithDB(tx, "bailian"); err != nil {
 					return err
 				}
-				return cleanupChannelEndpointBaselineWithDB(tx, "ali", "qwen", false)
+				return cleanupChannelEndpointBaselineWithDB(tx, "ali", "bailian", false)
 			},
 		},
 		{
@@ -1786,7 +1786,7 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202606281330_refresh_provider_display_names",
 			Description: "refresh qwen, hunyuan, baidu, and zhipu provider display names",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, "qwen", "hunyuan", "baidu", "zhipu")
+				return upsertProviderMigrationProvidersWithDB(tx, "bailian", "hunyuan", "baidu", "zhipu")
 			},
 		},
 		{
@@ -1833,7 +1833,7 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202607011130_refresh_qwen_vision_model_specifications",
 			Description: "refresh qwen official vision model tags and input specifications",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, "qwen")
+				return upsertProviderMigrationProvidersWithDB(tx, "bailian")
 			},
 		},
 		{
@@ -2277,7 +2277,7 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202609281200_refresh_official_provider_catalog",
 			Description: "refresh official model additions, retired aliases, and verified pricing from the September 28 catalog review",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, "openai", "anthropic", "deepseek", "qwen")
+				return upsertProviderMigrationProvidersWithDB(tx, "openai", "anthropic", "deepseek", "bailian")
 			},
 		},
 		{
@@ -2429,14 +2429,14 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202610291200_refresh_official_provider_catalog",
 			Description: "refresh official Qwen, MiniMax, xAI, and Deepgram models, prices, and lifecycle states",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, "qwen", "minimax", "xai", "deepgram")
+				return upsertProviderMigrationProvidersWithDB(tx, "bailian", "minimax", "xai", "deepgram")
 			},
 		},
 		{
 			Version:     "202611211200_refresh_official_provider_catalog",
 			Description: "refresh official OpenAI, Anthropic, Qwen, DeepSeek, MiniMax, xAI, and Deepgram catalog additions, retirements, and pricing",
 			Up: func(tx *gorm.DB) error {
-				return upsertProviderMigrationProvidersWithDB(tx, "openai", "anthropic", "qwen", "deepseek", "minimax", "xai", "deepgram")
+				return upsertProviderMigrationProvidersWithDB(tx, "openai", "anthropic", "bailian", "deepseek", "minimax", "xai", "deepgram")
 			},
 		},
 		{
@@ -2572,6 +2572,11 @@ func mainVersionedMigrations() []versionedMigration {
 			Version:     "202612221300_provider_supported_messages_adapters",
 			Description: "use the Messages adapter for provider-supported endpoints on aggregate channels",
 			Up:          migrateProviderSupportedMessagesAdapters,
+		},
+		{
+			Version:     "202612231000_rename_qwen_provider_to_bailian",
+			Description: "migrate the historical Qwen provider ID to the canonical Bailian ID",
+			Up:          migrateQwenProviderToBailianWithDB,
 		},
 	}
 }
@@ -4095,6 +4100,11 @@ func logVersionedMigrations() []versionedMigration {
 			Version:     "202612151110_yyc_log_cutover",
 			Description: "use the current YYC accounting version for new log records",
 			Up:          migrateYYCLedgerCutoverLog,
+		},
+		{
+			Version:     "202612231000_rename_qwen_provider_to_bailian",
+			Description: "migrate historical provider IDs in event logs to the canonical Bailian ID",
+			Up:          migrateQwenProviderToBailianWithDB,
 		},
 	}
 }

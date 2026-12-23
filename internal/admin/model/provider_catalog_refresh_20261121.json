@@ -619,7 +619,7 @@
     ]
   },
   {
-    "Provider": "qwen",
+    "Provider": "bailian",
     "ModelDetails": [
       {
         "model": "qwen-audio-3.1-realtime-flash",

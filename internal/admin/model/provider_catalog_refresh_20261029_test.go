@@ -3,7 +3,7 @@ package model
 import "testing"
 
 func TestProviderCatalogRefresh20261029QwenRealtimePricing(t *testing.T) {
-	details := providerMigrationDetailsByProvider(t)["qwen"]
+	details := providerMigrationDetailsByProvider(t)["bailian"]
 	wants := map[string]struct {
 		input, output float64
 		unit          string
@@ -104,7 +104,7 @@ func TestProviderCatalogRefresh20261029MiniMaxH3ResolutionPricing(t *testing.T) 
 
 func TestProviderCatalogRefresh20261029UpsertIsIdempotent(t *testing.T) {
 	db := newProviderMigrationTestDB(t)
-	providers := []string{"qwen", "minimax", "xai", "deepgram"}
+	providers := []string{"bailian", "minimax", "xai", "deepgram"}
 	if err := upsertProviderMigrationProvidersWithDB(db, providers...); err != nil {
 		t.Fatalf("first provider catalog refresh: %v", err)
 	}

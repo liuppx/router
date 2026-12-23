@@ -392,9 +392,9 @@ func TestListModelsUsesAllUserEntitlementSourcesForUnscopedToken(t *testing.T) {
 			Items: []model.UserAvailableModel{
 				{
 					Model:    "qwen3-coder-next",
-					Provider: "qwen",
+					Provider: "bailian",
 					Sources: []model.UserEntitlementModelSource{
-						{SourceType: model.UserEntitlementSourcePackage, SourceID: "sub-qwen", GroupID: "group-qwen", Provider: "qwen", Priority: 10},
+						{SourceType: model.UserEntitlementSourcePackage, SourceID: "sub-qwen", GroupID: "group-qwen", Provider: "bailian", Priority: 10},
 					},
 				},
 				{
@@ -451,8 +451,8 @@ func TestListModelsUsesAllUserEntitlementSourcesForUnscopedToken(t *testing.T) {
 	for _, item := range payload.Data {
 		ownedBy[item.Id] = item.OwnedBy
 	}
-	if got := ownedBy["qwen3-coder-next"]; got != "qwen" {
-		t.Fatalf("qwen3-coder-next owned_by = %q, want qwen", got)
+	if got := ownedBy["qwen3-coder-next"]; got != "bailian" {
+		t.Fatalf("qwen3-coder-next owned_by = %q, want bailian", got)
 	}
 	if got := ownedBy["gpt-5.4"]; got != "openai" {
 		t.Fatalf("gpt-5.4 owned_by = %q, want openai", got)
@@ -476,9 +476,9 @@ func TestListModelsIntersectsTokenScopeWithUserEntitlements(t *testing.T) {
 			Items: []model.UserAvailableModel{
 				{
 					Model:    "qwen3-coder-next",
-					Provider: "qwen",
+					Provider: "bailian",
 					Sources: []model.UserEntitlementModelSource{
-						{SourceType: model.UserEntitlementSourcePackage, SourceID: "sub-qwen", GroupID: "group-qwen", Provider: "qwen", Priority: 10},
+						{SourceType: model.UserEntitlementSourcePackage, SourceID: "sub-qwen", GroupID: "group-qwen", Provider: "bailian", Priority: 10},
 					},
 				},
 				{
@@ -612,7 +612,7 @@ func TestListGroupModelSupportedEndpointsUsesUpstreamModelMapping(t *testing.T) 
 		Model:         "qwen3.7-plus",
 		ChannelId:     "channel-1",
 		UpstreamModel: "qwen3.7-plus-2026-05-26",
-		Provider:      "qwen",
+		Provider:      "bailian",
 	}).Error; err != nil {
 		t.Fatalf("create group model channel: %v", err)
 	}
