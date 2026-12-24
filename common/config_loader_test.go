@@ -95,6 +95,45 @@ func TestApplyAppConfigModelAPILimits(t *testing.T) {
 	}
 }
 
+func TestApplyAppConfigCriticalRateLimit(t *testing.T) {
+	originalLimit := config.CriticalRateLimitNum
+	originalDuration := config.CriticalRateLimitDuration
+	t.Cleanup(func() {
+		config.CriticalRateLimitNum = originalLimit
+		config.CriticalRateLimitDuration = originalDuration
+	})
+
+	defaults := defaultAppConfig()
+	defaults.Redis.ConnString = "redis://127.0.0.1:6379/0"
+	if err := ApplyAppConfig(&defaults, false, false); err != nil {
+		t.Fatalf("ApplyAppConfig(defaults) returned error: %v", err)
+	}
+	if config.CriticalRateLimitNum != 20 {
+		t.Fatalf("default critical rate limit = %d, want 20", config.CriticalRateLimitNum)
+	}
+
+	configured := defaultAppConfig()
+	configured.Redis.ConnString = "redis://127.0.0.1:6379/0"
+	configured.RateLimit.CriticalRateLimit = 10_000
+	configured.RateLimit.CriticalRateLimitDurationSeconds = 2
+	if err := ApplyAppConfig(&configured, false, false); err != nil {
+		t.Fatalf("ApplyAppConfig(configured) returned error: %v", err)
+	}
+	if config.CriticalRateLimitNum != 10_000 || config.CriticalRateLimitDuration != 2 {
+		t.Fatalf("configured critical rate limit = %d/%d, want 10000/2",
+			config.CriticalRateLimitNum, config.CriticalRateLimitDuration)
+	}
+
+	for _, limit := range []int{-1, 100_001} {
+		invalid := defaultAppConfig()
+		invalid.Redis.ConnString = "redis://127.0.0.1:6379/0"
+		invalid.RateLimit.CriticalRateLimit = limit
+		if err := ApplyAppConfig(&invalid, false, false); err == nil {
+			t.Fatalf("ApplyAppConfig accepted invalid critical rate limit %d", limit)
+		}
+	}
+}
+
 func TestApplyAppConfigForModeRequiresRedisExceptMigration(t *testing.T) {
 	for _, mode := range []config.RuntimeMode{config.RuntimeModeCluster, config.RuntimeModeAPI, config.RuntimeModeWorker} {
 		t.Run(string(mode), func(t *testing.T) {

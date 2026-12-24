@@ -182,6 +182,7 @@ type RelayConfig struct {
 }
 
 type RateLimitConfig struct {
+	CriticalRateLimit                 int `yaml:"critical_rate_limit"`
 	CriticalRateLimitDurationSeconds  int `yaml:"critical_rate_limit_duration_seconds"`
 	GlobalAPIRateLimit                int `yaml:"global_api_rate_limit"`
 	GlobalAPIRateLimitDurationSeconds int `yaml:"global_api_rate_limit_duration_seconds"`
@@ -585,9 +586,19 @@ func applyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool, mode c
 		config.TestPrompt = "Output only your specific model name with no additional text."
 	}
 
-	const maxCriticalWindow = 20 * 60
+	const (
+		maxCriticalRequests = 100_000
+		maxCriticalWindow   = 20 * 60
+	)
+	if cfg.RateLimit.CriticalRateLimit < 0 || cfg.RateLimit.CriticalRateLimit > maxCriticalRequests {
+		return fmt.Errorf("invalid rate_limit.critical_rate_limit: must be 0 or between 1 and %d", maxCriticalRequests)
+	}
 	if cfg.RateLimit.CriticalRateLimitDurationSeconds < 0 || cfg.RateLimit.CriticalRateLimitDurationSeconds > maxCriticalWindow {
 		return fmt.Errorf("invalid rate_limit.critical_rate_limit_duration_seconds: must be between 0 and %d", maxCriticalWindow)
+	}
+	config.CriticalRateLimitNum = 20
+	if cfg.RateLimit.CriticalRateLimit > 0 {
+		config.CriticalRateLimitNum = cfg.RateLimit.CriticalRateLimit
 	}
 	config.CriticalRateLimitDuration = 20 * 60
 	if cfg.RateLimit.CriticalRateLimitDurationSeconds > 0 {
