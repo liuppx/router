@@ -22,6 +22,7 @@ const (
 )
 
 const billingServiceCapabilityCostQuote = "cost"
+const billingServiceCapabilityUsage = "usage"
 
 type billingServiceQueryRequest struct {
 	ChannelID   string            `json:"channel_id,omitempty"`
@@ -200,6 +201,31 @@ func listBillingServiceAdapters(ctx context.Context) ([]billingServiceAdapterInf
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
 	return items, nil
+}
+
+// ListBillingServiceAdaptersSupportingUsage returns adapter names that advertise
+// the provider usage capability in Billing.
+func ListBillingServiceAdaptersSupportingUsage(ctx context.Context) (map[string]struct{}, error) {
+	items, err := listBillingServiceAdapters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]struct{})
+	for _, item := range items {
+		if hasBillingServiceCapability(item.Capabilities, billingServiceCapabilityUsage) {
+			result[item.Name] = struct{}{}
+		}
+	}
+	return result, nil
+}
+
+func hasBillingServiceCapability(capabilities []string, expected string) bool {
+	for _, capability := range capabilities {
+		if strings.EqualFold(strings.TrimSpace(capability), strings.TrimSpace(expected)) {
+			return true
+		}
+	}
+	return false
 }
 
 func findBillingServiceAdapter(ctx context.Context, name string) (billingServiceAdapterInfo, bool, error) {
@@ -524,12 +550,7 @@ func billingServiceSupportsCost(ctx context.Context, adapter string) bool {
 	if err != nil || !found {
 		return false
 	}
-	for _, capability := range info.Capabilities {
-		if strings.EqualFold(strings.TrimSpace(capability), billingServiceCapabilityCostQuote) {
-			return true
-		}
-	}
-	return false
+	return hasBillingServiceCapability(info.Capabilities, billingServiceCapabilityCostQuote)
 }
 
 func collectBillingServiceCostQuotes(ctx context.Context, channel *model.PlatformChannel, profile model.ChannelBillingProfile, models []string) (billingServiceCostQuotes, error) {

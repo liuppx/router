@@ -113,6 +113,33 @@ func TestListBillingServiceAdaptersNormalizesServiceResponse(t *testing.T) {
 	}
 }
 
+func TestListBillingServiceAdaptersSupportingUsageFiltersByCapability(t *testing.T) {
+	configureBillingServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != billingServiceAdaptersPath {
+			http.Error(w, "unexpected path", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"name":"DeepSeek","capabilities":["query"]},{"name":"AixHan","capabilities":["query","usage"]},{"name":"usage-case","capabilities":[" USAGE "]},{"name":"manual-adapter","capabilities":["query"]}]}`))
+	}, "")
+
+	adapters, err := ListBillingServiceAdaptersSupportingUsage(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(adapters) != 2 {
+		t.Fatalf("usage-capable adapters = %v, want two", adapters)
+	}
+	for _, name := range []string{"aixhan", "usage-case"} {
+		if _, ok := adapters[name]; !ok {
+			t.Errorf("usage-capable adapters missing %q: %v", name, adapters)
+		}
+	}
+	if _, ok := adapters["deepseek"]; ok {
+		t.Fatalf("DeepSeek advertises balance query only and must not be scheduled for provider usage sync")
+	}
+}
+
 func TestBuildBillingServiceQueryUsesAdapterProtocol(t *testing.T) {
 	configureBillingServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != billingServiceAdaptersPath {

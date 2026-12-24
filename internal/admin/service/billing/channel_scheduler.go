@@ -1,6 +1,7 @@
 package billing
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -103,12 +104,17 @@ func runChannelBillingAutoRefreshOnce() {
 
 func runChannelProviderUsageSyncScheduling(channels []*model.PlatformChannel) {
 	submitted, reused, failed := 0, 0, 0
+	usageAdapters, err := channelcontroller.ListBillingServiceAdaptersSupportingUsage(context.Background())
+	if err != nil {
+		logger.SysWarnf("[billing.channel] list usage-capable billing adapters failed: %s", err.Error())
+		return
+	}
 	for _, channel := range channels {
 		if !shouldAutoRefreshChannelBilling(channel) || strings.TrimSpace(channel.Id) == "" {
 			continue
 		}
 		profile, err := model.GetChannelBillingProfileByChannelIDWithDB(model.DB, channel.Id)
-		if err != nil || !supportsProviderUsageSync(profile.BillingSource) {
+		if err != nil || !supportsProviderUsageSync(profile.BillingSource, usageAdapters) {
 			continue
 		}
 		_, wasReused, err := channelcontroller.CreateChannelProviderUsageSyncTask(channel.Id, "billing_scheduler", "")
@@ -128,12 +134,13 @@ func runChannelProviderUsageSyncScheduling(channels []*model.PlatformChannel) {
 	}
 }
 
-func supportsProviderUsageSync(source string) bool {
+func supportsProviderUsageSync(source string, usageAdapters map[string]struct{}) bool {
 	normalized := strings.ToLower(strings.TrimSpace(source))
 	if normalized == "" || normalized == model.ChannelBillingSourceManual || normalized == "unsupported" || strings.HasPrefix(normalized, "builtin_") {
 		return false
 	}
-	return true
+	_, supported := usageAdapters[normalized]
+	return supported
 }
 
 func marshalChannelBillingSchedulerPayload(value any) string {

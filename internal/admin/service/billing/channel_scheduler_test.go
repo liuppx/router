@@ -31,14 +31,23 @@ func TestShouldAutoRefreshChannelBillingSkipsManualDisabled(t *testing.T) {
 }
 
 func TestSupportsProviderUsageSync(t *testing.T) {
+	usageAdapters := map[string]struct{}{
+		"aixhan": {},
+	}
 	for _, source := range []string{"", "manual", "unsupported", "builtin_balance"} {
-		if supportsProviderUsageSync(source) {
+		if supportsProviderUsageSync(source, usageAdapters) {
 			t.Fatalf("supportsProviderUsageSync(%q) = true", source)
 		}
 	}
-	for _, source := range []string{"aixhan", "AIXHAN", "custom_adapter"} {
-		if !supportsProviderUsageSync(source) {
+	for _, source := range []string{"aixhan", "AIXHAN"} {
+		if !supportsProviderUsageSync(source, usageAdapters) {
 			t.Fatalf("supportsProviderUsageSync(%q) = false", source)
 		}
+	}
+	if supportsProviderUsageSync("deepseek", usageAdapters) {
+		t.Fatal("DeepSeek without usage capability must not be scheduled")
+	}
+	if supportsProviderUsageSync("custom_adapter", usageAdapters) {
+		t.Fatal("unknown adapters without usage capability must not be scheduled")
 	}
 }
