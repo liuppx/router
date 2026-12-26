@@ -170,7 +170,6 @@ const QuotaCardDetailPageInner = () => {
     <div className='dashboard-container'>
       <AppFilterHeader
         breadcrumbs={[
-          { key: 'mine', label: t('header.mine') },
           {
             key: 'quota',
             label: t('topup.mine.quota'),

@@ -1,21 +1,33 @@
 import React from 'react';
 import { timestamp2string } from '../../helpers';
 import { formatRequestCount } from '../../helpers/package';
-import BalanceGroup, { isBalanceGroupPaused } from '../../components/BalanceGroup';
-import { AppTag } from '../../router-ui';
+import BalanceGroup, {
+  isBalanceGroupPaused,
+} from '../../components/BalanceGroup';
+import { AppIcon, AppTag } from '../../router-ui';
 
 const renderQuotaCardStatus = (status, t) => {
   switch (String(status || '').trim()) {
     case 'active':
-      return <AppTag color='green'>{t('topup.quota_cards.status.active')}</AppTag>;
+      return (
+        <AppTag color='green'>{t('topup.quota_cards.status.active')}</AppTag>
+      );
     case 'expired':
-      return <AppTag color='grey'>{t('topup.quota_cards.status.expired')}</AppTag>;
+      return (
+        <AppTag color='grey'>{t('topup.quota_cards.status.expired')}</AppTag>
+      );
     case 'exhausted':
-      return <AppTag color='grey'>{t('topup.quota_cards.status.exhausted')}</AppTag>;
+      return (
+        <AppTag color='grey'>{t('topup.quota_cards.status.exhausted')}</AppTag>
+      );
     case 'replaced':
-      return <AppTag color='blue'>{t('topup.quota_cards.status.replaced')}</AppTag>;
+      return (
+        <AppTag color='blue'>{t('topup.quota_cards.status.replaced')}</AppTag>
+      );
     case 'canceled':
-      return <AppTag color='red'>{t('topup.quota_cards.status.canceled')}</AppTag>;
+      return (
+        <AppTag color='red'>{t('topup.quota_cards.status.canceled')}</AppTag>
+      );
     default:
       return <AppTag>{t('topup.quota_cards.status.unknown')}</AppTag>;
   }
@@ -65,25 +77,43 @@ const QuotaCardItem = ({ card, renderAmount, onClick, t }) => {
       <div className='router-quota-card-header'>
         <div className='router-quota-card-heading'>
           <span className='router-quota-card-kind'>
+            <AppIcon
+              name={
+                card.kind === 'package'
+                  ? 'cubes'
+                  : card.kind === 'topup'
+                  ? 'wallet'
+                  : 'gift'
+              }
+            />{' '}
             {card?.balance_lot?.group_status === 'shared'
               ? t('topup.balance_lots.group.shared')
               : getQuotaCardKindLabel(card?.kind, t)}
           </span>
-          <span className='router-quota-card-name'>{card?.name || '-'}</span>
-          {card?.balance_lot && card.balance_lot.group_status !== 'shared' && (
-            <BalanceGroup lot={card.balance_lot} />
-          )}
+          <span className='router-quota-card-name' title={card?.name}>
+            {card?.name || '-'}
+          </span>
         </div>
-        {(!active || !isBalanceGroupPaused(card?.balance_lot)) && renderQuotaCardStatus(card?.status, t)}
+        {(!active || !isBalanceGroupPaused(card?.balance_lot)) &&
+          renderQuotaCardStatus(card?.status, t)}
       </div>
-      <div className='router-quota-card-primary-label'>{primaryLabel}</div>
-      <div className='router-quota-card-primary-value'>
-        {formatValue(primaryValue, active)}
+      <div className='router-quota-card-primary'>
+        <span>{primaryLabel}</span>
+        <strong>{formatValue(primaryValue, active)}</strong>
       </div>
       <div className='router-quota-card-metrics'>
         <div>
-          <span>{t('topup.quota_cards.total')}</span>
-          <strong>{formatValue(card?.total_amount, true)}</strong>
+          <span>
+            {t(
+              active ? 'topup.quota_cards.total' : 'topup.quota_cards.remaining'
+            )}
+          </span>
+          <strong>
+            {formatValue(
+              active ? card?.total_amount : card?.remaining_amount,
+              active
+            )}
+          </strong>
         </div>
         <div>
           <span>{t('topup.quota_cards.used')}</span>
@@ -91,16 +121,16 @@ const QuotaCardItem = ({ card, renderAmount, onClick, t }) => {
         </div>
       </div>
       <div className='router-quota-card-footer'>
+        {card?.balance_lot && card.balance_lot.group_status !== 'shared' && (
+          <BalanceGroup lot={card.balance_lot} />
+        )}
         <span>
-          {t('topup.quota_cards.activated_at')}:{' '}
-          {card?.activated_at ? timestamp2string(card.activated_at) : '-'}
-        </span>
-        <span>
-          {t('topup.quota_cards.expires_at')}:{' '}
+          {t('topup.quota_cards.expires_at')}{' '}
           {Number(card?.expires_at || 0) > 0
             ? timestamp2string(card.expires_at)
             : t('common.never')}
         </span>
+        <AppIcon name='right chevron' />
       </div>
     </button>
   );

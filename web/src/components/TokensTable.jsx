@@ -743,18 +743,9 @@ const TokensTable = ({ admin = false, embedded = false, userId = '' } = {}) => {
   return (
     <>
       <AppFilterHeader
-        breadcrumbs={
-          embedded
-            ? []
-            : admin
-            ? [{ key: 'token', label: t('token.admin.title'), active: true }]
-            : [
-                { key: 'workspace', label: t('header.user_workspace') },
-                { key: 'mine', label: t('header.mine') },
-                { key: 'token', label: t('header.my_tokens'), active: true },
-              ]
-        }
-        title={embedded ? '' : admin ? t('token.admin.title') : t('header.my_tokens')}
+        className={!admin && !embedded ? 'workspace-token-toolbar' : ''}
+        titleTag={embedded ? 'div' : 'h1'}
+        title={embedded ? '' : admin ? t('token.admin.title') : t('header.token')}
         actions={
           <div className='router-list-toolbar-actions'>
             {!admin && (
@@ -840,7 +831,7 @@ const TokensTable = ({ admin = false, embedded = false, userId = '' } = {}) => {
                   {t('token.batch.cancel_selection')}
                 </AppButton>
               </>
-            ) : (
+            ) : (admin || paginationTotal > 0) && (
               <AppButton
                 className='router-page-button'
                 onClick={batchActions.enter}
@@ -848,13 +839,15 @@ const TokensTable = ({ admin = false, embedded = false, userId = '' } = {}) => {
                 {t('token.batch.enter_selection')}
               </AppButton>
             )}
-            <AppButton
-              className='router-page-button'
-              onClick={refresh}
-              loading={loading}
-            >
-              {t('token.buttons.refresh')}
-            </AppButton>
+            <AppTooltip title={t('token.buttons.refresh')}>
+              <AppButton
+                className='router-page-button'
+                aria-label={t('token.buttons.refresh')}
+                icon={<AppIcon name='exchange' />}
+                onClick={refresh}
+                loading={loading}
+              />
+            </AppTooltip>
           </div>
         }
         query={
@@ -891,13 +884,12 @@ const TokensTable = ({ admin = false, embedded = false, userId = '' } = {}) => {
                 />
               </form>
             )}
-            <AppButton
-              className='router-section-button'
-              disabled={statusFilter === 'all' && searchKeyword === ''}
-              onClick={clearFilters}
-            >
-              {t('common.clear_filters')}
-            </AppButton>
+            {(statusFilter !== 'all' || searchKeyword !== '') && (
+              <AppTooltip title={t('common.clear_filters')}>
+                <AppButton className='router-section-button' aria-label={t('common.clear_filters')}
+                  icon={<AppIcon name='close' />} onClick={clearFilters} />
+              </AppTooltip>
+            )}
           </div>
         }
       />
@@ -937,24 +929,7 @@ const TokensTable = ({ admin = false, embedded = false, userId = '' } = {}) => {
                 retryText={t('common.retry')}
               />
             ) : (
-              <AppEmpty
-                action={
-                  admin ? undefined : (
-                    <AppButton
-                      color='blue'
-                      onClick={() =>
-                        navigate('/workspace/token/add', {
-                          state: { from: currentPagePath },
-                        })
-                      }
-                    >
-                      {t('token.buttons.add')}
-                    </AppButton>
-                  )
-                }
-              >
-                {t('token.table.empty_cta')}
-              </AppEmpty>
+              <AppEmpty>{t('token.table.empty_cta')}</AppEmpty>
             ),
           }}
           onRow={(token) => ({

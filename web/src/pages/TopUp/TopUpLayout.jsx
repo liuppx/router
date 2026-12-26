@@ -7,7 +7,6 @@ import ModelUsagePage from './ModelUsagePage';
 import TopUpRecordsPage from './TopUpRecordsPage';
 import Log from '../Log';
 import TopUpWorkspaceProvider from './provider.jsx';
-import { AppFilterHeader } from '../../router-ui';
 import SectionTabs from '../../components/SectionTabs';
 
 // Single "my usage" hub for normal users. Historical quota is a child view of
@@ -20,15 +19,7 @@ const TABS = [
   { key: 'logs', labelKey: 'header.log' },
 ];
 
-const VIEW_LABEL_KEYS = {
-  quota: 'topup.mine.quota',
-  history: 'topup.quota_cards.history_title',
-  model_usage: 'topup.model_usage.title',
-  records: 'topup.payment_history.title',
-  logs: 'header.log',
-};
-
-const VALID_VIEWS = new Set(Object.keys(VIEW_LABEL_KEYS));
+const VALID_VIEWS = new Set([...TABS.map(({ key }) => key), 'history']);
 
 const TopUpLayout = () => {
   const { t } = useTranslation();
@@ -63,28 +54,18 @@ const TopUpLayout = () => {
     }
   };
 
-  const activeTabLabelKey = VIEW_LABEL_KEYS[activeTab] || 'topup.mine.quota';
   const navigationTab = activeTab === 'history' ? 'quota' : activeTab;
 
   return (
     <TopUpWorkspaceProvider>
       <div className='dashboard-container'>
-        <AppFilterHeader
-          breadcrumbs={[
-            { key: 'workspace', label: t('header.user_workspace') },
-            { key: 'mine', label: t('header.mine') },
-            { key: 'topup', label: t(activeTabLabelKey), active: true },
-          ]}
-          query={
-            <SectionTabs
-              active={navigationTab}
-              tabs={TABS.map((tab) => ({
-                key: tab.key,
-                label: t(tab.labelKey),
-                to: `/workspace/topup?tab=${tab.key}`,
-              }))}
-            />
-          }
+        <SectionTabs
+          active={navigationTab}
+          tabs={TABS.map((tab) => ({
+            key: tab.key,
+            label: t(tab.labelKey),
+            to: `/workspace/topup?tab=${tab.key}`,
+          }))}
         />
         {renderActive()}
       </div>

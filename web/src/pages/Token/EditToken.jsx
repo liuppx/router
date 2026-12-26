@@ -1134,8 +1134,6 @@ const EditToken = ({ admin = false } = {}) => {
       {isDetailMode ? (
         <AppFilterHeader
           breadcrumbs={[
-            { key: 'workspace', label: t('header.user_workspace') },
-            { key: 'mine', label: t('header.mine') },
             {
               key: 'token-list',
               label: t('header.token'),
@@ -1152,8 +1150,6 @@ const EditToken = ({ admin = false } = {}) => {
       ) : (
         <AppFilterHeader
           breadcrumbs={[
-            { key: 'workspace', label: t('header.user_workspace') },
-            { key: 'mine', label: t('header.mine') },
             {
               key: 'token-list',
               label: t('header.token'),

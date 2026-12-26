@@ -137,7 +137,10 @@
       "gift": "Gift"
     },
     "quota_overview": {
-      "title": "Today's Quota Overview",
+      "title": "Today's quota",
+      "compact": "Compact",
+      "exact": "Exact",
+      "package_remaining": "Plan remaining today",
       "total": "Total Quota",
       "used": "Used Quota",
       "remaining": "Remaining Quota",
@@ -5186,7 +5189,31 @@
     "title": "Open supply"
   },
   "community_services": {
-    "title": "Model offers"
+    "title": "Compare offers",
+    "routing": "Routing rules",
+    "sources": "Pinned model sources",
+    "effect": "Calls using this source are charged to your account balance at the listed rates. If it becomes unavailable, calls will not switch to another publisher.",
+    "restore": "Unpinning {{model}} restores the routing rules for your API token and model.",
+    "filter": "Enter the exact model name",
+    "search": "Search",
+    "model": "Model",
+    "source": "Channel and publisher",
+    "verified": "Verified publisher",
+    "policy": "Data policy",
+    "no_retention": "No data retention",
+    "no_training": "No training",
+    "unit": "USD / million tokens",
+    "input": "Input price",
+    "output": "Output price",
+    "pin": "Pin source",
+    "pinned": "Pinned",
+    "replace": "Change source",
+    "remove": "Unpin",
+    "empty": "No offers available",
+    "load_failed": "Could not load offers and pinned sources",
+    "save_failed": "Could not update the pinned source. Please try again.",
+    "saved": "Source pinned for {{model}}",
+    "removed": "Source unpinned for {{model}}"
   },
   "not_found": {
     "title": "Page not found",

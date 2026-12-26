@@ -6,7 +6,7 @@ import {
   normalizeDisplayCurrencyCode,
   YYC_DISPLAY_CODE,
 } from '../../helpers/billing';
-import { formatAmountWithUnit } from '../../helpers/render';
+import { formatAmountWithUnit, formatCompactNumber } from '../../helpers/render';
 import { AppButton, AppInput, AppModal, AppTag, AppTooltip } from '../../router-ui';
 
 export const TOPUP_DISPLAY_CURRENCY_STORAGE_KEY = 'topup_display_currency';
@@ -215,25 +215,27 @@ export const formatTopupBusinessType = (type, t) => {
   }
 };
 
-// Account amounts always show the exact ledger value. A saved fiat
-// preference only affects the optional estimate in the tooltip.
-export const renderTopupCredits = (chargeAmount, currencyIndex) => {
+// Compact presentation is opt-in. Forms and statements keep ledger precision.
+export const renderTopupCredits = (chargeAmount, currencyIndex, compactLocale) => {
   if (chargeAmount == null || !Number.isFinite(Number(chargeAmount))) return '-';
+  const amount = Number(chargeAmount);
+  const compact = typeof compactLocale === 'string' && Math.abs(amount) >= 10000;
+  const exact = amount.toLocaleString();
+  const unit = getStoredDisplayCurrency() || DEFAULT_FIAT_DISPLAY_CODE;
+  const estimate = unit === YYC_DISPLAY_CODE
+    ? null
+    : convertChargeAmountToDisplayAmount(amount, unit, currencyIndex);
+  const title = [
+    compact && `${exact} ${YYC_DISPLAY_CODE}`,
+    Number.isFinite(estimate) && `≈ ${formatAmountWithUnit(estimate, unit, 6)}`,
+  ].filter(Boolean).join(' · ');
   const value = (
     <span className='router-topup-amount-trigger'>
-      <span>{Number(chargeAmount).toLocaleString()}</span>
+      <span>{compact ? formatCompactNumber(amount, compactLocale) : exact}</span>
       <span className='router-topup-amount-unit'>{YYC_DISPLAY_CODE}</span>
     </span>
   );
-  const unit = getStoredDisplayCurrency() || DEFAULT_FIAT_DISPLAY_CODE;
-  if (unit === YYC_DISPLAY_CODE) return value;
-  const estimate = convertChargeAmountToDisplayAmount(chargeAmount, unit, currencyIndex);
-  if (!Number.isFinite(estimate)) return value;
-  return (
-    <AppTooltip title={`≈ ${formatAmountWithUnit(estimate, unit, 6)}`}>
-      {value}
-    </AppTooltip>
-  );
+  return title ? <AppTooltip title={title}>{value}</AppTooltip> : value;
 };
 
 export const normalizeSupportedModels = (models) => {

@@ -154,22 +154,10 @@ export const QuotaHistoryPageInner = ({ embedded = false }) => {
     </>
   );
 
-  // Embedded inside the TopUp usage hub: the layout already owns the
-  // breadcrumb/header, so only render the toolbar + list here.
-  if (embedded) {
-    return (
-      <div className='router-topup-history-panel'>
-        <div className='router-topup-history-toolbar'>{toolbar}</div>
-        {historyBody}
-      </div>
-    );
-  }
-
   return (
-    <div className='dashboard-container'>
+    <div className={embedded ? 'router-topup-history-panel' : 'dashboard-container'}>
       <AppFilterHeader
         breadcrumbs={[
-          { key: 'mine', label: t('header.mine') },
           {
             key: 'quota',
             label: t('topup.mine.quota'),

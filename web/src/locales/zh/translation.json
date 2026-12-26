@@ -1,7 +1,7 @@
 {
   "pricing_unit": {
-    "per_1m_tokens": "百万 Token",
-    "per_1k_tokens": "千 Token",
+    "per_1m_tokens": "百万词元",
+    "per_1k_tokens": "千词元",
     "per_1k_chars": "千字符",
     "per_image": "张",
     "per_video": "视频",
@@ -22,8 +22,8 @@
     "providers": "供应商",
     "group": "分组",
     "entitlement": "权益",
-    "token": "API Token",
-    "token_admin": "全站 API Token",
+    "token": "令牌",
+    "token_admin": "全站令牌",
     "account": "账户",
     "redemption": "兑换",
     "topup": "充值",
@@ -64,7 +64,7 @@
     "stay_here": "留在此页",
     "discard_switch": "放弃修改并切换",
     "my_logs": "我的调用日志",
-    "my_tokens": "我的 API Token",
+    "my_tokens": "我的令牌",
     "workspace": "工作区",
     "messages": {
       "title": "消息",
@@ -137,12 +137,15 @@
       "gift": "赠送"
     },
     "quota_overview": {
-      "title": "今日额度总览",
+      "title": "今日额度",
+      "compact": "简写",
+      "exact": "完整数值",
+      "package_remaining": "今日套餐剩余",
       "total": "总额度",
       "used": "已用额度",
       "remaining": "剩余额度",
-      "token_count": "API Token 数量",
-      "recent_requests": "近30天请求量",
+      "token_count": "令牌数量",
+      "recent_requests": "近 30 天请求",
       "hint": "剩余额度含账户余额和今日套餐剩余额度。已用额度含套餐预占。",
       "count_title": "次数额度",
       "count_total": "总次数",
@@ -166,7 +169,7 @@
     },
     "quota_cards": {
       "active_title": "有效额度",
-      "active_empty": "当前没有有效额度卡片",
+      "active_empty": "暂无有效额度",
       "history_button": "历史额度",
       "history_title": "历史额度",
       "history_section": "额度卡片记录",
@@ -312,8 +315,8 @@
         "return_view_detail": "查看订单详情",
         "return_back_pricing": "返回套餐页",
         "next_steps_title": "下一步",
-        "next_steps_hint": "将 API Token 填入客户端即可发起调用。",
-        "next_create_token": "创建 API Token",
+        "next_steps_hint": "将令牌填入客户端即可发起调用。",
+        "next_create_token": "创建令牌",
         "next_view_guide": "查看接入指南",
         "next_view_quota": "查看我的额度"
       },
@@ -2020,23 +2023,23 @@
     }
   },
   "token": {
-    "title": "API Token 管理",
+    "title": "我的令牌",
     "admin": {
-      "title": "全站 API Token"
+      "title": "全站令牌"
     },
     "batch": {
       "enter_selection": "批量操作",
       "cancel_selection": "取消选择",
-      "select_required": "请先选择 API Token。",
+      "select_required": "请先选择令牌。",
       "enable_selected": "批量启用（{{count}}）",
       "disable_selected": "批量停用（{{count}}）",
       "delete_selected": "批量删除（{{count}}）",
-      "confirm_enable": "启用选中的 {{count}} 个 API Token？",
-      "confirm_disable": "停用选中的 {{count}} 个 API Token？",
-      "confirm_delete": "删除选中的 {{count}} 个 API Token？此操作不可撤销。",
+      "confirm_enable": "启用选中的 {{count}} 个令牌？",
+      "confirm_disable": "停用选中的 {{count}} 个令牌？",
+      "confirm_delete": "删除选中的 {{count}} 个令牌？此操作不可撤销。",
       "done": "批量操作完成：成功 {{success}}，失败 {{failed}}。"
     },
-    "search": "搜索 API Token 名称",
+    "search": "搜索令牌名称",
     "filter": {
       "status_all": "全部状态"
     },
@@ -2044,7 +2047,7 @@
       "name": "名称",
       "owner": "属主",
       "status": "状态",
-      "token": "API Token",
+      "token": "令牌",
       "used_amount": "已消费",
       "remain_amount": "剩余限额",
       "used_request_count": "已用次数",
@@ -2063,35 +2066,35 @@
       "status_expired": "已过期",
       "status_depleted": "已耗尽",
       "status_unknown": "未知状态",
-      "empty_cta": "暂无 API Token"
+      "empty_cta": "暂无令牌"
     },
     "buttons": {
       "copy": "复制",
       "chat": "聊天",
       "delete": "删除",
-      "confirm_delete": "删除 API Token",
+      "confirm_delete": "删除令牌",
       "enable": "启用",
       "disable": "禁用",
       "edit": "编辑",
-      "add": "新增 API Token",
+      "add": "新增令牌",
       "refresh": "刷新"
     },
     "detail": {
-      "title": "API Token 详情",
+      "title": "令牌详情",
       "sections": {
         "models": "模型范围",
         "groups": "分组顺序",
         "usage": "如何调用",
         "limits": "限制设置"
       },
-      "usage_key_note": "将 $ROUTER_API_KEY 替换为创建时保存的 API Token。",
+      "usage_key_note": "将 $ROUTER_API_KEY 替换为创建时保存的令牌。",
       "buttons": {
         "back": "返回"
       }
     },
     "edit": {
-      "title_edit": "编辑 API Token",
-      "title_create": "新增 API Token",
+      "title_edit": "编辑令牌",
+      "title_create": "新增令牌",
       "name": "名称",
       "name_placeholder": "请输入名称",
       "models": "模型范围",
@@ -2134,18 +2137,18 @@
       "expire_time_options": {
         "custom": "自定义时间"
       },
-      "quota_notice": "只限制此 API Token 还能消费多少。调整限额不改变账户余额，调用仍受套餐和余额约束。",
+      "quota_notice": "只限制此令牌的可消费金额。调整限额不改变账户余额，调用仍受套餐和余额约束。",
       "quota": "剩余消费限额",
       "quota_placeholder": "输入剩余消费限额",
       "request_count": "剩余请求次数",
-      "request_count_notice": "仅限制此 API Token 的请求次数。不限次数时仍受账户权益和模型范围约束。",
+      "request_count_notice": "仅限制此令牌的请求次数。不限次数时仍受账户权益和模型范围约束。",
       "request_count_placeholder": "请输入剩余请求次数",
       "rpm_limit": "每分钟请求数",
-      "rpm_limit_notice": "设为 0 时继承服务端 Token 限制；服务端未设上限时表示不限。正数设置本 Token 的上限，受服务端上限约束。",
+      "rpm_limit_notice": "填 0 沿用平台限制。填写正数可为此令牌设置更低的请求上限。",
       "concurrency_limit": "并发请求数",
-      "concurrency_limit_notice": "设为 0 时继承服务端 Token 限制；服务端未设上限时表示不限。正数设置本 Token 的上限，受服务端上限约束。",
-      "output_tps_limit": "流式输出 TPS",
-      "output_tps_limit_notice": "限制此 Token 的流式文本输出速度，按估算 Token/秒计。0 表示继承服务端 Token 上限。仅适用于支持的流式文本接口，不改变上游生成速度或费用。",
+      "concurrency_limit_notice": "填 0 沿用平台限制。填写正数可为此令牌设置更低的并发上限。",
+      "output_tps_limit": "流式输出速度（词元/秒）",
+      "output_tps_limit_notice": "按估算词元数限制此令牌的流式文本输出速度。填 0 沿用平台限制。上游生成速度和费用不变。",
       "buttons": {
         "never_expire": "永不过期",
         "expire_1_month": "一个月后过期",
@@ -2159,12 +2162,12 @@
         "cancel": "取消"
       },
       "messages": {
-        "update_success": "API Token 已更新",
-        "create_success": "API Token 已创建，请复制并保存。",
-        "load_failed": "加载 API Token 失败",
-        "not_found": "API Token 不存在或无权访问",
-        "name_required": "请输入 API Token 名称。",
-        "id_required": "缺少 API Token 标识，请刷新后重试。",
+        "update_success": "令牌已更新",
+        "create_success": "令牌已创建，请复制并保存。",
+        "load_failed": "加载令牌失败",
+        "not_found": "令牌不存在或无权访问",
+        "name_required": "请输入令牌名称。",
+        "id_required": "缺少令牌标识，请刷新后重试。",
         "expire_time_invalid": "过期时间格式错误！",
         "quota_invalid": "请输入有效的消费限额。",
         "request_count_invalid": "剩余请求次数必须大于 0。",
@@ -2174,7 +2177,7 @@
       }
     },
     "copy_options": {
-      "raw": "复制 API Token",
+      "raw": "复制令牌",
       "ama": "复制 AMA 链接",
       "opencat": "复制 OpenCat 链接",
       "next": "复制 Chat 链接",
@@ -2183,15 +2186,15 @@
     "messages": {
       "copy_success": "已复制到剪贴板！",
       "copy_failed": "无法复制到剪贴板，请手动复制。",
-      "chat_open_failed": "无法打开 Chat，请检查地址和 API Token。",
+      "chat_open_failed": "无法打开对话，请检查地址和令牌。",
       "operation_success": "操作成功完成！"
     },
     "created": {
-      "title": "API Token 已创建",
-      "hint": "完整的 API Token 仅显示一次，请立即复制并妥善保存。",
+      "title": "令牌已创建",
+      "hint": "完整令牌仅显示一次，请立即复制并妥善保存。",
       "usage_title": "如何调用",
-      "usage_desc": "将接口地址和 API Token 填入客户端。",
-      "base_url_label": "接口地址 (Base URL)",
+      "usage_desc": "将接口地址和令牌填入客户端。",
+      "base_url_label": "接口地址",
       "example_label": "cURL 示例",
       "example_note": "把示例中的模型名替换为「模型」页里的任一模型名。",
       "copy_base_url": "复制接口地址",
@@ -2424,7 +2427,7 @@
       "type": "类型",
       "model": "模型",
       "username": "用户名",
-      "token_name": "API Token 名称",
+      "token_name": "令牌名称",
       "token_name_placeholder": "可选值",
       "model_name": "模型名称",
       "model_name_placeholder": "可选值",
@@ -2593,7 +2596,7 @@
         "model": "模型",
         "channel_model": "渠道实际模型",
         "username": "用户名",
-        "token_name": "API Token 名称",
+        "token_name": "令牌名称",
         "trace_id": "Trace ID",
         "prompt_tokens": "输入用量",
         "completion_tokens": "输出用量",
@@ -2768,7 +2771,7 @@
     "actions": {
       "view_pricing": "购买套餐 / 充值",
       "view_guide": "使用说明",
-      "create_token": "创建 API Token",
+      "create_token": "创建令牌",
       "open_chat": "打开 Chat"
     },
     "checklist": {
@@ -2779,7 +2782,7 @@
       "restore": "重新显示清单",
       "items": {
         "token": {
-          "title": "创建 API Token",
+          "title": "创建令牌",
           "description": "用于客户端调用模型。",
           "cta": "去创建"
         },
@@ -2806,8 +2809,8 @@
         "description": "套餐适合稳定使用，余额适合先试后扩。套餐购买和余额充值统一在订阅页面完成。"
       },
       "token": {
-        "title": "创建 API Token",
-        "description": "将 API Token 填入应用、脚本或客户端。"
+        "title": "创建令牌",
+        "description": "将令牌填入应用、脚本或客户端。"
       },
       "call": {
         "title": "最后发起调用",
@@ -2835,7 +2838,7 @@
       "user_id": "用户 ID",
       "package_mode_title": "套餐",
       "balance_mode_title": "账户余额",
-      "tokens_title": "API Token",
+      "tokens_title": "令牌",
       "view_logs": "查看使用日志",
       "remaining_amount": "剩余",
       "used_amount": "已用",
@@ -3084,7 +3087,7 @@
         "title": "工作区状态",
         "status": {
           "acquire_quota": "当前未配置额度",
-          "create_token": "可创建 API Token",
+          "create_token": "可创建令牌",
           "first_call": "当前可发起请求",
           "active": "当前使用中"
         },
@@ -3093,10 +3096,10 @@
             "title": "当前还没有可用额度"
           },
           "create_token": {
-            "title": "额度已就绪，可以创建 API Token"
+            "title": "额度已就绪，可以创建令牌"
           },
           "first_call": {
-            "title": "API Token 已就绪，可以发起请求"
+            "title": "令牌已就绪，可以发起请求"
           },
           "active": {
             "title": "工作区运行正常"
@@ -3104,8 +3107,8 @@
         },
         "actions": {
           "view_pricing": "查看订阅",
-          "create_token": "创建 API Token",
-          "view_tokens": "查看 API Token",
+          "create_token": "创建令牌",
+          "view_tokens": "查看令牌",
           "view_guide": "使用说明",
           "view_logs": "查看日志",
           "copy_example": "复制示例请求"
@@ -3120,7 +3123,7 @@
             "title": "额度"
           },
           "token": {
-            "title": "API Token"
+            "title": "令牌"
           },
           "request": {
             "title": "请求"
@@ -3160,7 +3163,7 @@
         }
       },
       "calendar": {
-        "title": "花费日历",
+        "title": "消费日历",
         "view": {
           "calendar": "日历",
           "bar": "柱状图"
@@ -3181,7 +3184,7 @@
         "empty_cta_action": "去发起调用",
         "total_label": "区间合计",
         "weekdays": ["日", "一", "二", "三", "四", "五", "六"],
-        "load_failed": "花费日历加载失败"
+        "load_failed": "消费日历加载失败"
       },
       "details": {
         "title": "花费明细",
@@ -5186,7 +5189,31 @@
     "title": "开放供给"
   },
   "community_services": {
-    "title": "模型报价"
+    "title": "比较报价",
+    "routing": "路由策略",
+    "sources": "固定模型来源",
+    "effect": "使用该来源时，按报价从账户余额扣费。来源不可用时不会自动切换到其他发布者。",
+    "restore": "解除 {{model}} 的固定来源后，后续请求将按令牌和模型的路由策略选择渠道。",
+    "filter": "输入完整模型名称",
+    "search": "查询",
+    "model": "模型",
+    "source": "渠道与发布者",
+    "verified": "已验证发布者",
+    "policy": "数据规则",
+    "no_retention": "不保留数据",
+    "no_training": "不用于训练",
+    "unit": "美元 / 百万词元",
+    "input": "输入价",
+    "output": "输出价",
+    "pin": "固定来源",
+    "pinned": "已固定",
+    "replace": "更换来源",
+    "remove": "解除固定",
+    "empty": "暂无可用报价",
+    "load_failed": "暂时无法加载报价和固定来源",
+    "save_failed": "未能更新固定来源，请重试",
+    "saved": "已固定 {{model}} 的来源",
+    "removed": "已解除 {{model}} 的固定来源"
   },
   "not_found": {
     "title": "页面不存在",

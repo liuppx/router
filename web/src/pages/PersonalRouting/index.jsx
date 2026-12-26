@@ -25,6 +25,7 @@ import {
 } from '../../router-ui';
 import { API, showError, showSuccess, timestamp2string } from '../../helpers';
 import PublisherWorkspace from '../PublisherWorkspace';
+import FixedSources from '../CommunityServices/FixedSources';
 import { resolveDefaultModelListURL } from '../Channel/ChannelForm.helpers';
 import './index.css';
 
@@ -92,7 +93,6 @@ function PersonalRouting() {
     : 'last_24_hours';
   const [connections, setConnections] = useState([]);
   const [routes, setRoutes] = useState([]);
-  const [communityOfferRoutes, setCommunityOfferRoutes] = useState([]);
   const [routeModelOptions, setRouteModelOptions] = useState([]);
   const [quota, setQuota] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -113,37 +113,27 @@ function PersonalRouting() {
     setLoading(true);
     setLoadError('');
     try {
-      const [
-        connectionResponse,
-        routeResponse,
-        communityOfferRouteResponse,
-        quotaResponse,
-        modelsResponse,
-      ] = await Promise.all([
-        API.get('/api/v1/public/personal/channels/connections', {
-          params: { period },
-          skipErrorHandler: true,
-        }),
-        API.get('/api/v1/public/personal/channels/models/routes', {
-          skipErrorHandler: true,
-        }),
-        API.get('/api/v1/public/community-offer-routing/model-routes', {
-          skipErrorHandler: true,
-        }),
-        API.get('/api/v1/public/personal/channels/routing/quota', {
-          skipErrorHandler: true,
-        }),
-        API.get('/api/v1/public/user/models/available', {
-          skipErrorHandler: true,
-        }),
-      ]);
+      const [connectionResponse, routeResponse, quotaResponse, modelsResponse] =
+        await Promise.all([
+          API.get('/api/v1/public/personal/channels/connections', {
+            params: { period },
+            skipErrorHandler: true,
+          }),
+          API.get('/api/v1/public/personal/channels/models/routes', {
+            skipErrorHandler: true,
+          }),
+          API.get('/api/v1/public/personal/channels/routing/quota', {
+            skipErrorHandler: true,
+          }),
+          API.get('/api/v1/public/user/models/available', {
+            skipErrorHandler: true,
+          }),
+        ]);
       if (version !== loadVersion.current) return;
       if (!connectionResponse.data?.success)
         throw new Error(connectionResponse.data?.message);
       if (!routeResponse.data?.success)
         throw new Error(routeResponse.data?.message);
-      if (!communityOfferRouteResponse.data?.success)
-        throw new Error(communityOfferRouteResponse.data?.message);
       if (!quotaResponse.data?.success)
         throw new Error(quotaResponse.data?.message);
       if (!modelsResponse.data?.success)
@@ -156,11 +146,6 @@ function PersonalRouting() {
       );
       setRoutes(
         Array.isArray(routeResponse.data?.data) ? routeResponse.data.data : []
-      );
-      setCommunityOfferRoutes(
-        Array.isArray(communityOfferRouteResponse.data?.data)
-          ? communityOfferRouteResponse.data.data
-          : []
       );
       setQuota(quotaResponse.data?.data || null);
       setRouteModelOptions(
@@ -228,7 +213,7 @@ function PersonalRouting() {
       };
       delete payload.models_text;
       if (!editing && !payload.api_key.trim()) {
-        form.setFields([{ name: 'api_key', errors: ['请输入 API Key'] }]);
+        form.setFields([{ name: 'api_key', errors: ['请输入上游密钥'] }]);
         return;
       }
       setSaving(true);
@@ -294,7 +279,7 @@ function PersonalRouting() {
         `/api/v1/public/personal/channels/connections/${row.id}/verify`
       );
       if (!response.data?.success) throw new Error(response.data?.message);
-      showSuccess('连接和 API Key 验证通过');
+      showSuccess('连接和上游密钥验证通过');
       load().then();
     } catch (error) {
       showError(error?.message || '验证自用渠道失败');
@@ -335,21 +320,6 @@ function PersonalRouting() {
     }
   };
 
-  const deleteCommunityOfferRoute = async (row) => {
-    try {
-      const response = await API.delete(
-        `/api/v1/public/community-offer-routing/model-routes/${encodeURIComponent(
-          row.model
-        )}`
-      );
-      if (!response.data?.success) throw new Error(response.data?.message);
-      showSuccess('社区报价路由已移除');
-      load().then();
-    } catch (error) {
-      showError(error?.message || '移除社区报价路由失败');
-    }
-  };
-
   const routeColumns = useMemo(
     () => [
       { title: '模型', dataIndex: 'model' },
@@ -371,33 +341,6 @@ function PersonalRouting() {
     ],
     []
   );
-  const communityOfferRouteColumns = useMemo(
-    () => [
-      { title: '模型', dataIndex: 'model' },
-      {
-        title: '固定社区报价',
-        dataIndex: 'offer_id',
-        render: (value) => (
-          <span className='personal-routing-models'>{value}</span>
-        ),
-      },
-      {
-        title: '操作',
-        width: 96,
-        render: (_, row) => (
-          <AppButton
-            type='text'
-            danger
-            onClick={() => deleteCommunityOfferRoute(row)}
-          >
-            移除
-          </AppButton>
-        ),
-      },
-    ],
-    []
-  );
-
   const openSupplyFromConnection = (row) => {
     setSupplySource(row);
     selectTab('supply');
@@ -475,11 +418,16 @@ function PersonalRouting() {
         <span className='personal-routing-section-title'>
           个人默认分组
           <InfoHint label='个人默认分组说明'>
-            启用后可在 API Token 中选择本组。空闲渠道会自动探测，消耗自己的上游额度。
+            启用后可在令牌中选择本组。空闲渠道会自动探测，消耗自己的上游额度。
           </InfoHint>
           {typeof groupEnabled === 'boolean' && (
-            <AppSwitch aria-label='启用个人默认分组' checked={groupEnabled}
-              disabled={loading || Boolean(loadError)} loading={savingGroup} onChange={toggleGroup} />
+            <AppSwitch
+              aria-label='启用个人默认分组'
+              checked={groupEnabled}
+              disabled={loading || Boolean(loadError)}
+              loading={savingGroup}
+              onChange={toggleGroup}
+            />
           )}
         </span>
       }
@@ -633,102 +581,70 @@ function PersonalRouting() {
     </AppSection>
   );
 
-  const modelRoutes = loadFeedback || (
+  const modelRoutes = (
     <div className='personal-routing-stack'>
-      <AppSection
-        title={
-          <span className='personal-routing-section-title'>
-            个人来源用量
-            <InfoHint label='个人来源用量说明'>
-              这里只统计个人渠道请求，不计入套餐限额或收费。
-            </InfoHint>
-          </span>
-        }
-      >
-        <div className='personal-routing-quota'>
-          <div>
-            <strong>{quota?.used_requests ?? 0}</strong>
-            <span>{quota?.period || '-'} 已使用请求</span>
+      {loadFeedback || (
+        <section>
+          <div className='personal-routing-rule-header'>
+            <h2 className='personal-routing-section-title'>
+              模型路由规则
+              <InfoHint label='模型路由规则说明'>
+                仅对沿用来源策略的令牌生效。
+              </InfoHint>
+            </h2>
+            <span className='personal-routing-quota'>
+              {quota?.period} 自用渠道请求{' '}
+              {quota?.used_requests?.toLocaleString() ?? '-'} 次
+              <InfoHint label='自用渠道用量说明'>
+                自用渠道请求不计入套餐限额或收费。
+              </InfoHint>
+            </span>
           </div>
-        </div>
-      </AppSection>
-      <AppSection
-        title={
-          <span className='personal-routing-section-title'>
-            模型路由规则
-            <InfoHint label='模型路由规则说明'>
-              仅对沿用来源策略的 API Token 生效。
-            </InfoHint>
-          </span>
-        }
-      >
-        <AppForm
-          form={routeForm}
-          layout='vertical'
-          className='personal-routing-rule-form'
-        >
-          <AppField label='模型' required>
-            <AppForm.Item
-              name='model'
-              rules={[{ required: true, message: '请选择模型' }]}
-              noStyle
-            >
-              <AppSelect
-                options={routeModelOptions}
-                search
-                placeholder='选择当前账号可用模型'
-              />
-            </AppForm.Item>
-          </AppField>
-          <AppField label='策略' required>
-            <AppForm.Item
-              name='route_policy'
-              initialValue='personal_first'
-              noStyle
-            >
-              <AppSelect options={POLICY_OPTIONS} />
-            </AppForm.Item>
-          </AppField>
-          <AppFormActions>
-            <AppButton color='blue' onClick={saveRoute}>
-              保存规则
-            </AppButton>
-          </AppFormActions>
-        </AppForm>
-        <AppTable
-          rowKey='model'
-          columns={routeColumns}
-          dataSource={routes}
-          loading={loading}
-          pagination={false}
-          locale={{
-            emptyText: (
-              <AppEmpty>未设置模型级规则，将使用 API Token 的默认策略</AppEmpty>
-            ),
-          }}
-        />
-      </AppSection>
-      <AppSection
-        title={
-          <span className='personal-routing-section-title'>
-            固定模型报价
-            <InfoHint label='固定模型报价说明'>
-              在“模型报价”中选中的报价会固定到对应模型，不会自动切换发布者。移除后恢复 API Token 和模型规则的来源策略。
-            </InfoHint>
-          </span>
-        }
-      >
-        <AppTable
-          rowKey='model'
-          columns={communityOfferRouteColumns}
-          dataSource={communityOfferRoutes}
-          loading={loading}
-          pagination={false}
-          locale={{
-            emptyText: <AppEmpty>尚未为任何模型选择报价</AppEmpty>,
-          }}
-        />
-      </AppSection>
+          <AppForm
+            form={routeForm}
+            layout='vertical'
+            className='personal-routing-rule-form'
+          >
+            <AppField label='模型' required>
+              <AppForm.Item
+                name='model'
+                rules={[{ required: true, message: '请选择模型' }]}
+                noStyle
+              >
+                <AppSelect
+                  options={routeModelOptions}
+                  search
+                  placeholder='选择当前账号可用模型'
+                />
+              </AppForm.Item>
+            </AppField>
+            <AppField label='策略' required>
+              <AppForm.Item
+                name='route_policy'
+                initialValue='personal_first'
+                noStyle
+              >
+                <AppSelect options={POLICY_OPTIONS} />
+              </AppForm.Item>
+            </AppField>
+            <AppFormActions>
+              <AppButton color='blue' onClick={saveRoute}>
+                保存规则
+              </AppButton>
+            </AppFormActions>
+          </AppForm>
+          {routes.length > 0 && (
+            <AppTable
+              rowKey='model'
+              columns={routeColumns}
+              dataSource={routes}
+              loading={loading}
+              pagination={false}
+            />
+          )}
+        </section>
+      )}
+      <FixedSources />
     </div>
   );
 
@@ -798,10 +714,11 @@ function PersonalRouting() {
             </AppForm.Item>
           </AppField>
           <AppField
-            label='Base URL'
+            label='模型访问地址'
             labelHelp={
-              <InfoHint label='Base URL 说明'>
-                留空使用协议默认地址；自定义地址需使用 HTTPS 公网地址。DeepSeek 请填写服务根地址 https://api.deepseek.com。
+              <InfoHint label='模型访问地址说明'>
+                留空使用协议默认地址；自定义地址需使用 HTTPS 公网地址。DeepSeek
+                请填写服务根地址 https://api.deepseek.com。
               </InfoHint>
             }
           >
@@ -847,10 +764,10 @@ function PersonalRouting() {
             </AppForm.Item>
           </AppField>
           <AppField
-            label={editing ? '轮换 API Key' : 'API Key'}
+            label={editing ? '更换上游密钥' : '上游密钥'}
             required={!editing}
             labelHelp={
-              <InfoHint label='API Key 说明'>
+              <InfoHint label='上游密钥说明'>
                 {editing
                   ? '留空保留当前密钥，填写则替换。'
                   : '密钥会加密保存，之后不会再显示。'}
@@ -860,7 +777,7 @@ function PersonalRouting() {
             <AppForm.Item
               name='api_key'
               rules={
-                editing ? [] : [{ required: true, message: '请输入 API Key' }]
+                editing ? [] : [{ required: true, message: '请输入上游密钥' }]
               }
               noStyle
             >
