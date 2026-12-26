@@ -17,6 +17,7 @@ import {
 import BalanceGroup, { isBalanceGroupPaused } from '../../components/BalanceGroup';
 import TopUpWorkspaceProvider from './provider.jsx';
 import {
+  quotaMetricLabel,
   SupportedModelsSummary,
   useTopUpWorkspace,
 } from './shared.jsx';
@@ -88,7 +89,7 @@ const QuotaCardDetailPageInner = () => {
     (value, allowUnlimited = false) => {
       if (isRequestCount) {
         if (allowUnlimited && unlimited) {
-          return t('common.unlimited');
+          return t('token.edit.buttons.unlimited_request_count');
         }
         return `${formatRequestCount(value)} ${t('package_manage.request_unit')}`;
       }
@@ -188,21 +189,21 @@ const QuotaCardDetailPageInner = () => {
             <div className='router-quota-summary-grid'>
               <div className='router-quota-summary-item'>
                 <AppStatistic
-                  title={t('topup.quota_cards.total')}
+                  title={quotaMetricLabel(t, isRequestCount, 'total')}
                   value={0}
                   formatter={() => formatValue(card.total_amount, true)}
                 />
               </div>
               <div className='router-quota-summary-item'>
                 <AppStatistic
-                  title={t('topup.quota_cards.used')}
+                  title={quotaMetricLabel(t, isRequestCount, 'used')}
                   value={0}
                   formatter={() => formatValue(card.used_amount)}
                 />
               </div>
               <div className='router-quota-summary-item'>
                 <AppStatistic
-                  title={t('topup.quota_cards.remaining')}
+                  title={quotaMetricLabel(t, isRequestCount, 'remaining')}
                   value={0}
                   formatter={() =>
                     formatValue(card.remaining_amount, card.status === 'active')

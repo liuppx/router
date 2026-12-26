@@ -215,6 +215,9 @@ export const formatTopupBusinessType = (type, t) => {
   }
 };
 
+export const quotaMetricLabel = (t, isRequestCount, metric) =>
+  t(isRequestCount ? `topup.quota_overview.count_${metric}` : `topup.quota_cards.${metric}`);
+
 // Compact presentation is opt-in. Forms and statements keep ledger precision.
 export const renderTopupCredits = (chargeAmount, currencyIndex, compactLocale) => {
   if (chargeAmount == null || !Number.isFinite(Number(chargeAmount))) return '-';

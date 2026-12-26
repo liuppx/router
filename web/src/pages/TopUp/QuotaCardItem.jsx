@@ -5,6 +5,7 @@ import BalanceGroup, {
   isBalanceGroupPaused,
 } from '../../components/BalanceGroup';
 import { AppIcon, AppTag } from '../../router-ui';
+import { quotaMetricLabel } from './shared.jsx';
 
 const renderQuotaCardStatus = (status, t) => {
   switch (String(status || '').trim()) {
@@ -57,16 +58,14 @@ const QuotaCardItem = ({ card, renderAmount, onClick, t }) => {
   const formatValue = (value, allowUnlimited = false) => {
     if (isRequestCount) {
       if (allowUnlimited && unlimited) {
-        return t('common.unlimited');
+        return t('token.edit.buttons.unlimited_request_count');
       }
       return `${formatRequestCount(value)} ${t('package_manage.request_unit')}`;
     }
     return renderAmount(value);
   };
   const primaryValue = active ? card?.remaining_amount : card?.total_amount;
-  const primaryLabel = active
-    ? t('topup.quota_cards.remaining')
-    : t('topup.quota_cards.total');
+  const label = (metric) => quotaMetricLabel(t, isRequestCount, metric);
 
   return (
     <button
@@ -98,16 +97,12 @@ const QuotaCardItem = ({ card, renderAmount, onClick, t }) => {
           renderQuotaCardStatus(card?.status, t)}
       </div>
       <div className='router-quota-card-primary'>
-        <span>{primaryLabel}</span>
-        <strong>{formatValue(primaryValue, active)}</strong>
+        <span>{label(active ? 'remaining' : 'total')}</span>
+        <strong>{formatValue(primaryValue, true)}</strong>
       </div>
       <div className='router-quota-card-metrics'>
         <div>
-          <span>
-            {t(
-              active ? 'topup.quota_cards.total' : 'topup.quota_cards.remaining'
-            )}
-          </span>
+          <span>{label(active ? 'total' : 'remaining')}</span>
           <strong>
             {formatValue(
               active ? card?.total_amount : card?.remaining_amount,
@@ -116,7 +111,7 @@ const QuotaCardItem = ({ card, renderAmount, onClick, t }) => {
           </strong>
         </div>
         <div>
-          <span>{t('topup.quota_cards.used')}</span>
+          <span>{label('used')}</span>
           <strong>{formatValue(card?.used_amount)}</strong>
         </div>
       </div>
