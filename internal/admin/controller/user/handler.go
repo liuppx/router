@@ -891,6 +891,9 @@ func GetUserDashboard(c *gin.Context) {
 		})
 		return
 	}
+	if dashboards == nil {
+		dashboards = []*model.LogStatistic{}
+	}
 	response := gin.H{
 		"success": true,
 		"message": "",
