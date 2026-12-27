@@ -18,13 +18,13 @@ type Log struct {
 	ModelName                        string  `json:"model_name" gorm:"index;index:index_username_model_name,priority:1;default:''"`
 	GroupId                          string  `json:"group_id" gorm:"type:varchar(64);index"`
 	GroupName                        string  `json:"group_name,omitempty" gorm:"-"`
-	Quota                            int64   `json:"quota" gorm:"type:bigint;default:0"`
+	Quota                            int64   `json:"charge_amount" gorm:"type:bigint;default:0"`
 	BillingSource                    string  `json:"billing_source" gorm:"type:varchar(32);index;default:''"`
 	BillingSourceID                  string  `json:"billing_source_id" gorm:"type:char(36);index;default:''"`
 	BillingSourceName                string  `json:"billing_source_name" gorm:"type:varchar(255);default:''"`
 	BillingSourceDetail              string  `json:"billing_source_detail" gorm:"type:varchar(255);default:''"`
-	UserDailyQuota                   int     `json:"user_daily_quota" gorm:"column:user_daily_quota;default:0"`
-	UserEmergencyQuota               int     `json:"user_emergency_quota" gorm:"column:user_emergency_quota;default:0"`
+	UserDailyQuota                   int     `json:"user_daily_charge_amount" gorm:"column:user_daily_quota;default:0"`
+	UserEmergencyQuota               int     `json:"user_emergency_charge_amount" gorm:"column:user_emergency_quota;default:0"`
 	BillingPriceUnit                 string  `json:"billing_price_unit" gorm:"type:varchar(64);default:''"`
 	BillingCurrency                  string  `json:"billing_currency" gorm:"type:varchar(16);default:''"`
 	BillingPricingSource             string  `json:"billing_pricing_source" gorm:"type:varchar(64);default:''"`
@@ -226,7 +226,7 @@ type LogStatistic struct {
 	Day              string `gorm:"column:day"`
 	ModelName        string `gorm:"column:model_name"`
 	RequestCount     int    `gorm:"column:request_count"`
-	Quota            int    `gorm:"column:quota"`
+	Quota            int    `json:"charge_amount" gorm:"column:quota"`
 	PromptTokens     int    `gorm:"column:prompt_tokens"`
 	CompletionTokens int    `gorm:"column:completion_tokens"`
 }

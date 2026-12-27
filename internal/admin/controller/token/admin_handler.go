@@ -94,7 +94,7 @@ func GetAdminToken(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewToken(token),
+		"data":    token,
 	})
 }
 
@@ -215,7 +215,7 @@ func UpdateAdminToken(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewToken(cleanToken),
+		"data":    cleanToken,
 	})
 }
 

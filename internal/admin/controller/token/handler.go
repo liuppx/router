@@ -16,7 +16,6 @@ import (
 	"github.com/yeying-community/router/common/network"
 	"github.com/yeying-community/router/common/random"
 	"github.com/yeying-community/router/internal/admin/model"
-	"github.com/yeying-community/router/internal/admin/presenter"
 	tokensvc "github.com/yeying-community/router/internal/admin/service/token"
 	"gorm.io/gorm"
 )
@@ -70,7 +69,7 @@ func GetAllTokens(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewTokens(tokens),
+		"data":    tokens,
 		"meta": gin.H{
 			"total":     total,
 			"page":      page,
@@ -94,7 +93,7 @@ func SearchTokens(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewTokens(tokens),
+		"data":    tokens,
 	})
 	return
 }
@@ -117,7 +116,7 @@ func SearchAdminTokens(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewTokens(rows),
+		"data":    rows,
 	})
 }
 
@@ -154,7 +153,7 @@ func GetToken(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewToken(token),
+		"data":    token,
 	})
 	return
 }
@@ -230,42 +229,24 @@ func GetTokenStatus(c *gin.Context) {
 	if expiredAt == -1 {
 		expiredAt = 0
 	}
-	totalGranted := token.RemainQuota + token.UsedQuota
-	totalAvailable := token.RemainQuota
-	if token.UnlimitedQuota {
-		totalGranted = 0
-		totalAvailable = 0
-	}
-	totalRequestGranted := token.RemainRequestCount + token.UsedRequestCount
-	totalRequestAvailable := token.RemainRequestCount
-	if token.UnlimitedRequestCount {
-		totalRequestGranted = 0
-		totalRequestAvailable = 0
-	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"object":                        "token_credit_summary",
-			"token_id":                      strings.TrimSpace(token.Id),
-			"token_name":                    token.Name,
-			"status":                        token.Status,
-			"unlimited_quota":               token.UnlimitedQuota,
-			"total_granted":                 totalGranted,
-			"total_used":                    token.UsedQuota,
-			"total_available":               totalAvailable,
-			"remaining_amount":              token.RemainQuota,
-			"used_amount":                   token.UsedQuota,
-			"unlimited_request_count":       token.UnlimitedRequestCount,
-			"total_request_count_granted":   totalRequestGranted,
-			"total_request_count_used":      token.UsedRequestCount,
-			"total_request_count_available": totalRequestAvailable,
-			"remaining_request_count":       token.RemainRequestCount,
-			"used_request_count":            token.UsedRequestCount,
-			"created_at":                    token.CreatedTime * 1000,
-			"updated_at":                    token.UpdatedTime * 1000,
-			"accessed_at":                   token.AccessedTime * 1000,
-			"expires_at":                    expiredAt * 1000,
+			"object":                  "token_credit_summary",
+			"token_id":                strings.TrimSpace(token.Id),
+			"token_name":              token.Name,
+			"status":                  token.Status,
+			"unlimited_quota":         token.UnlimitedQuota,
+			"remaining_amount":        token.RemainQuota,
+			"used_amount":             token.UsedQuota,
+			"unlimited_request_count": token.UnlimitedRequestCount,
+			"remaining_request_count": token.RemainRequestCount,
+			"used_request_count":      token.UsedRequestCount,
+			"created_at":              token.CreatedTime * 1000,
+			"updated_at":              token.UpdatedTime * 1000,
+			"accessed_at":             token.AccessedTime * 1000,
+			"expires_at":              expiredAt * 1000,
 		},
 	})
 }
@@ -455,7 +436,7 @@ func AddToken(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewToken(&cleanToken),
+		"data":    &cleanToken,
 	})
 	return
 }
@@ -632,7 +613,7 @@ func UpdateToken(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewToken(cleanToken),
+		"data":    cleanToken,
 	})
 	return
 }

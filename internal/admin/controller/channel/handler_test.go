@@ -1,10 +1,29 @@
 package channel
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/yeying-community/router/internal/admin/model"
 )
+
+func TestChannelListItemExposesSingleUsageAmountField(t *testing.T) {
+	item := buildChannelListItem(&model.PlatformChannel{Id: "channel-1", UsedQuota: 42})
+	data, err := json.Marshal(item)
+	if err != nil {
+		t.Fatalf("marshal channel list item: %v", err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatalf("unmarshal channel list item: %v", err)
+	}
+	if _, ok := fields["used_amount"]; !ok {
+		t.Fatal("used_amount missing from channel list item")
+	}
+	if _, ok := fields["used_quota"]; ok {
+		t.Fatal("used_quota must not be returned from channel list item")
+	}
+}
 
 func TestSanitizeChannelForResponseSetsKeyPreviewAndClearsKey(t *testing.T) {
 	row := &model.PlatformChannel{

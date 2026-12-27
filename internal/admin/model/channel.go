@@ -47,7 +47,7 @@ type PlatformChannel struct {
 	ChannelModels         []ChannelModel `json:"channel_models,omitempty" gorm:"-"`
 	Tests                 []ChannelTest  `json:"channel_tests,omitempty" gorm:"-"`
 	TestsLastTestedAt     int64          `json:"channel_tests_last_tested_at,omitempty" gorm:"-"`
-	UsedQuota             int64          `json:"used_quota" gorm:"bigint;default:0"`
+	UsedQuota             int64          `json:"used_amount" gorm:"bigint;default:0"`
 	Priority              *int64         `json:"priority" gorm:"bigint;default:0"`
 	Config                string         `json:"config"`
 	SystemPrompt          *string        `json:"system_prompt" gorm:"type:text"`

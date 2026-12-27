@@ -10,7 +10,6 @@ import (
 type User struct {
 	*model.User
 	BalanceAmount     int64  `json:"balance_amount"`
-	UsedAmount        int64  `json:"used_amount"`
 	ActivePackageName string `json:"active_package_name,omitempty"`
 }
 
@@ -21,7 +20,6 @@ func NewUser(user *model.User) *User {
 	return &User{
 		User:          user,
 		BalanceAmount: 0,
-		UsedAmount:    user.UsedQuota,
 	}
 }
 
@@ -33,39 +31,12 @@ func NewUsers(users []*model.User) []*User {
 	return items
 }
 
-type Token struct {
-	*model.Token
-	RemainingAmount int64 `json:"remaining_amount"`
-	UsedAmount      int64 `json:"used_amount"`
-}
-
-func NewToken(token *model.Token) *Token {
-	if token == nil {
-		return nil
-	}
-	return &Token{
-		Token:           token,
-		RemainingAmount: token.RemainQuota,
-		UsedAmount:      token.UsedQuota,
-	}
-}
-
-func NewTokens(tokens []*model.Token) []*Token {
-	items := make([]*Token, 0, len(tokens))
-	for _, token := range tokens {
-		items = append(items, NewToken(token))
-	}
-	return items
-}
-
-// AdminToken 在 Token 基础上带出属主用户名,供全站令牌管理列表展示 owner 列。
 type AdminToken struct {
-	*Token
+	*model.Token
 	Username string `json:"username"`
 }
 
-// NewAdminTokens 组装带属主用户名的令牌列表;nameByID 为 user_id -> username 映射,
-// 缺失时 username 为空字符串。
+// NewAdminTokens adds owner names to tokens for the site-wide administration list.
 func NewAdminTokens(tokens []*model.Token, nameByID map[string]string) []*AdminToken {
 	items := make([]*AdminToken, 0, len(tokens))
 	for _, token := range tokens {
@@ -74,7 +45,7 @@ func NewAdminTokens(tokens []*model.Token, nameByID map[string]string) []*AdminT
 			username = nameByID[token.UserId]
 		}
 		items = append(items, &AdminToken{
-			Token:    NewToken(token),
+			Token:    token,
 			Username: username,
 		})
 	}
@@ -147,7 +118,6 @@ func NewTopupOrders(orders []model.TopupOrder) ([]*TopupOrder, error) {
 
 type PlatformChannel struct {
 	*model.PlatformChannel
-	UsedAmount int64 `json:"used_amount"`
 }
 
 func NewChannel(channel *model.PlatformChannel) *PlatformChannel {
@@ -156,10 +126,7 @@ func NewChannel(channel *model.PlatformChannel) *PlatformChannel {
 	}
 	channel.DefaultModelListURL = channel.ResolveDefaultModelListURL()
 	channel.ModelListURL = channel.ResolveModelListURL()
-	return &PlatformChannel{
-		PlatformChannel: channel,
-		UsedAmount:      channel.UsedQuota,
-	}
+	return &PlatformChannel{PlatformChannel: channel}
 }
 
 type Group struct {
@@ -200,105 +167,21 @@ func NewGroups(groups []model.GroupCatalog) []*Group {
 	return items
 }
 
-type UserDailyQuotaSnapshot struct {
-	model.UserDailyQuotaSnapshot
-	LimitAmount     int64 `json:"limit_amount"`
-	ConsumedAmount  int64 `json:"consumed_amount"`
-	ReservedAmount  int64 `json:"reserved_amount"`
-	RemainingAmount int64 `json:"remaining_amount"`
-}
-
-func NewUserDailyQuotaSnapshot(snapshot model.UserDailyQuotaSnapshot) UserDailyQuotaSnapshot {
-	return UserDailyQuotaSnapshot{
-		UserDailyQuotaSnapshot: snapshot,
-		LimitAmount:            snapshot.Limit,
-		ConsumedAmount:         snapshot.ConsumedQuota,
-		ReservedAmount:         snapshot.ReservedQuota,
-		RemainingAmount:        snapshot.RemainingQuota,
-	}
-}
-
-type UserPackageEmergencyQuotaSnapshot struct {
-	model.UserPackageEmergencyQuotaSnapshot
-	LimitAmount     int64 `json:"limit_amount"`
-	ConsumedAmount  int64 `json:"consumed_amount"`
-	ReservedAmount  int64 `json:"reserved_amount"`
-	RemainingAmount int64 `json:"remaining_amount"`
-}
-
-func NewUserPackageEmergencyQuotaSnapshot(snapshot model.UserPackageEmergencyQuotaSnapshot) UserPackageEmergencyQuotaSnapshot {
-	return UserPackageEmergencyQuotaSnapshot{
-		UserPackageEmergencyQuotaSnapshot: snapshot,
-		LimitAmount:                       snapshot.Limit,
-		ConsumedAmount:                    snapshot.ConsumedQuota,
-		ReservedAmount:                    snapshot.ReservedQuota,
-		RemainingAmount:                   snapshot.RemainingQuota,
-	}
-}
-
-type UserQuotaSummary struct {
-	UserID           string                            `json:"user_id"`
-	Daily            UserDailyQuotaSnapshot            `json:"daily"`
-	PackageEmergency UserPackageEmergencyQuotaSnapshot `json:"package_emergency"`
-}
-
-func NewUserQuotaSummary(summary model.UserQuotaSummary) UserQuotaSummary {
-	return UserQuotaSummary{
-		UserID:           strings.TrimSpace(summary.UserID),
-		Daily:            NewUserDailyQuotaSnapshot(summary.Daily),
-		PackageEmergency: NewUserPackageEmergencyQuotaSnapshot(summary.PackageEmergency),
-	}
-}
-
 type GroupDailyQuotaSnapshot struct {
 	model.GroupDailyQuotaSnapshot
-	GroupName       string `json:"group_name,omitempty"`
-	LimitAmount     int64  `json:"limit_amount"`
-	ConsumedAmount  int64  `json:"consumed_amount"`
-	ReservedAmount  int64  `json:"reserved_amount"`
-	RemainingAmount int64  `json:"remaining_amount"`
+	GroupName string `json:"group_name,omitempty"`
 }
 
 func NewGroupDailyQuotaSnapshot(snapshot model.GroupDailyQuotaSnapshot, groupName string) GroupDailyQuotaSnapshot {
 	return GroupDailyQuotaSnapshot{
 		GroupDailyQuotaSnapshot: snapshot,
 		GroupName:               strings.TrimSpace(groupName),
-		LimitAmount:             snapshot.Limit,
-		ConsumedAmount:          snapshot.ConsumedQuota,
-		ReservedAmount:          snapshot.ReservedQuota,
-		RemainingAmount:         snapshot.RemainingQuota,
 	}
-}
-
-type LogStatistic struct {
-	model.LogStatistic
-	ChargeAmount int `json:"charge_amount"`
-}
-
-func NewLogStatistic(row *model.LogStatistic) *LogStatistic {
-	if row == nil {
-		return nil
-	}
-	return &LogStatistic{
-		LogStatistic: *row,
-		ChargeAmount: row.Quota,
-	}
-}
-
-func NewLogStatistics(rows []*model.LogStatistic) []*LogStatistic {
-	items := make([]*LogStatistic, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, NewLogStatistic(row))
-	}
-	return items
 }
 
 type Log struct {
 	*model.Log
-	ChargeAmount              int64                 `json:"charge_amount"`
-	UserDailyChargeAmount     int                   `json:"user_daily_charge_amount"`
-	UserEmergencyChargeAmount int                   `json:"user_emergency_charge_amount"`
-	RoutingSummary            *PublicRoutingSummary `json:"routing_summary,omitempty"`
+	RoutingSummary *PublicRoutingSummary `json:"routing_summary,omitempty"`
 }
 
 // PublicRoutingSummary is deliberately limited to the calling user's own
@@ -316,12 +199,7 @@ func NewLog(row *model.Log) *Log {
 	if row == nil {
 		return nil
 	}
-	return &Log{
-		Log:                       row,
-		ChargeAmount:              row.Quota,
-		UserDailyChargeAmount:     row.UserDailyQuota,
-		UserEmergencyChargeAmount: row.UserEmergencyQuota,
-	}
+	return &Log{Log: row}
 }
 
 func NewLogs(rows []*model.Log) []*Log {

@@ -1,11 +1,25 @@
 package presenter
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/shopspring/decimal"
 	"github.com/yeying-community/router/internal/admin/model"
 )
+
+func marshalJSONMap(t *testing.T, value any) map[string]json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("marshal JSON: %v", err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatalf("unmarshal JSON: %v", err)
+	}
+	return fields
+}
 
 func TestNewUserAddsAmountFields(t *testing.T) {
 	row := &model.User{
@@ -19,30 +33,32 @@ func TestNewUserAddsAmountFields(t *testing.T) {
 	if view.BalanceAmount != 0 {
 		t.Fatalf("balance_amount=%d, want 0", view.BalanceAmount)
 	}
-	if view.UsedAmount != row.UsedQuota {
-		t.Fatalf("used_amount=%d, want %d", view.UsedAmount, row.UsedQuota)
+	fields := marshalJSONMap(t, view)
+	if _, ok := fields["used_amount"]; !ok {
+		t.Fatal("used_amount missing from user JSON")
+	}
+	if _, ok := fields["used_quota"]; ok {
+		t.Fatal("used_quota must not be returned")
 	}
 }
 
-func TestNewTokenAddsAmountFields(t *testing.T) {
+func TestTokenJSONUsesCanonicalAmountFields(t *testing.T) {
 	row := &model.Token{
 		Id:          "t1",
 		Key:         "secret-token-1234",
 		RemainQuota: 900,
 		UsedQuota:   100,
 	}
-	view := NewToken(row)
-	if view == nil {
-		t.Fatal("NewToken returned nil")
+	fields := marshalJSONMap(t, row)
+	for _, key := range []string{"remaining_amount", "used_amount"} {
+		if _, ok := fields[key]; !ok {
+			t.Fatalf("%s missing from token JSON", key)
+		}
 	}
-	if view.RemainingAmount != row.RemainQuota {
-		t.Fatalf("remaining_amount=%d, want %d", view.RemainingAmount, row.RemainQuota)
-	}
-	if view.UsedAmount != row.UsedQuota {
-		t.Fatalf("used_amount=%d, want %d", view.UsedAmount, row.UsedQuota)
-	}
-	if view.Key != row.Key {
-		t.Fatalf("key=%q, want %q", view.Key, row.Key)
+	for _, key := range []string{"remain_quota", "used_quota"} {
+		if _, ok := fields[key]; ok {
+			t.Fatalf("%s must not be returned", key)
+		}
 	}
 }
 
@@ -89,7 +105,7 @@ func TestNewTopupOrderAddsCurrentUnitAmount(t *testing.T) {
 	}
 }
 
-func TestNewUserQuotaSummaryAddsAmountFields(t *testing.T) {
+func TestUserQuotaSummaryJSONUsesAmountFields(t *testing.T) {
 	summary := model.UserQuotaSummary{
 		UserID: "u1",
 		Daily: model.UserDailyQuotaSnapshot{
@@ -105,16 +121,27 @@ func TestNewUserQuotaSummaryAddsAmountFields(t *testing.T) {
 			RemainingQuota: 150,
 		},
 	}
-	view := NewUserQuotaSummary(summary)
-	if view.Daily.LimitAmount != summary.Daily.Limit || view.Daily.ConsumedAmount != summary.Daily.ConsumedQuota || view.Daily.ReservedAmount != summary.Daily.ReservedQuota || view.Daily.RemainingAmount != summary.Daily.RemainingQuota {
+	view := summary
+	if view.Daily.Limit != summary.Daily.Limit || view.Daily.ConsumedQuota != summary.Daily.ConsumedQuota || view.Daily.ReservedQuota != summary.Daily.ReservedQuota || view.Daily.RemainingQuota != summary.Daily.RemainingQuota {
 		t.Fatalf("daily amount fields mismatch: %+v", view.Daily)
 	}
-	if view.PackageEmergency.LimitAmount != summary.PackageEmergency.Limit || view.PackageEmergency.ConsumedAmount != summary.PackageEmergency.ConsumedQuota || view.PackageEmergency.ReservedAmount != summary.PackageEmergency.ReservedQuota || view.PackageEmergency.RemainingAmount != summary.PackageEmergency.RemainingQuota {
+	if view.PackageEmergency.Limit != summary.PackageEmergency.Limit || view.PackageEmergency.ConsumedQuota != summary.PackageEmergency.ConsumedQuota || view.PackageEmergency.ReservedQuota != summary.PackageEmergency.ReservedQuota || view.PackageEmergency.RemainingQuota != summary.PackageEmergency.RemainingQuota {
 		t.Fatalf("package emergency amount fields mismatch: %+v", view.PackageEmergency)
+	}
+	fields := marshalJSONMap(t, view.Daily)
+	for _, key := range []string{"limit_amount", "consumed_amount", "reserved_amount", "remaining_amount"} {
+		if _, ok := fields[key]; !ok {
+			t.Fatalf("%s missing from quota snapshot JSON", key)
+		}
+	}
+	for _, key := range []string{"limit", "consumed_quota", "reserved_quota", "remaining_quota"} {
+		if _, ok := fields[key]; ok {
+			t.Fatalf("%s must not be returned", key)
+		}
 	}
 }
 
-func TestNewLogStatisticAddsAmountField(t *testing.T) {
+func TestLogStatisticJSONUsesChargeAmount(t *testing.T) {
 	row := &model.LogStatistic{
 		Day:              "2026-03-31",
 		ModelName:        "gpt-5.4",
@@ -123,12 +150,15 @@ func TestNewLogStatisticAddsAmountField(t *testing.T) {
 		PromptTokens:     100,
 		CompletionTokens: 200,
 	}
-	view := NewLogStatistic(row)
-	if view == nil {
-		t.Fatal("NewLogStatistic returned nil")
+	if row.Quota != 2048 {
+		t.Fatalf("charge_amount=%d, want 2048", row.Quota)
 	}
-	if view.ChargeAmount != row.Quota {
-		t.Fatalf("charge_amount=%d, want %d", view.ChargeAmount, row.Quota)
+	fields := marshalJSONMap(t, row)
+	if _, ok := fields["charge_amount"]; !ok {
+		t.Fatal("charge_amount missing from log statistic JSON")
+	}
+	if _, ok := fields["quota"]; ok {
+		t.Fatal("quota must not be returned from log statistic")
 	}
 }
 
@@ -143,14 +173,19 @@ func TestNewLogAddsAmountFields(t *testing.T) {
 	if view == nil {
 		t.Fatal("NewLog returned nil")
 	}
-	if view.ChargeAmount != row.Quota {
-		t.Fatalf("charge_amount=%d, want %d", view.ChargeAmount, row.Quota)
+	if view.Quota != row.Quota || view.UserDailyQuota != row.UserDailyQuota || view.UserEmergencyQuota != row.UserEmergencyQuota {
+		t.Fatalf("log amount fields mismatch: %+v", view.Log)
 	}
-	if view.UserDailyChargeAmount != row.UserDailyQuota {
-		t.Fatalf("user_daily_charge_amount=%d, want %d", view.UserDailyChargeAmount, row.UserDailyQuota)
+	fields := marshalJSONMap(t, view)
+	for _, key := range []string{"charge_amount", "user_daily_charge_amount", "user_emergency_charge_amount"} {
+		if _, ok := fields[key]; !ok {
+			t.Fatalf("%s missing from log JSON", key)
+		}
 	}
-	if view.UserEmergencyChargeAmount != row.UserEmergencyQuota {
-		t.Fatalf("user_emergency_charge_amount=%d, want %d", view.UserEmergencyChargeAmount, row.UserEmergencyQuota)
+	for _, key := range []string{"quota", "user_daily_quota", "user_emergency_quota"} {
+		if _, ok := fields[key]; ok {
+			t.Fatalf("%s must not be returned", key)
+		}
 	}
 }
 
@@ -190,8 +225,12 @@ func TestNewChannelAddsAmountField(t *testing.T) {
 	if view == nil {
 		t.Fatal("NewChannel returned nil")
 	}
-	if view.UsedAmount != row.UsedQuota {
-		t.Fatalf("used_amount=%d, want %d", view.UsedAmount, row.UsedQuota)
+	fields := marshalJSONMap(t, view)
+	if _, ok := fields["used_amount"]; !ok {
+		t.Fatal("used_amount missing from platform channel JSON")
+	}
+	if _, ok := fields["used_quota"]; ok {
+		t.Fatal("used_quota must not be returned")
 	}
 }
 

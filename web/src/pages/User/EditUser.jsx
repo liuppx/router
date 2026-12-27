@@ -433,7 +433,7 @@ const UserDetail = () => {
         status: Number(data?.status || 1),
         wallet_identity_did: data?.wallet_identity_did || '',
         wallet_address: walletAddress,
-        used_amount: Number(data?.used_amount ?? data?.used_quota ?? 0),
+        used_amount: Number(data?.used_amount ?? 0),
         request_count: data?.request_count ?? 0,
         can_manage_users: data?.can_manage_users === true,
         created_at: Number(data?.created_at || 0),

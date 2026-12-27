@@ -45,8 +45,8 @@ import {
 } from '../router-ui';
 import { buildLogDrilldownPath } from './LogsTable.helpers';
 
-// Frontend column key → backend sort column (whitelisted server-side). Columns
-// absent from this map are not sortable via the backend (name / status).
+// These names are SQL sort keys, independent from the token JSON fields.
+// Columns absent from this map are not sortable via the backend (name / status).
 const TOKEN_SORT_FIELD_MAP = {
   usedAmount: 'used_quota',
   remainingAmount: 'remain_quota',
@@ -62,8 +62,8 @@ const normalizeTokenRow = (raw) => {
   }
   return {
     ...raw,
-    usedAmount: Number(raw?.used_amount ?? raw?.used_quota ?? 0) || 0,
-    remainingAmount: Number(raw?.remaining_amount ?? raw?.remain_quota ?? 0) || 0,
+    usedAmount: Number(raw?.used_amount ?? 0) || 0,
+    remainingAmount: Number(raw?.remaining_amount ?? 0) || 0,
     hasUnlimitedLimitAmount: raw?.unlimited_quota === true,
     usedRequestCount: Number(raw?.used_request_count ?? 0) || 0,
     remainingRequestCount: Number(raw?.remaining_request_count ?? raw?.remain_request_count ?? 0) || 0,

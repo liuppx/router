@@ -894,7 +894,7 @@ func GetUserDashboard(c *gin.Context) {
 	response := gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewLogStatistics(dashboards),
+		"data":    dashboards,
 	}
 	if includeMeta {
 		providerSet := make(map[string]map[string]struct{})
@@ -1375,7 +1375,7 @@ func GetCurrentUserQuotaSummary(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewUserQuotaSummary(summary),
+		"data":    summary,
 	})
 }
 
@@ -1414,7 +1414,7 @@ func GetUserQuotaSummary(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    presenter.NewUserQuotaSummary(summary),
+		"data":    summary,
 	})
 }
 

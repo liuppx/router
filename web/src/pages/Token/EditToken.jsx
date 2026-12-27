@@ -86,7 +86,7 @@ const EditToken = ({ admin = false } = {}) => {
   const [quotaDisplayUnit, setQuotaDisplayUnit] = useState(YYC_DISPLAY_CODE);
   const originInputs = {
     name: '',
-    remain_quota: isDetailMode ? 0 : 1000000,
+    remaining_amount: isDetailMode ? 0 : 1000000,
     expired_time: '',
     unlimited_quota: false,
     remain_request_count: 0,
@@ -103,11 +103,11 @@ const EditToken = ({ admin = false } = {}) => {
     created_time: 0,
     updated_time: 0,
     key: '',
-    used_quota: 0,
+    used_amount: 0,
   };
   const [inputs, setInputs] = useState(originInputs);
   const [persistedInputs, setPersistedInputs] = useState(originInputs);
-  const [quotaInputValue, setQuotaInputValue] = useState(() => chargeAmountToBillingInputValue(originInputs.remain_quota, quotaDisplayUnit, billingCurrencyIndex));
+  const [quotaInputValue, setQuotaInputValue] = useState(() => chargeAmountToBillingInputValue(originInputs.remaining_amount, quotaDisplayUnit, billingCurrencyIndex));
   const {
     name,
     expired_time,
@@ -118,7 +118,7 @@ const EditToken = ({ admin = false } = {}) => {
   useWorkspaceLeaveGuard(!createdToken && (isCreateMode || Boolean(detailEditingSection)) && (
     unrestrictedModels !== (persistedInputs.models.length === 0) ||
     (!hasUnlimitedLimitAmount && Number(quotaInputValue) !== Number(chargeAmountToBillingInputValue(
-      persistedInputs.remain_quota, quotaDisplayUnit, billingCurrencyIndex
+      persistedInputs.remaining_amount, quotaDisplayUnit, billingCurrencyIndex
     ))) ||
     JSON.stringify(inputs) !== JSON.stringify(persistedInputs) ||
     JSON.stringify(groupRouteOrder) !== JSON.stringify(persistedGroupRouteOrder)
@@ -359,12 +359,8 @@ const EditToken = ({ admin = false } = {}) => {
       ...originInputs,
       ...data,
     };
-    normalizedData.remain_quota = Number(
-      data?.remaining_amount ?? normalizedData.remain_quota ?? 0
-    ) || 0;
-    normalizedData.used_quota = Number(
-      data?.used_amount ?? normalizedData.used_quota ?? 0
-    ) || 0;
+    normalizedData.remaining_amount = Number(normalizedData.remaining_amount || 0) || 0;
+    normalizedData.used_amount = Number(normalizedData.used_amount || 0) || 0;
     normalizedData.remain_request_count = Number(
       data?.remaining_request_count ?? normalizedData.remain_request_count ?? 0
     ) || 0;
@@ -401,7 +397,7 @@ const EditToken = ({ admin = false } = {}) => {
     setPersistedGroupRouteOrder(savedGroupRouteOrder);
     setExpireTimeMode('custom');
     setQuotaDisplayUnit(YYC_DISPLAY_CODE);
-    setQuotaInputValue(String(normalizedData.remain_quota));
+    setQuotaInputValue(String(normalizedData.remaining_amount));
   }, []);
 
   const handleInputChange = (e, { name, value }) => {
@@ -566,7 +562,7 @@ const EditToken = ({ admin = false } = {}) => {
     setExpireTimeMode('custom');
     setQuotaInputValue(
       chargeAmountToBillingInputValue(
-        persistedInputs.remain_quota,
+        persistedInputs.remaining_amount,
         quotaDisplayUnit,
         billingCurrencyIndex
       )
@@ -796,7 +792,7 @@ const EditToken = ({ admin = false } = {}) => {
       showError(t('token.edit.messages.quota_invalid'));
       return;
     }
-    localInputs.remain_quota = quotaChargeAmount;
+    localInputs.remaining_amount = quotaChargeAmount;
     const requestCount = Number(localInputs.remain_request_count || 0);
     if (!localInputs.unlimited_request_count) {
       if (!Number.isFinite(requestCount) || requestCount <= 0) {
@@ -875,7 +871,7 @@ const EditToken = ({ admin = false } = {}) => {
         setExpireTimeMode('custom');
         setQuotaInputValue(
           chargeAmountToBillingInputValue(
-            originInputs.remain_quota,
+            originInputs.remaining_amount,
             quotaDisplayUnit,
             billingCurrencyIndex
           )
@@ -1356,7 +1352,7 @@ const EditToken = ({ admin = false } = {}) => {
                     <AppCompact className='router-section-input-with-unit' block>
                       <AppInputNumber
                         className='router-section-input router-section-input-with-unit-field'
-                        name='remain_quota'
+                        name='remaining_amount'
                         placeholder={t('token.edit.quota_placeholder')}
                         onChange={handleQuotaInputChange}
                         value={quotaInputValue}
@@ -1548,7 +1544,7 @@ const EditToken = ({ admin = false } = {}) => {
                       <AppCompact className='router-section-input-with-unit' block>
                         <AppInputNumber
                           className='router-section-input router-section-input-with-unit-field'
-                          name='remain_quota'
+                          name='remaining_amount'
                           placeholder={t('token.edit.quota_placeholder')}
                           onChange={handleQuotaInputChange}
                           value={quotaInputValue}
