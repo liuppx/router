@@ -2585,6 +2585,13 @@ func mainVersionedMigrations() []versionedMigration {
 				return upsertProviderMigrationProvidersWithDB(tx, "zhipu", "deepseek")
 			},
 		},
+		{
+			Version:     "202612271200_refresh_baidu_volcengine_catalog",
+			Description: "add Baidu ERNIE 5.x flagship models and Volcengine Doubao Seed 2.x catalog entries",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "baidu", "volcengine")
+			},
+		},
 	}
 }
 
