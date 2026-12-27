@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 	"time"
@@ -9,6 +10,45 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
+
+func TestDashboardYYCResponsesUseAmountFields(t *testing.T) {
+	testCases := []struct {
+		name        string
+		value       any
+		oldField    string
+		requiredKey string
+	}{
+		{name: "summary consume", value: summaryData{ConsumeAmount: 12}, oldField: "consume_quota", requiredKey: "consume_amount"},
+		{name: "summary topup", value: summaryData{TopupAmount: 13}, oldField: "topup_quota", requiredKey: "topup_amount"},
+		{name: "summary net", value: summaryData{NetAmount: 1}, oldField: "net_quota", requiredKey: "net_amount"},
+		{name: "trend", value: trendPoint{ConsumeAmount: 12, TopupAmount: 13}, oldField: "consume_quota", requiredKey: "consume_amount"},
+		{name: "channel", value: channelHealthItem{UsedAmount: 14}, oldField: "used_quota", requiredKey: "used_amount"},
+		{name: "usage ranking", value: usageRankingItem{SpendAmount: 15}, oldField: "spend_quota", requiredKey: "spend_amount"},
+		{name: "usage summary", value: usageRankSummary{SpendAmount: 15}, oldField: "spend_quota", requiredKey: "spend_amount"},
+		{name: "usage totals", value: usageTotalSummary{SpendAmount: 15}, oldField: "spend_quota", requiredKey: "spend_amount"},
+		{name: "model health", value: modelHealthItem{SpendAmount: 16}, oldField: "spend_quota", requiredKey: "spend_amount"},
+		{name: "model summary", value: modelSummaryData{SpendAmount: 16}, oldField: "spend_quota", requiredKey: "spend_amount"},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			data, err := json.Marshal(testCase.value)
+			if err != nil {
+				t.Fatalf("marshal response: %v", err)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(data, &fields); err != nil {
+				t.Fatalf("unmarshal response: %v", err)
+			}
+			if _, ok := fields[testCase.requiredKey]; !ok {
+				t.Fatalf("%s missing from response", testCase.requiredKey)
+			}
+			if _, ok := fields[testCase.oldField]; ok {
+				t.Fatalf("%s must not be returned", testCase.oldField)
+			}
+		})
+	}
+}
 
 func TestSummarizeChannelHealthItemsUsesAllItems(t *testing.T) {
 	items := []channelHealthItem{

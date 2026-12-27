@@ -40,7 +40,7 @@ type User struct {
 	WalletAddress       *string `json:"wallet_address" gorm:"column:wallet_address;uniqueIndex" validate:"omitempty"`
 	VerificationCode    string  `json:"verification_code" gorm:"-:all"`
 	AccessToken         string  `json:"access_token" gorm:"type:char(32);column:access_token;uniqueIndex"`
-	UsedQuota           int64   `json:"used_quota" gorm:"bigint;default:0;column:used_quota"`
+	UsedQuota           int64   `json:"used_amount" gorm:"bigint;default:0;column:used_quota"`
 	RequestCount        int     `json:"request_count" gorm:"type:int;default:0;"`
 	Group               string  `json:"group" gorm:"type:varchar(32);default:''"`
 	QuotaResetTimezone  string  `json:"quota_reset_timezone" gorm:"type:varchar(64);not null;default:'Asia/Shanghai'"`

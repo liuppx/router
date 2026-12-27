@@ -120,6 +120,14 @@ func TestGetTokenReturnsRawKey(t *testing.T) {
 	if key != "secretTokenValue1234" {
 		t.Fatalf("key=%q, want raw value", key)
 	}
+	if _, ok := row["remaining_amount"]; !ok {
+		t.Fatal("remaining_amount missing from token response")
+	}
+	for _, legacyField := range []string{"remain_quota", "used_quota"} {
+		if _, exists := row[legacyField]; exists {
+			t.Fatalf("%s must not be returned", legacyField)
+		}
+	}
 }
 
 func TestValidateTokenGroupRouteOrderRequiresEveryEntitledGroup(t *testing.T) {
@@ -165,7 +173,7 @@ func TestAddTokenReturnsRawKey(t *testing.T) {
 
 	body := map[string]any{
 		"name":              "created-token",
-		"remain_quota":      1000,
+		"remaining_amount":  1000,
 		"unlimited_quota":   false,
 		"rpm_limit":         17,
 		"concurrency_limit": 3,
@@ -199,6 +207,14 @@ func TestAddTokenReturnsRawKey(t *testing.T) {
 	if strings.Contains(key, "****") {
 		t.Fatalf("create response key=%q, should remain raw", key)
 	}
+	if got, _ := row["remaining_amount"].(float64); got != 1000 {
+		t.Fatalf("remaining_amount=%v, want 1000", got)
+	}
+	for _, legacyField := range []string{"remain_quota", "used_quota"} {
+		if _, exists := row[legacyField]; exists {
+			t.Fatalf("%s must not be returned", legacyField)
+		}
+	}
 
 	var stored model.Token
 	if err := db.Where("user_id = ? AND name = ?", "user-1", "created-token").First(&stored).Error; err != nil {
@@ -218,6 +234,9 @@ func TestAddTokenReturnsRawKey(t *testing.T) {
 	}
 	if stored.OutputTPSLimit == nil || *stored.OutputTPSLimit != 40 {
 		t.Fatalf("OutputTPSLimit=%v, want 40", stored.OutputTPSLimit)
+	}
+	if stored.RemainQuota != 1000 {
+		t.Fatalf("RemainQuota=%d, want 1000", stored.RemainQuota)
 	}
 }
 
@@ -254,9 +273,9 @@ func TestAddTokenRejectsUserWithoutAvailableModels(t *testing.T) {
 	})
 
 	body := map[string]any{
-		"name":            "created-token",
-		"remain_quota":    1000,
-		"unlimited_quota": false,
+		"name":             "created-token",
+		"remaining_amount": 1000,
+		"unlimited_quota":  false,
 	}
 	payloadBytes, err := json.Marshal(body)
 	if err != nil {
@@ -296,10 +315,10 @@ func TestAddTokenRejectsUnavailableManualModels(t *testing.T) {
 
 	modelScope := "gpt-4o-mini,not-entitled"
 	body := map[string]any{
-		"name":            "created-token",
-		"remain_quota":    1000,
-		"unlimited_quota": false,
-		"models":          modelScope,
+		"name":             "created-token",
+		"remaining_amount": 1000,
+		"unlimited_quota":  false,
+		"models":           modelScope,
 	}
 	payloadBytes, err := json.Marshal(body)
 	if err != nil {
@@ -372,38 +391,30 @@ func TestGetTokenStatusReturnsUsageSummary(t *testing.T) {
 	if got, _ := data["token_name"].(string); got != "alpha" {
 		t.Fatalf("token_name=%q, want alpha", got)
 	}
-	if got, _ := data["total_granted"].(float64); got != 1000 {
-		t.Fatalf("total_granted=%v, want 1000", got)
-	}
-	if got, _ := data["total_used"].(float64); got != 100 {
-		t.Fatalf("total_used=%v, want 100", got)
-	}
-	if got, _ := data["total_available"].(float64); got != 900 {
-		t.Fatalf("total_available=%v, want 900", got)
-	}
 	if got, _ := data["remaining_amount"].(float64); got != 900 {
 		t.Fatalf("remaining_amount=%v, want 900", got)
 	}
 	if got, _ := data["used_amount"].(float64); got != 100 {
 		t.Fatalf("used_amount=%v, want 100", got)
 	}
+	for _, legacyField := range []string{"total_granted", "total_used", "total_available"} {
+		if _, exists := data[legacyField]; exists {
+			t.Fatalf("%s must not be returned", legacyField)
+		}
+	}
 	if got, _ := data["unlimited_request_count"].(bool); got {
 		t.Fatalf("unlimited_request_count=%v, want false", got)
-	}
-	if got, _ := data["total_request_count_granted"].(float64); got != 10 {
-		t.Fatalf("total_request_count_granted=%v, want 10", got)
-	}
-	if got, _ := data["total_request_count_used"].(float64); got != 3 {
-		t.Fatalf("total_request_count_used=%v, want 3", got)
-	}
-	if got, _ := data["total_request_count_available"].(float64); got != 7 {
-		t.Fatalf("total_request_count_available=%v, want 7", got)
 	}
 	if got, _ := data["remaining_request_count"].(float64); got != 7 {
 		t.Fatalf("remaining_request_count=%v, want 7", got)
 	}
 	if got, _ := data["used_request_count"].(float64); got != 3 {
 		t.Fatalf("used_request_count=%v, want 3", got)
+	}
+	for _, legacyField := range []string{"total_request_count_granted", "total_request_count_used", "total_request_count_available"} {
+		if _, exists := data[legacyField]; exists {
+			t.Fatalf("%s must not be returned", legacyField)
+		}
 	}
 	if got, _ := data["expires_at"].(float64); got != 150000 {
 		t.Fatalf("expires_at=%v, want 150000", got)

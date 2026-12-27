@@ -32,9 +32,9 @@ type Token struct {
 	UpdatedTime           int64   `json:"updated_time" gorm:"bigint"`
 	AccessedTime          int64   `json:"accessed_time" gorm:"bigint"`
 	ExpiredTime           int64   `json:"expired_time" gorm:"bigint;default:-1"`
-	RemainQuota           int64   `json:"remain_quota" gorm:"bigint;default:0"`
+	RemainQuota           int64   `json:"remaining_amount" gorm:"bigint;default:0"`
 	UnlimitedQuota        bool    `json:"unlimited_quota" gorm:"default:false"`
-	UsedQuota             int64   `json:"used_quota" gorm:"bigint;default:0"`
+	UsedQuota             int64   `json:"used_amount" gorm:"bigint;default:0"`
 	RemainRequestCount    int64   `json:"remain_request_count" gorm:"bigint;default:0"`
 	UnlimitedRequestCount bool    `json:"unlimited_request_count"`
 	UsedRequestCount      int64   `json:"used_request_count" gorm:"bigint;default:0"`

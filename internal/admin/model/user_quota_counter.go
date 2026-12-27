@@ -36,10 +36,10 @@ type UserDailyQuotaSnapshot struct {
 	UserID         string `json:"user_id"`
 	BizDate        string `json:"biz_date"`
 	PolicySource   string `json:"policy_source,omitempty"`
-	Limit          int64  `json:"limit"`
-	ConsumedQuota  int64  `json:"consumed_quota"`
-	ReservedQuota  int64  `json:"reserved_quota"`
-	RemainingQuota int64  `json:"remaining_quota"`
+	Limit          int64  `json:"limit_amount"`
+	ConsumedQuota  int64  `json:"consumed_amount"`
+	ReservedQuota  int64  `json:"reserved_amount"`
+	RemainingQuota int64  `json:"remaining_amount"`
 	Unlimited      bool   `json:"unlimited"`
 	Timezone       string `json:"timezone"`
 	UpdatedAt      int64  `json:"updated_at"`
@@ -49,10 +49,10 @@ type UserPackageEmergencyQuotaSnapshot struct {
 	UserID         string `json:"user_id"`
 	BizMonth       string `json:"biz_month"`
 	PolicySource   string `json:"policy_source,omitempty"`
-	Limit          int64  `json:"limit"`
-	ConsumedQuota  int64  `json:"consumed_quota"`
-	ReservedQuota  int64  `json:"reserved_quota"`
-	RemainingQuota int64  `json:"remaining_quota"`
+	Limit          int64  `json:"limit_amount"`
+	ConsumedQuota  int64  `json:"consumed_amount"`
+	ReservedQuota  int64  `json:"reserved_amount"`
+	RemainingQuota int64  `json:"remaining_amount"`
 	Enabled        bool   `json:"enabled"`
 	Timezone       string `json:"timezone"`
 	UpdatedAt      int64  `json:"updated_at"`

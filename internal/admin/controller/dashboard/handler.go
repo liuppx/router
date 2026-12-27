@@ -50,11 +50,8 @@ const (
 )
 
 type summaryData struct {
-	ConsumeQuota    int64 `json:"consume_quota"`
 	ConsumeAmount   int64 `json:"consume_amount"`
-	TopupQuota      int64 `json:"topup_quota"`
 	TopupAmount     int64 `json:"topup_amount"`
-	NetQuota        int64 `json:"net_quota"`
 	NetAmount       int64 `json:"net_amount"`
 	RequestCount    int64 `json:"request_count"`
 	ActiveUserCount int64 `json:"active_user_count"`
@@ -72,9 +69,7 @@ type summaryData struct {
 
 type trendPoint struct {
 	Bucket          string `json:"bucket"`
-	ConsumeQuota    int64  `json:"consume_quota"`
 	ConsumeAmount   int64  `json:"consume_amount"`
-	TopupQuota      int64  `json:"topup_quota"`
 	TopupAmount     int64  `json:"topup_amount"`
 	RequestCount    int64  `json:"request_count"`
 	ActiveUserCount int64  `json:"active_user_count"`
@@ -96,7 +91,6 @@ type channelHealthItem struct {
 	Protocol                 string                              `json:"protocol"`
 	Status                   int                                 `json:"status"`
 	Capabilities             []string                            `json:"capabilities"`
-	UsedQuota                int64                               `json:"used_quota"`
 	UsedAmount               int64                               `json:"used_amount"`
 	Priority                 int64                               `json:"priority"`
 	SelectedModelCount       int                                 `json:"selected_model_count"`
@@ -166,7 +160,6 @@ type usageRankingItem struct {
 	Username      string  `json:"username"`
 	RequestCount  int64   `json:"request_count"`
 	TotalTokens   int64   `json:"total_tokens"`
-	SpendQuota    int64   `json:"spend_quota"`
 	SpendAmount   int64   `json:"spend_amount"`
 	BalanceAmount int64   `json:"balance_amount"`
 	ShareRate     float64 `json:"share_rate"`
@@ -177,7 +170,6 @@ type usageRankSummary struct {
 	UserCount    int64   `json:"user_count"`
 	RequestCount int64   `json:"request_count"`
 	TotalTokens  int64   `json:"total_tokens"`
-	SpendQuota   int64   `json:"spend_quota"`
 	SpendAmount  int64   `json:"spend_amount"`
 	TopUsername  string  `json:"top_username"`
 	TopUserShare float64 `json:"top_user_share"`
@@ -187,7 +179,6 @@ type usageTotalSummary struct {
 	UserCount    int64 `json:"user_count"`
 	RequestCount int64 `json:"request_count"`
 	TotalTokens  int64 `json:"total_tokens"`
-	SpendQuota   int64 `json:"spend_quota"`
 	SpendAmount  int64 `json:"spend_amount"`
 }
 
@@ -224,7 +215,6 @@ type modelHealthItem struct {
 	Tags                 []string `json:"tags"`
 	RequestCount         int64    `json:"request_count"`
 	TotalTokens          int64    `json:"total_tokens"`
-	SpendQuota           int64    `json:"spend_quota"`
 	SpendAmount          int64    `json:"spend_amount"`
 	ChannelCount         int      `json:"channel_count"`
 	TestedChannelCount   int      `json:"tested_channel_count"`
@@ -247,7 +237,6 @@ type modelSummaryData struct {
 	CriticalModelCount int64   `json:"critical_model_count"`
 	RequestCount       int64   `json:"request_count"`
 	TotalTokens        int64   `json:"total_tokens"`
-	SpendQuota         int64   `json:"spend_quota"`
 	SpendAmount        int64   `json:"spend_amount"`
 	AvgPassRate        float64 `json:"avg_pass_rate"`
 	AvgLatencyMs       int64   `json:"avg_latency_ms"`
@@ -1280,7 +1269,6 @@ func listDashboardChannelsForWindow(limit int, window model.ChannelMetricWindow)
 			Protocol:                 strings.TrimSpace(row.Protocol),
 			Status:                   row.Status,
 			Capabilities:             collectCapabilities(row),
-			UsedQuota:                row.UsedQuota,
 			UsedAmount:               row.UsedQuota,
 			Priority:                 row.GetPriority(),
 			SelectedModelCount:       health.SelectedModelCount,
@@ -1554,10 +1542,8 @@ func buildTrend(startAt int64, endAt int64, granularity string) ([]trendPoint, e
 			points[bucket] = &trendPoint{Bucket: bucket}
 		}
 		if row.Type == model.LogTypeConsume {
-			points[bucket].ConsumeQuota += row.Quota
 			points[bucket].ConsumeAmount += row.Quota
 		} else if row.Type == model.LogTypeTopup {
-			points[bucket].TopupQuota += row.Quota
 			points[bucket].TopupAmount += row.Quota
 		}
 	}
@@ -1631,7 +1617,6 @@ func summarizeUsageTotals(startAt int64, endAt int64, userKeyword string) (usage
 	summary.UserCount = row.UserCount
 	summary.RequestCount = row.RequestCount
 	summary.TotalTokens = row.PromptTokens + row.CompletionTs
-	summary.SpendQuota = row.SpendQuota
 	summary.SpendAmount = row.SpendQuota
 	return summary, nil
 }
@@ -1642,14 +1627,13 @@ func summarizeUsageRanking(items []usageRankingItem) usageRankSummary {
 		return summary
 	}
 	summary.UserCount = int64(len(items))
-	var topSpendQuota int64
+	var topSpendAmount int64
 	for index, item := range items {
 		summary.RequestCount += item.RequestCount
 		summary.TotalTokens += item.TotalTokens
-		summary.SpendQuota += item.SpendQuota
 		summary.SpendAmount += item.SpendAmount
-		if index == 0 || item.SpendQuota > topSpendQuota {
-			topSpendQuota = item.SpendQuota
+		if index == 0 || item.SpendAmount > topSpendAmount {
+			topSpendAmount = item.SpendAmount
 			summary.TopUsername = strings.TrimSpace(item.Username)
 			if summary.TopUsername == "" {
 				summary.TopUsername = strings.TrimSpace(item.UserID)
@@ -1749,7 +1733,6 @@ func buildUsageRankingWithKeyword(startAt int64, endAt int64, totalConsumeQuota 
 				Username:      strings.TrimSpace(row.Username),
 				RequestCount:  row.RequestCount,
 				TotalTokens:   totalTokens,
-				SpendQuota:    row.SpendQuota,
 				SpendAmount:   row.SpendQuota,
 				BalanceAmount: userRow.BalanceAmount,
 				LastUsedAt:    row.LastUsedAt,
@@ -1760,8 +1743,8 @@ func buildUsageRankingWithKeyword(startAt int64, endAt int64, totalConsumeQuota 
 	sort.Slice(candidates, func(i, j int) bool {
 		left := candidates[i]
 		right := candidates[j]
-		if left.SpendQuota != right.SpendQuota {
-			return left.SpendQuota > right.SpendQuota
+		if left.SpendAmount != right.SpendAmount {
+			return left.SpendAmount > right.SpendAmount
 		}
 		if left.RequestCount != right.RequestCount {
 			return left.RequestCount > right.RequestCount
@@ -1784,8 +1767,8 @@ func buildUsageRankingWithKeyword(startAt int64, endAt int64, totalConsumeQuota 
 	items := make([]usageRankingItem, 0, len(candidates))
 	for _, candidate := range candidates {
 		item := candidate.usageRankingItem
-		if shareDenominator > 0 && item.SpendQuota > 0 {
-			item.ShareRate = clamp01(float64(item.SpendQuota) / float64(shareDenominator))
+		if shareDenominator > 0 && item.SpendAmount > 0 {
+			item.ShareRate = clamp01(float64(item.SpendAmount) / float64(shareDenominator))
 		}
 		items = append(items, item)
 	}
@@ -2012,7 +1995,6 @@ func buildModelDashboard(startAt int64, endAt int64, limit int) (modelSummaryDat
 		}
 		agg.item.RequestCount = row.RequestCount
 		agg.item.TotalTokens = row.PromptTokens + row.CompletionTokens
-		agg.item.SpendQuota = row.SpendQuota
 		agg.item.SpendAmount = row.SpendQuota
 		if row.LastUsedAt > agg.item.LastTestedAt {
 			// keep usage recency separate from test recency; test time remains authoritative for health
@@ -2051,7 +2033,6 @@ func buildModelDashboard(startAt int64, endAt int64, limit int) (modelSummaryDat
 		}
 		summary.RequestCount += item.RequestCount
 		summary.TotalTokens += item.TotalTokens
-		summary.SpendQuota += item.SpendQuota
 		summary.SpendAmount += item.SpendAmount
 		summary.AvgPassRate += item.PassRate
 		if item.AvgLatencyMs > 0 {
@@ -2187,11 +2168,8 @@ func GetDashboard(c *gin.Context) {
 			payload.RecentTasks = recentTasks
 		}
 		payload.Summary = summaryData{
-			ConsumeQuota:    consumeQuota,
 			ConsumeAmount:   consumeQuota,
-			TopupQuota:      topupQuota,
 			TopupAmount:     topupQuota,
-			NetQuota:        topupQuota - consumeQuota,
 			NetAmount:       topupQuota - consumeQuota,
 			RequestCount:    requestCount,
 			ActiveUserCount: activeUserCount,
@@ -2209,7 +2187,7 @@ func GetDashboard(c *gin.Context) {
 				c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 				return
 			}
-			usageRank, err := buildUsageRankingWithKeyword(startAt, endAt, usageTotals.SpendQuota, 0, userKeyword)
+			usageRank, err := buildUsageRankingWithKeyword(startAt, endAt, usageTotals.SpendAmount, 0, userKeyword)
 			if err != nil {
 				c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 				return

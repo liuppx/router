@@ -61,10 +61,13 @@ export function renderNumber(num) {
   }
 }
 
-export function formatCompactNumber(value) {
+export function formatCompactNumber(value, locale = 'zh') {
   const num = Number(value);
   if (!Number.isFinite(num)) return '0';
   const abs = Math.abs(num);
+  if (typeof locale === 'string' && locale.startsWith('en')) {
+    return num.toLocaleString('en', { notation: 'compact', maximumSignificantDigits: 4 });
+  }
   const units = [
     { value: 1e20, symbol: '垓' },
     { value: 1e16, symbol: '京' },

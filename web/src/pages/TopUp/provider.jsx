@@ -21,7 +21,7 @@ const TopUpWorkspaceProvider = ({ children }) => {
   const [topupPlans, setTopupPlans] = useState([]);
   const [displayCurrencyIndex, setDisplayCurrencyIndex] = useState(buildInitialDisplayCurrencyIndex);
   const renderDisplayAmount = useCallback(
-    (amount) => renderTopupCredits(amount, displayCurrencyIndex),
+    (amount, compactLocale) => renderTopupCredits(amount, displayCurrencyIndex, compactLocale),
     [displayCurrencyIndex],
   );
 

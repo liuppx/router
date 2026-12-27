@@ -293,10 +293,9 @@ export function normalizeLogEntry(log) {
     ...(log || {}),
     publicModelName: getLogPublicModelName(log),
     actualModelName: getLogActualModelName(log),
-    // Prefer charge-amount settlement fields, fall back to legacy quota-based logs.
-    chargeAmount: Number(log?.charge_amount ?? log?.quota ?? 0),
-    userDailyChargeAmount: Number(log?.user_daily_charge_amount ?? log?.user_daily_quota ?? 0),
-    userEmergencyChargeAmount: Number(log?.user_emergency_charge_amount ?? log?.user_emergency_quota ?? 0),
+    chargeAmount: Number(log?.charge_amount ?? 0),
+    userDailyChargeAmount: Number(log?.user_daily_charge_amount ?? 0),
+    userEmergencyChargeAmount: Number(log?.user_emergency_charge_amount ?? 0),
     cacheReadQuantity,
     cacheWriteQuantity,
     cacheQuantity: cacheReadQuantity + cacheWriteQuantity,

@@ -271,7 +271,7 @@ function PublisherWorkspace({
       delete payload.endpoint;
       if (!editingService && !payload.api_key.trim()) {
         serviceForm.setFields([
-          { name: 'api_key', errors: ['请输入 API Key'] },
+          { name: 'api_key', errors: ['请输入上游密钥'] },
         ]);
         return;
       }
@@ -497,7 +497,7 @@ function PublisherWorkspace({
       render: (_, row) =>
         `${row.input_price_micros / 1_000_000} / ${
           row.output_price_micros / 1_000_000
-        } USD / 百万 Token`,
+        } 美元 / 百万词元`,
     },
     { title: '状态', dataIndex: 'status', width: 96, render: statusTag },
     {
@@ -591,7 +591,7 @@ function PublisherWorkspace({
         <AppAlert
           type='info'
           message='可信发布试点'
-          description='自用渠道始终仅供本人使用。参与供给会创建独立的供给渠道，只复制连接名称、协议、地址和模型范围；API Key 必须重新录入。报价审核和分组绑定不会改变渠道类型，成功调用进入结算。'
+          description='参与供给会创建独立渠道，需重新输入上游密钥。自用渠道仍仅供本人使用。'
         />
       ) : null}
       <AppTabs
@@ -719,8 +719,7 @@ function PublisherWorkspace({
                 }
               >
                 <p className='publisher-hint'>
-                  报价是供给渠道下的商业声明，不是独立渠道。提交前，发布者必须已通过审核，关联供给渠道必须完成验证。价格按
-                  USD / 百万 Token 填写。
+                  发布者通过审核、供给渠道验证成功后即可提交报价。
                 </p>
                 <AppTable
                   rowKey='id'
@@ -814,7 +813,7 @@ function PublisherWorkspace({
           <AppAlert
             type='info'
             message='将创建独立供给服务'
-            description='只复制非敏感连接信息。自用渠道的 API Key 不会共享，请为供给渠道重新输入凭据。'
+            description='自用渠道的密钥不会共享，请为供给渠道重新输入上游密钥。'
           />
         ) : null}
         <AppForm
@@ -836,17 +835,17 @@ function PublisherWorkspace({
               <AppSelect options={PROTOCOL_OPTIONS} />
             </AppForm.Item>
           </AppField>
-          <AppField label='Base URL' required hint='仅支持 HTTPS 公网地址'>
+          <AppField label='模型访问地址' required hint='仅支持 HTTPS 公网地址'>
             <AppForm.Item
               name='base_url'
-              rules={[{ required: true, message: '请输入 Base URL' }]}
+              rules={[{ required: true, message: '请输入模型访问地址' }]}
               noStyle
             >
               <AppInput placeholder='https://api.example.com/v1' />
             </AppForm.Item>
           </AppField>
           <AppField
-            label={editingService ? '轮换 API Key' : 'API Key'}
+            label={editingService ? '更换上游密钥' : '上游密钥'}
             required={!editingService}
             hint={
               editingService
@@ -859,7 +858,7 @@ function PublisherWorkspace({
               rules={
                 editingService
                   ? []
-                  : [{ required: true, message: '请输入 API Key' }]
+                  : [{ required: true, message: '请输入上游密钥' }]
               }
               noStyle
             >
@@ -969,7 +968,7 @@ function PublisherWorkspace({
               />
             </AppForm.Item>
           </AppField>
-          <AppField label='输入价格' required hint='USD / 百万 Token'>
+          <AppField label='输入价格' required hint='美元 / 百万词元'>
             <AppForm.Item
               name='input_price_usd'
               getValueFromEvent={(_, detail) => detail.value}
@@ -979,7 +978,7 @@ function PublisherWorkspace({
               <AppInputNumber min={0} precision={6} />
             </AppForm.Item>
           </AppField>
-          <AppField label='输出价格' required hint='USD / 百万 Token'>
+          <AppField label='输出价格' required hint='美元 / 百万词元'>
             <AppForm.Item
               name='output_price_usd'
               getValueFromEvent={(_, detail) => detail.value}

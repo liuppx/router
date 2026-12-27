@@ -85,8 +85,7 @@ const RouterGuideDoc = () => {
                   </div>
                   <div className='markdown-section'>
                     <p>
-                      Router 是统一的模型调用入口。你使用一枚 Router API Token和一个统一 Base
-                      URL 发起请求，Router 根据你的分组、可用模型、渠道健康度和渠道策略选择真实上游，并记录额度、日志和计费明细。
+                      使用令牌和统一的接口地址发起请求，Router 根据你的分组、可用模型、渠道健康度和路由策略选择上游，并记录用量和费用。
                     </p>
 
                     <div className='router-guide-grid'>
@@ -97,7 +96,7 @@ const RouterGuideDoc = () => {
                       <div className='router-guide-card'>
                         <strong>模型可见性</strong>
                         <span>
-                          <code>/v1/models</code> 返回当前 API Token 可用的模型。
+                          <code>/v1/models</code> 返回当前令牌可用的模型。
                         </span>
                       </div>
                       <div className='router-guide-card'>
@@ -108,15 +107,14 @@ const RouterGuideDoc = () => {
                       </div>
                       <div className='router-guide-card'>
                         <strong>统一记账</strong>
-                        <span>账户余额（Credits）以 YYC 记账。API Token 的消费限额只约束该凭证。</span>
+                        <span>账户余额以 YYC 记账。每个令牌可单独设置消费限额。</span>
                       </div>
                     </div>
 
                     <h2 id='router-guide-quickstart'>快速开始</h2>
                     <ol>
                       <li>
-                        进入 <a href='/workspace/token'>API Token</a> 页面，创建或复制你的 Router API
-                        Key。
+                        进入<a href='/workspace/token'>令牌</a>页面，创建并保存令牌。
                       </li>
                       <li>
                         进入 <a href='/workspace/service/models'>模型</a>{' '}
@@ -127,7 +125,7 @@ const RouterGuideDoc = () => {
                         <code>{`${API_BASE}/v1`}</code>；Claude / Anthropic
                         兼容客户端通常使用 <code>{API_BASE}</code>。
                       </li>
-                      <li>把 API Key 配到客户端的 Key 字段，选择模型后发起请求。</li>
+                      <li>将令牌填入客户端的 <code>API Key</code> 字段，选择模型后发起请求。</li>
                       <li>
                         进入 <a href='/workspace/log'>日志</a>{' '}
                         页面查看请求是否成功、命中渠道、消耗额度和错误原因。
@@ -137,7 +135,7 @@ const RouterGuideDoc = () => {
                     <blockquote>
                       <p>
                         建议先用 <code>/v1/models</code>{' '}
-                        验证 API Token 与模型范围，再配置 Codex、Claude Code、Gemini CLI 等客户端工具。
+                        验证令牌与模型范围，再配置 Codex、Claude Code、Gemini CLI 等客户端工具。
                       </p>
                     </blockquote>
 
@@ -158,7 +156,7 @@ const RouterGuideDoc = () => {
                             <code>GET /v1/models</code>
                           </td>
                           <td>
-                            返回当前 API Token 可见模型，包含 <code>owned_by</code>、<code>tags</code>、
+                            返回当前令牌可见的模型，包含 <code>owned_by</code>、<code>tags</code>、
                             <code>supported_endpoints</code>。
                           </td>
                         </tr>
@@ -204,7 +202,7 @@ const RouterGuideDoc = () => {
                     <h2 id='router-guide-sdk'>SDK 示例</h2>
                     <p>
                       Router 兼容 OpenAI 协议，可直接复用官方 OpenAI SDK，只需把{' '}
-                      <code>base_url</code> 指向 Router，并把 API Key 换成 Router API Token。
+                      <code>base_url</code> 指向 Router，并将 <code>api_key</code> 设为令牌。
                     </p>
                     <h3>Python（openai&gt;=1.0）</h3>
                     <pre>
@@ -318,7 +316,7 @@ for await (const chunk of stream) {
                         ：查看每次请求的模型、渠道、耗时、用量、金额、错误和结算来源。
                       </li>
                       <li>
-                        <a href='/workspace/token'>API Token</a>
+                        <a href='/workspace/token'>令牌</a>
                         ：为不同客户端创建凭证，分别设置消费限额和请求次数。
                       </li>
                     </ul>
@@ -327,12 +325,12 @@ for await (const chunk of stream) {
                     <ul>
                       <li>
                         <strong>401 / 认证失败</strong>
-                        ：检查 API Key 是否复制完整，Authorization 是否为{' '}
+                        ：检查令牌是否复制完整，Authorization 是否为{' '}
                         <code>Bearer your-api-key-here</code>。
                       </li>
                       <li>
                         <strong>模型不存在</strong>
-                        ：先调用 <code>/v1/models</code> 或查看模型页，确认当前 API Token 和分组是否有该模型。
+                        ：先调用 <code>/v1/models</code> 或查看模型页，确认当前令牌和分组是否有该模型。
                       </li>
                       <li>
                         <strong>端点不支持</strong>

@@ -701,12 +701,9 @@ function renderBillingSnapshot(log, t, isAdminPage) {
 function normalizeLogDetail(data) {
   return {
     ...(data || {}),
-    // Prefer charge-amount fields, fall back to legacy quota payloads for old logs.
-    chargeAmount: Number(data?.charge_amount ?? data?.quota ?? 0),
-    userDailyChargeAmount: Number(data?.user_daily_charge_amount ?? data?.user_daily_quota ?? 0),
-    userEmergencyChargeAmount: Number(
-      data?.user_emergency_charge_amount ?? data?.user_emergency_quota ?? 0,
-    ),
+    chargeAmount: Number(data?.charge_amount ?? 0),
+    userDailyChargeAmount: Number(data?.user_daily_charge_amount ?? 0),
+    userEmergencyChargeAmount: Number(data?.user_emergency_charge_amount ?? 0),
     billingChargeAmount: Number(data?.billing_charge_amount ?? 0),
     estimatedChargeAmount: Number(data?.estimated_charge_amount ?? 0),
     billingChargeDeltaAmount: Number(data?.billing_charge_delta_amount ?? 0),
@@ -1211,7 +1208,7 @@ const LogDetail = () => {
                     </div>
                     <div className='router-detail-item'>
                       <div className='router-detail-label'>
-                        {t('log.detail.fields.quota')}
+                        {t('log.detail.fields.charge_amount')}
                       </div>
                       <div className='router-detail-value'>
                         {typeof log?.chargeAmount === 'number'
@@ -1229,7 +1226,7 @@ const LogDetail = () => {
                     </div>
                     <div className='router-detail-item'>
                       <div className='router-detail-label'>
-                        {t('log.detail.fields.user_daily_quota')}
+                        {t('log.detail.fields.user_daily_charge_amount')}
                       </div>
                       <div className='router-detail-value'>
                         {typeof log?.userDailyChargeAmount === 'number'
@@ -1239,7 +1236,7 @@ const LogDetail = () => {
                     </div>
                     <div className='router-detail-item'>
                       <div className='router-detail-label'>
-                        {t('log.detail.fields.user_emergency_quota')}
+                        {t('log.detail.fields.user_emergency_charge_amount')}
                       </div>
                       <div className='router-detail-value'>
                         {typeof log?.userEmergencyChargeAmount === 'number'

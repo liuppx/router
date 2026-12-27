@@ -1,60 +1,185 @@
-/* i18n-skip */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppButton, AppEmpty, AppInput, AppSection, AppTable, AppTag, AppToolbar } from '../../router-ui';
-import { API, showError, showSuccess } from '../../helpers';
-import './index.css';
+import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import InfoHint from '../../components/InfoHint';
+import {
+  AppButton,
+  AppEmpty,
+  AppFilterHeader,
+  AppInput,
+  AppTag,
+} from '../../router-ui';
+import {
+  OfferStatus,
+  SourceDialog,
+  offerPrice,
+  useOffers,
+} from './FixedSources';
 
-function safePolicy(value) {
+function policyText(value, t) {
+  if (!value) return '';
   try {
-    const parsed = JSON.parse(value || '{}');
-    return Object.entries(parsed).map(([key, item]) => `${key}: ${String(item)}`).join(' | ') || '-';
-  } catch (_) { return '-'; }
+    const policy = typeof value === 'string' ? JSON.parse(value) : value;
+    return Object.entries(policy)
+      .map(([key, item]) => {
+        if (key === 'retention' && item === 'none')
+          return t('community_services.no_retention');
+        if (key === 'training_usage' && item === 'prohibited')
+          return t('community_services.no_training');
+        return `${key}: ${
+          typeof item === 'string' ? item : JSON.stringify(item)
+        }`;
+      })
+      .join(' · ');
+  } catch {
+    return String(value);
+  }
 }
 
-function CommunityServices() {
-  const [items, setItems] = useState([]);
-  const [model, setModel] = useState('');
-  const [routes, setRoutes] = useState([]);
-  const [selectingOfferID, setSelectingOfferID] = useState('');
-  const [loading, setLoading] = useState(true);
-  const load = useCallback(async (nextModel = '') => {
-    setLoading(true);
-    try {
-      const [response, routeResponse] = await Promise.all([
-        API.get('/api/v1/public/model-services/offers', { params: { model: nextModel || undefined } }),
-        API.get('/api/v1/public/community-offer-routing/model-routes'),
-      ]);
-      if (!response.data?.success) throw new Error(response.data?.message);
-      if (!routeResponse.data?.success) throw new Error(routeResponse.data?.message);
-      setItems(Array.isArray(response.data?.data) ? response.data.data : []);
-      setRoutes(Array.isArray(routeResponse.data?.data) ? routeResponse.data.data : []);
-    } catch (error) { showError(error?.message || '加载模型报价失败'); }
-    finally { setLoading(false); }
-  }, []);
-  useEffect(() => { load().then(); }, [load]);
-  const selectedOfferByModel = useMemo(() => new Map(routes.map((route) => [route.model, route.offer_id])), [routes]);
-  const selectOffer = async (row) => {
-    setSelectingOfferID(row.offer_id);
-    try {
-      const response = await API.put('/api/v1/public/community-offer-routing/model-routes', { model: row.model, offer_id: row.offer_id });
-      if (!response.data?.success) throw new Error(response.data?.message);
-      showSuccess('已将此报价设为该模型的固定来源');
-      load(model.trim()).then();
-    } catch (error) { showError(error?.message || '选择模型报价失败'); }
-    finally { setSelectingOfferID(''); }
+export default function CommunityServices() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const model = params.get('model') || '';
+  const [query, setQuery] = useState(model);
+  const [selection, setSelection] = useState(null);
+  const { result, reload } = useOffers({ model });
+  const pinned = new Map(
+    result?.routes?.map((route) => [route.model, route.offer_id])
+  );
+  const filter = (value) => {
+    setQuery(value);
+    if (model === value) reload();
+    else setParams(value ? { model: value } : {}, { replace: true });
   };
-  const columns = useMemo(() => [
-    { title: '模型', dataIndex: 'model', width: 210 },
-    { title: '发布者', dataIndex: 'publisher_display_name', width: 160, render: (value, row) => <div className='community-service-publisher'><strong>{value}</strong><span>{row.publisher_level === 'verified_community' ? '已验证社区发布者' : row.publisher_level}</span></div> },
-    { title: '供给渠道', dataIndex: 'service_name', width: 180 },
-    { title: '区域', dataIndex: 'region', width: 110, render: (value) => value || '-' },
-    { title: '输入价格', dataIndex: 'input_price_micros', width: 150, render: (value) => `${value / 1_000_000} USD / 百万 Token` },
-    { title: '输出价格', dataIndex: 'output_price_micros', width: 150, render: (value) => `${value / 1_000_000} USD / 百万 Token` },
-    { title: '数据规则', dataIndex: 'data_policy', render: (value) => <span className='community-service-policy' title={safePolicy(value)}>{safePolicy(value)}</span> },
-    { title: '状态', width: 100, render: (_, row) => selectedOfferByModel.get(row.model) === row.offer_id ? <AppTag color='blue'>当前选择</AppTag> : <AppTag color='green'>已审核</AppTag> },
-    { title: '操作', width: 132, render: (_, row) => <AppButton type='text' color={selectedOfferByModel.get(row.model) === row.offer_id ? undefined : 'blue'} loading={selectingOfferID === row.offer_id} disabled={selectedOfferByModel.get(row.model) === row.offer_id} onClick={() => selectOffer(row)}>{selectedOfferByModel.get(row.model) === row.offer_id ? '正在使用' : '使用此报价'}</AppButton> },
-  ], [selectedOfferByModel, selectingOfferID]);
-  return <div className='dashboard-container community-services-page'><AppSection title='模型报价'><AppToolbar className='community-services-toolbar'><AppInput value={model} onChange={(event) => setModel(event.target.value)} placeholder='按模型 ID 筛选' /><AppButton color='blue' onClick={() => load(model.trim())}>查询</AppButton><AppButton onClick={() => { setModel(''); load(''); }}>清除</AppButton></AppToolbar><p className='community-services-hint'>这里展示已审核且健康的供给渠道报价。报价是渠道下的商业对象，不是新的渠道类型；选择后，该模型的调用会固定使用对应供给渠道，不会自动切换到其他发布者。调用按报价以 USD 结算，并从账户余额扣除对应额度。</p><AppTable rowKey='offer_id' columns={columns} dataSource={items} loading={loading} pagination={false} scroll={{ x: 1360 }} locale={{ emptyText: <AppEmpty>当前没有可发现的模型报价</AppEmpty> }} /></AppSection></div>;
-}
+  const input = t('community_services.input');
+  const output = t('community_services.output');
 
-export default CommunityServices;
+  return (
+    <div className='dashboard-container community-services-page'>
+      <AppFilterHeader
+        breadcrumbs={[
+          {
+            key: 'channels',
+            label: t('personal_routing.title'),
+            onClick: () => navigate('/workspace/channels'),
+          },
+          {
+            key: 'rules',
+            label: t('community_services.routing'),
+            onClick: () => navigate('/workspace/channels?tab=routes'),
+          },
+          {
+            key: 'offers',
+            label: (
+              <span role='heading' aria-level={1}>
+                {t('community_services.title')}
+              </span>
+            ),
+            active: true,
+          },
+        ]}
+        meta={
+          <InfoHint label={t('community_services.sources')}>
+            {t('community_services.effect')}
+          </InfoHint>
+        }
+      />
+      <div className='offer-toolbar'>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            filter(query.trim());
+          }}
+        >
+          <AppInput
+            value={query}
+            placeholder={t('community_services.filter')}
+            aria-label={t('community_services.filter')}
+            allowClear
+            onClear={() => filter('')}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <AppButton color='blue' htmlType='submit'>
+            {t('community_services.search')}
+          </AppButton>
+        </form>
+        <span>{t('community_services.unit')}</span>
+      </div>
+      <OfferStatus result={result} reload={reload} />
+      {result?.offers?.length === 0 && (
+        <AppEmpty>{t('community_services.empty')}</AppEmpty>
+      )}
+      {result?.offers?.length > 0 && (
+        <table
+          className='offer-table'
+          aria-label={t('community_services.title')}
+        >
+          <thead>
+            <tr>
+              <th>{t('community_services.model')}</th>
+              <th>{t('community_services.source')}</th>
+              <th>{input}</th>
+              <th>{output}</th>
+              <th>{t('common.operation')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {result.offers.map((row) => {
+              const current = pinned.get(row.model);
+              const selected = current === row.offer_id;
+              const action = selected ? 'remove' : current ? 'replace' : 'pin';
+              const policy = policyText(row.data_policy, t);
+              return (
+                <tr key={row.offer_id}>
+                  <td>
+                    <strong>{row.model}</strong>{' '}
+                    {selected && (
+                      <AppTag color='blue'>
+                        {t('community_services.pinned')}
+                      </AppTag>
+                    )}
+                  </td>
+                  <td>
+                    {row.service_name}
+                    {policy && (
+                      <InfoHint label={t('community_services.policy')}>
+                        {policy}
+                      </InfoHint>
+                    )}
+                    <div className='offer-publisher'>
+                      {[
+                        row.publisher_display_name,
+                        row.region,
+                        row.publisher_level === 'verified_community' &&
+                          t('community_services.verified'),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                  </td>
+                  <td data-label={input}>
+                    {offerPrice(row.input_price_micros)}
+                  </td>
+                  <td data-label={output}>
+                    {offerPrice(row.output_price_micros)}
+                  </td>
+                  <td>
+                    <AppButton onClick={() => setSelection({ row, action })}>
+                      {t(`community_services.${action}`)}
+                    </AppButton>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <SourceDialog
+        selection={selection}
+        onClose={() => setSelection(null)}
+        onSaved={reload}
+      />
+    </div>
+  );
+}

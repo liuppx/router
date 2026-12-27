@@ -11,18 +11,18 @@ import {
   YAxis,
 } from 'recharts';
 import { API } from '../../helpers/api';
-import { showError } from '../../helpers';
+import { formatCompactNumber } from '../../helpers/render';
 import {
   buildPublicDisplayCurrencyIndex,
   convertChargeAmountToDisplayAmount,
-  formatCompactDisplayAmount,
   loadPublicDisplayCurrencyCatalog,
 } from '../../helpers/billing';
 import {
   AppButton,
-  AppSection,
+  AppErrorState,
+  AppSkeleton,
   AppSegmented,
-  AppToolbar,
+  AppTooltip,
   chartAxisStyle,
   chartCategoricalPalette,
   chartGridStyle,
@@ -315,13 +315,15 @@ const CALENDAR_UNIT_OPTIONS = [
   { value: 'token', labelKey: 'dashboard.spending.calendar.unit.token' },
 ];
 
-const SpendingCalendar = () => {
-  const { t } = useTranslation();
+const SpendingCalendar = ({ compact }) => {
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [calendarView, setCalendarView] = useState('calendar');
   const [calendarGranularity, setCalendarGranularity] = useState('day');
   const [calendarUnit, setCalendarUnit] = useState('yyc');
-  const [calendarData, setCalendarData] = useState([]);
+  const [calendarData, setCalendarData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [displayCurrencyIndex, setDisplayCurrencyIndex] = useState(() =>
     buildPublicDisplayCurrencyIndex([]),
   );
@@ -343,59 +345,34 @@ const SpendingCalendar = () => {
     [displayCurrencyIndex],
   );
 
-  const formatUsdAmount = useCallback(
-    (amount) =>
-      formatCompactDisplayAmount(amount, {
-        compactLabel: t('dashboard.spending.labels.ten_thousand'),
-      }),
-    [t],
-  );
-
-  const formatCountValue = (value) => {
-    const num = Number(value);
-    if (!Number.isFinite(num)) return '0';
-    return Math.round(num).toLocaleString();
-  };
-
-  const fetchCalendarData = useCallback(async () => {
-    try {
-      const range = getCalendarRange(calendarGranularity);
-      if (!range.start || !range.end) {
-        setCalendarData([]);
-        return;
-      }
-      const response = await API.get('/api/v1/public/user/dashboard', {
-        params: {
-          start_timestamp: range.start,
-          end_timestamp: range.end,
-          granularity: calendarGranularity,
-        },
-      });
-      if (response.data.success) {
-        setCalendarData(
-          Array.isArray(response.data.data)
-            ? response.data.data.map(normalizeDashboardRow)
-            : [],
-        );
-        return;
-      }
-      setCalendarData([]);
-    } catch (error) {
-      console.error('Failed to fetch calendar data:', error);
-      setCalendarData([]);
-      showError(error?.message || t('dashboard.spending.calendar.load_failed'));
-    }
-  }, [calendarGranularity, t]);
-
   useEffect(() => {
     loadDisplayCurrencies().then();
   }, [loadDisplayCurrencies]);
 
   useEffect(() => {
-    fetchCalendarData().then();
-  }, [fetchCalendarData]);
+    let active = true;
+    setFailed(false);
+    setCalendarData(null);
+    const range = getCalendarRange(calendarGranularity);
+    API.get('/api/v1/public/user/dashboard', {
+      skipErrorHandler: true,
+      params: {
+        start_timestamp: range.start,
+        end_timestamp: range.end,
+        granularity: calendarGranularity,
+      },
+    }).then(({ data }) => {
+      if (!active) return;
+      if (!data.success) setFailed(true);
+      else setCalendarData(Array.isArray(data.data) ? data.data.map(normalizeDashboardRow) : []);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
+  }, [calendarGranularity, retry]);
 
   const calendarBuckets = useMemo(() => {
+    if (!calendarData?.length) return [];
     const bucketMap = aggregateBucketData(calendarData);
     const range = getCalendarRange(calendarGranularity);
     const labels = buildBucketLabels(range.start, range.end, calendarGranularity);
@@ -458,10 +435,14 @@ const SpendingCalendar = () => {
     [t],
   );
 
-  const formatCalendarValue = (value) => {
-    if (calendarUnit === 'usd') return formatUsdAmount(value);
-    return formatCountValue(value);
-  };
+  const unit = calendarUnitOptions.find(({ value }) => value === calendarUnit).label;
+  const peak = Math.max(0, ...calendarBuckets.map(({ value }) => value)) || 1;
+  const exactValue = (value) => Number(value).toLocaleString(i18n.language, {
+    maximumFractionDigits: calendarUnit === 'usd' ? 6 : 0,
+  });
+  const compactValue = (value) => Math.abs(value) >= 10000
+    ? formatCompactNumber(value, i18n.language) : exactValue(value);
+  const formatCalendarValue = compact ? compactValue : exactValue;
 
   const handleCalendarBucketClick = useCallback(
     (bucket) => {
@@ -480,113 +461,76 @@ const SpendingCalendar = () => {
   );
 
   return (
-    <AppSection
-      className='dashboard-spend-card'
-      title={t('dashboard.spending.calendar.title')}
-      extra={
-        <div className='dashboard-calendar-total'>
-          <span className='dashboard-calendar-total-label'>
-            {t('dashboard.spending.calendar.total_label')}
+    <section className={`quota-calendar ${compact ? '' : 'is-exact'}`}>
+      <div className='quota-heading'>
+        <h2>{t('dashboard.spending.calendar.title')}</h2>
+        {calendarData && !failed && (
+          <span className='quota-calendar-total'>
+            {t('dashboard.spending.calendar.total_label')}{' '}
+            <AppTooltip title={`${exactValue(calendarTotal)} ${unit}`}>
+              <strong tabIndex={0}>{formatCalendarValue(calendarTotal)} {unit}</strong>
+            </AppTooltip>
           </span>
-          <strong className='dashboard-calendar-total-value'>
-            {formatCalendarValue(calendarTotal)}
-          </strong>
+        )}
+      </div>
+      <div className='quota-calendar-controls'>
+        <AppSegmented options={calendarViewOptions} value={calendarView}
+          onChange={(_, { value }) => setCalendarView(value)} />
+        <AppSegmented options={calendarGranularityOptions} value={calendarGranularity}
+          onChange={(_, { value }) => setCalendarGranularity(value)} />
+        <AppSegmented options={calendarUnitOptions} value={calendarUnit}
+          onChange={(_, { value }) => setCalendarUnit(value)} />
+      </div>
+      {failed ? (
+        <AppErrorState message={t('dashboard.spending.calendar.load_failed')}
+          retryText={t('common.retry')} onRetry={() => setRetry((n) => n + 1)} />
+      ) : !calendarData ? (
+        <AppSkeleton count={3} />
+      ) : !calendarBuckets.length ? (
+        <div className='router-empty-cta'>
+          <div className='router-empty-cta-text'>{t('dashboard.spending.calendar.empty')}</div>
+          <AppButton onClick={() => navigate('/workspace/service/models')}>
+            {t('dashboard.spending.calendar.empty_cta_action')}
+          </AppButton>
         </div>
-      }
-    >
-      <AppToolbar
-        className='dashboard-calendar-toolbar'
-        start={
-          <div className='calendar-view-toggle'>
-            <AppSegmented
-              className='dashboard-calendar-segmented'
-              options={calendarViewOptions}
-              value={calendarView}
-              onChange={(e, { value }) => setCalendarView(value)}
-            />
-          </div>
-        }
-        end={
-          <>
-            <div className='calendar-granularity-toggle'>
-              <AppSegmented
-                className='dashboard-calendar-segmented'
-                options={calendarGranularityOptions}
-                value={calendarGranularity}
-                onChange={(e, { value }) => setCalendarGranularity(value)}
-              />
-            </div>
-            <div className='calendar-unit-toggle'>
-              <AppSegmented
-                className='dashboard-calendar-segmented'
-                options={calendarUnitOptions}
-                value={calendarUnit}
-                onChange={(e, { value }) => setCalendarUnit(value)}
-              />
-            </div>
-          </>
-        }
-      />
-      {calendarView === 'calendar' ? (
+      ) : calendarView === 'calendar' ? (
         <>
           {calendarGranularity === 'day' && (
-            <div className='dashboard-calendar-weekdays'>
+            <div className='quota-calendar-weekdays'>
               {(t('dashboard.spending.calendar.weekdays', {
                 returnObjects: true,
               }) || []).map((label, index) => (
-                <div key={`weekday-${index}`} className='dashboard-calendar-weekday'>
+                <div key={`weekday-${index}`}>
                   {label}
                 </div>
               ))}
             </div>
           )}
           <div
-            className={`dashboard-calendar-grid ${
+            className={`quota-calendar-grid ${
               calendarGranularity === 'day' ? 'is-day' : 'is-card'
             }`}
           >
-            {calendarBuckets.length === 0 ? (
-              <div className='dashboard-calendar-empty'>
-                <div className='router-empty-cta'>
-                  <div className='router-empty-cta-text'>
-                    {t('dashboard.spending.calendar.empty')}
-                  </div>
-                  <AppButton
-                    color='blue'
-                    onClick={() => navigate('/workspace/models')}
-                  >
-                    {t('dashboard.spending.calendar.empty_cta_action')}
-                  </AppButton>
-                </div>
-              </div>
-            ) : (
-              <>
-                {Array.from({ length: dayLeadingBlankCount }).map((_, index) => (
-                  <div
-                    key={`calendar-blank-${index}`}
-                    className='dashboard-calendar-cell-placeholder'
-                    aria-hidden='true'
-                  />
-                ))}
-                {calendarBuckets.map((item) => (
-                  <button
-                    type='button'
-                    key={item.label}
-                    className='dashboard-calendar-cell dashboard-calendar-cell-button'
-                    onClick={() => handleCalendarBucketClick(item)}
-                  >
-                    <div className='dashboard-calendar-label'>{item.label}</div>
-                    <div className='dashboard-calendar-value'>
-                      {formatCalendarValue(item.value)}
-                    </div>
+            {Array.from({ length: dayLeadingBlankCount }, (_, index) => (
+              <div key={index} aria-hidden='true' />
+            ))}
+            {calendarBuckets.map((item) => {
+              const detail = `${item.label} · ${exactValue(item.value)} ${unit}`;
+              return (
+                <AppTooltip key={item.label} title={detail} trigger={['hover', 'focus']}>
+                  <button type='button' aria-label={detail}
+                    style={{ '--intensity': `${Math.max(0, item.value) / peak * 17}%` }}
+                    onClick={() => handleCalendarBucketClick(item)}>
+                    <span>{calendarGranularity === 'day' ? item.label.slice(5) : item.label}</span>
+                    <strong>{formatCalendarValue(item.value)}</strong>
                   </button>
-                ))}
-              </>
-            )}
+                </AppTooltip>
+              );
+            })}
           </div>
         </>
       ) : (
-        <div className='chart-container'>
+        <div>
           <ResponsiveContainer width='100%' height={220}>
             <BarChart data={calendarBuckets}>
               <CartesianGrid {...chartGridStyle()} />
@@ -595,10 +539,10 @@ const SpendingCalendar = () => {
                 {...chartAxisStyle()}
                 minTickGap={10}
               />
-              <YAxis {...chartAxisStyle()} />
+              <YAxis {...chartAxisStyle()} tickFormatter={compactValue} />
               <Tooltip
                 {...chartTooltipStyle()}
-                formatter={(value) => formatCalendarValue(value)}
+                formatter={(value) => [exactValue(value), unit]}
                 labelFormatter={(label) =>
                   `${t('dashboard.statistics.tooltip.date')}: ${label}`
                 }
@@ -612,7 +556,7 @@ const SpendingCalendar = () => {
           </ResponsiveContainer>
         </div>
       )}
-    </AppSection>
+    </section>
   );
 };
 

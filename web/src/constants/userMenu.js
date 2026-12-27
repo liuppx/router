@@ -3,6 +3,9 @@ export const isUserRouteActive = (location, to) => {
   if (!path) {
     return false;
   }
+  if (path === '/workspace/channels' && location.pathname === '/workspace/community-services') {
+    return true;
+  }
   if (location.pathname !== path && !location.pathname.startsWith(`${path}/`)) {
     return false;
   }
@@ -37,17 +40,12 @@ export const buildUserWorkspaceMenuItems = () => {
     {
       name: 'personal_routing.title',
       to: '/workspace/channels',
-      icon: 'share alternate',
-    },
-    {
-      name: 'community_services.title',
-      to: '/workspace/community-services',
-      icon: 'cloud',
+      icon: 'sitemap',
     },
     {
       name: 'topup.mine.quota',
-      to: '/workspace/topup?tab=quota',
-      icon: 'credit card',
+      to: '/workspace/topup',
+      icon: 'wallet',
     },
   ];
   // Chat is an embedded iframe that only works once an operator configures a

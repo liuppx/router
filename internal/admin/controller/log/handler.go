@@ -836,7 +836,6 @@ func GetLogsStat(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"quota":         quotaNum,
 			"charge_amount": quotaNum,
 			//"token": tokenNum,
 		},
@@ -864,7 +863,6 @@ func GetLogsSelfStat(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"quota":         quotaNum,
 			"charge_amount": quotaNum,
 			//"token": tokenNum,
 		},
