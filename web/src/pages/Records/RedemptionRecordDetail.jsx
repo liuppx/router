@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { API, showError, timestamp2string } from '../../helpers';
 import CopyButton from '../../components/CopyButton';
+import { formatUnitText, YYC_DISPLAY_CODE } from '../../helpers/billingUnits.mjs';
 import { formatAmountWithUnit } from '../../helpers/render';
 import {
   AppDetailSection,
@@ -30,7 +31,7 @@ const formatChargeAmount = (value) => {
   if (!Number.isFinite(numericValue)) {
     return '-';
   }
-  return `${numericValue.toFixed(6)} YYC`;
+  return formatUnitText(numericValue.toFixed(6), YYC_DISPLAY_CODE);
 };
 
 const resolveListPath = (stateFrom) => {

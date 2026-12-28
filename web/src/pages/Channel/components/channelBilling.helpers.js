@@ -1,3 +1,5 @@
+import { formatUnitText, YYC_DISPLAY_CODE } from '../../../helpers/billingUnits.mjs';
+
 // Shared, UI-agnostic helpers for the channel billing views (account quota view
 // and the per-channel procurement view). Keep this module free of JSX and of any
 // `router-ui` imports so both view components can consume it without widening the
@@ -249,10 +251,7 @@ export const ensureUnitOption = (options, value) => {
 export const formatAmountText = (item) => {
   const amount = Number(item?.amount || 0);
   const currency = (item?.currency || '').toString().trim();
-  if (currency !== '') {
-    return `${amount} ${currency}`;
-  }
-  return `${amount}`;
+  return formatUnitText(amount, currency);
 };
 
 export const normalizeBillingValue = (value) =>
@@ -389,7 +388,9 @@ export const formatUsageText = (item) => {
   const limit = Number(item?.limit_amount || 0);
   const currency = (item?.currency || '').toString().trim();
   if (limit > 0) {
-    return `${remaining} / ${limit}${currency ? ` ${currency}` : ''}`;
+    const available = currency.toUpperCase() === YYC_DISPLAY_CODE
+      ? formatUnitText(remaining, currency) : remaining;
+    return `${available} / ${formatUnitText(limit, currency)}`;
   }
   return formatAmountText({
     amount: remaining || item?.amount || 0,
@@ -413,7 +414,7 @@ export const formatUsedText = (item) => {
   if (used <= 0) {
     return '-';
   }
-  return `${used}${currency ? ` ${currency}` : ''}`;
+  return formatUnitText(used, currency);
 };
 
 export const formatRemainingRatioText = (item) => {

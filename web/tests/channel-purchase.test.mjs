@@ -15,6 +15,12 @@ const {
   resolvePurchaseRecordValidFrom,
 } = helpers;
 
+const quota = { remaining_amount: 75, limit_amount: 100, used_amount: 25, currency: 'YYC' };
+assert.equal(helpers.formatAmountText({ amount: -25, currency: 'YYC' }), '-Ɏ25');
+assert.equal(helpers.formatUsageText(quota), 'Ɏ75 / Ɏ100');
+assert.equal(helpers.formatUsedText(quota), 'Ɏ25');
+assert.equal(helpers.formatUsageText({ ...quota, currency: 'USD' }), '75 / 100 USD');
+
 const translatePurchaseName = (key) =>
   ({
     'channel.edit.billing.purchase_kinds.recharge': '充值',

@@ -107,7 +107,7 @@ const RouterGuideDoc = () => {
                       </div>
                       <div className='router-guide-card'>
                         <strong>统一记账</strong>
-                        <span>账户余额以 YYC 记账。每个令牌可单独设置消费限额。</span>
+                        <span>账户余额以夜莺币（YYC）记账，例如 Ɏ1,250。每个令牌可单独设置消费限额。</span>
                       </div>
                     </div>
 

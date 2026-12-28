@@ -1,9 +1,10 @@
-import { getYYCPerUSD } from './billingUnits.mjs';
+import { formatCreditAmount, formatUnitText, getYYCPerUSD, YYC_DISPLAY_CODE } from './billingUnits.mjs';
 import { getChannelProtocolOption } from './helper';
 import React from 'react';
 import { AppAlert, AppTag, AppTooltip } from '../router-ui';
 
-export const YYC_DISPLAY_CODE = 'YYC';
+export { formatCreditAmount, YYC_DISPLAY_CODE };
+export { formatCompactNumber } from './billingUnits.mjs';
 
 export function renderText(text, limit) {
   if (text.length > limit) {
@@ -61,39 +62,6 @@ export function renderNumber(num) {
   }
 }
 
-export function formatCompactNumber(value, locale = 'zh') {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return '0';
-  const abs = Math.abs(num);
-  if (typeof locale === 'string' && locale.startsWith('en')) {
-    return num.toLocaleString('en', { notation: 'compact', maximumSignificantDigits: 4 });
-  }
-  const units = [
-    { value: 1e20, symbol: '垓' },
-    { value: 1e16, symbol: '京' },
-    { value: 1e12, symbol: '兆' },
-    { value: 1e8, symbol: '亿' },
-    { value: 1e4, symbol: '万' },
-  ];
-  let unit = '';
-  let display = num;
-  for (const item of units) {
-    if (abs >= item.value) {
-      unit = item.symbol;
-      display = num / item.value;
-      break;
-    }
-  }
-  const absDisplay = Math.abs(display);
-  const integerDigits =
-    absDisplay >= 1 ? Math.floor(Math.log10(absDisplay)) + 1 : 0;
-  const decimals = Math.max(0, 4 - integerDigits);
-  const factor = 10 ** decimals;
-  const truncated = Math.trunc(display * factor) / factor;
-  const text = decimals ? truncated.toFixed(decimals).replace(/\.?0+$/, '') : String(truncated);
-  return `${text}${unit}`;
-}
-
 function formatChargeEquivalentAmount(chargeAmount, precision = 6) {
   const normalized = Number(chargeAmount || 0);
   const chargeRate = getYYCPerUSD();
@@ -103,17 +71,6 @@ function formatChargeEquivalentAmount(chargeAmount, precision = 6) {
   return (normalized / chargeRate)
     .toFixed(precision)
     .replace(/\.?0+$/, '');
-}
-
-export function formatCreditAmount(chargeAmount, compact = false) {
-  const normalized = Number(chargeAmount || 0);
-  if (!Number.isFinite(normalized)) {
-    return `0 ${YYC_DISPLAY_CODE}`;
-  }
-  const display = compact
-    ? formatCompactNumber(normalized)
-    : normalized.toLocaleString();
-  return `${display} ${YYC_DISPLAY_CODE}`;
 }
 
 export function formatDecimalNumber(value, maximumFractionDigits = 8) {
@@ -129,12 +86,7 @@ export function formatDecimalNumber(value, maximumFractionDigits = 8) {
 
 export function formatAmountWithUnit(amount, unit, maximumFractionDigits = 8) {
   const normalizedUnit = (unit || '').toString().trim().toUpperCase();
-  const normalizedAmount = Number(amount);
-  if (normalizedUnit === 'YYC') {
-    return formatCreditAmount(normalizedAmount, false);
-  }
-  const display = formatDecimalNumber(normalizedAmount, maximumFractionDigits);
-  return normalizedUnit ? `${display} ${normalizedUnit}` : display;
+  return formatUnitText(formatDecimalNumber(amount, maximumFractionDigits), normalizedUnit);
 }
 
 // Single source of truth for a fiat PAYMENT amount (the money a user actually paid

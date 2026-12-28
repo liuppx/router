@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { API, showError, timestamp2string } from '../../helpers';
+import { formatUnitText } from '../../helpers/billingUnits.mjs';
 import { formatCreditAmount, YYC_DISPLAY_CODE } from '../../helpers/render';
 import {
   AppDetailSection,
@@ -230,9 +231,7 @@ function renderAmount(value, currency) {
     return '-';
   }
   const suffix = renderText(currency);
-  return suffix === '-'
-    ? formatNumber(value, 8)
-    : `${formatNumber(value, 8)} ${suffix}`;
+  return formatUnitText(formatNumber(value, 8), suffix === '-' ? '' : suffix);
 }
 
 function renderRate(rate, currency) {

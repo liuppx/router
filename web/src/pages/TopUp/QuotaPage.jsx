@@ -11,6 +11,7 @@ import {
   AppSkeleton,
   AppTooltip,
 } from '../../router-ui';
+import { formatCreditAmount } from '../../helpers/render';
 import BalanceGroup, {
   isBalanceGroupPaused,
 } from '../../components/BalanceGroup';
@@ -227,9 +228,7 @@ const QuotaPage = () => {
               {overview.balance.shared_refund_amount > 0 && (
                 <InfoHint label={t('topup.balance_lots.group.shared')}>
                   {t('topup.balance_lots.group.refund_hint', {
-                    amount: `${Number(
-                      overview.balance.shared_refund_amount
-                    ).toLocaleString()} YYC`,
+                    amount: formatCreditAmount(overview.balance.shared_refund_amount),
                   })}
                 </InfoHint>
               )}

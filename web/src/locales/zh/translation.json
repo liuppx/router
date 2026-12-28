@@ -146,7 +146,7 @@
       "remaining": "剩余额度",
       "token_count": "令牌数量",
       "recent_requests": "近 30 天请求",
-      "hint": "剩余额度含账户余额和今日套餐剩余额度。已用额度含套餐预占。",
+      "hint": "Ɏ 表示夜莺币（YYC）。剩余额度含账户余额和今日套餐剩余，已用额度含套餐预占。",
       "count_title": "次数额度",
       "count_total": "总次数",
       "count_used": "已用",

@@ -4796,18 +4796,7 @@ html[data-theme='dark'] .router-workspace-start-state[role='alert'] {
 
 .router-topup-amount-trigger {
     font-variant-numeric: tabular-nums;
-    display: inline-flex;
-    max-width: 100%;
     overflow-wrap: anywhere;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.32rem;
-}
-
-.router-topup-amount-unit {
-    font-size: clamp(11px, 0.72em, 15px);
-    color: var(--router-text-secondary);
-    font-weight: 500;
 }
 
 .router-page-panel {

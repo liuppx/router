@@ -70,8 +70,38 @@ assert.equal(formatCsvPercent(null), '0.00%');
 assert.ok(BILLING_DECIMALS > CSV_DECIMALS, 'in-page currency has more decimals than CSV');
 assert.ok(BILLING_PERCENT_DECIMALS <= CSV_PERCENT_DECIMALS, 'CSV percent at least as wide as in-page');
 
-const { getYYCPerUSD, isFixedBillingCurrency, parseReserveTokens } =
-  await import('../src/helpers/billingUnits.mjs');
+const {
+  formatCreditAmount,
+  formatTopupPlanAmounts,
+  formatUnitText,
+  getYYCPerUSD,
+  isFixedBillingCurrency,
+  parseReserveTokens,
+  YYC_DISPLAY_CODE,
+  YYC_SYMBOL,
+} = await import('../src/helpers/billingUnits.mjs');
+
+assert.equal(YYC_DISPLAY_CODE, 'YYC');
+assert.equal(YYC_SYMBOL, 'Ɏ');
+assert.equal(formatCreditAmount(1250, false, 'zh'), 'Ɏ1,250');
+assert.equal(formatCreditAmount(-1250, false, 'en'), '-Ɏ1,250');
+assert.equal(formatCreditAmount(1250, true, 'zh'), 'Ɏ1,250');
+assert.equal(formatCreditAmount(0), 'Ɏ0');
+assert.equal(formatCreditAmount(-0), 'Ɏ0');
+assert.equal(formatCreditAmount(2699129301, false, 'zh'), 'Ɏ2,699,129,301');
+assert.equal(formatCreditAmount(2699129301, true, 'zh'), 'Ɏ26.99亿');
+assert.equal(formatCreditAmount(-2699129301, true, 'en'), '-Ɏ2.699B');
+assert.equal(formatUnitText('-0.000125', 'YYC'), '-Ɏ0.000125');
+assert.equal(formatUnitText('10.00', 'CNY'), '10.00 CNY');
+assert.equal(formatUnitText('325', '模型词元'), '325 模型词元');
+assert.equal(formatUnitText('42', ''), '42');
+const plan = { amount: 10, amount_currency: 'CNY', quota_amount: 100 };
+assert.equal(formatTopupPlanAmounts({ ...plan, quota_currency: 'YYC' }), '10 CNY / Ɏ100');
+assert.equal(
+  formatTopupPlanAmounts({ ...plan, quota_currency: 'YYC', quota_amount: 1250 }),
+  `10 CNY / Ɏ${(1250).toLocaleString()}`,
+);
+assert.equal(formatTopupPlanAmounts({ ...plan, quota_currency: 'USD' }), '10 CNY / 100 USD');
 
 const storage = (rate) => ({
   getItem: (key) => (key === 'yyc_per_usd' ? rate : '500000'),
