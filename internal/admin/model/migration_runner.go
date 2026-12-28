@@ -2599,6 +2599,13 @@ func mainVersionedMigrations() []versionedMigration {
 				return tx.AutoMigrate(&ProviderModelPriceComponent{})
 			},
 		},
+		{
+			Version:     "202612281510_refresh_openai_gpt6_pricing",
+			Description: "add Standard long-context and prompt-cache pricing components for OpenAI GPT-6 Sol, Terra, and Luna",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "openai")
+			},
+		},
 	}
 }
 
