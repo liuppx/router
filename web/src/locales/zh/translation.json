@@ -114,7 +114,7 @@
       "close": "关闭菜单",
       "language": "切换语言"
     },
-    "onboarding_progress": "入门进度 {done}/{total}",
+    "onboarding_progress": "开始使用进度 {{done}}/{{total}}",
     "theme": {
       "switch_to_dark": "切换到暗黑模式",
       "switch_to_light": "切换到亮色模式"
@@ -2769,58 +2769,31 @@
     "actions": {
       "view_pricing": "购买套餐 / 充值",
       "view_guide": "使用说明",
+      "configure_personal_channel": "配置个人渠道",
       "create_token": "创建令牌",
-      "open_chat": "打开 Chat"
+      "open_chat": "打开聊天"
     },
-    "checklist": {
-      "title": "入门清单",
-      "progress_label": "进度 {done}/{total}",
-      "done_label": "已完成入门",
-      "dismiss": "不再提示",
-      "restore": "重新显示清单",
-      "items": {
-        "token": {
-          "title": "创建令牌",
-          "description": "用于客户端调用模型。",
-          "cta": "去创建"
-        },
-        "quota": {
-          "title": "获取额度",
-          "description": "购买套餐或充值余额。",
-          "cta": "去获取"
-        },
-        "first_call": {
-          "title": "发起首次调用",
-          "description": "按使用说明把 Router 接到应用、终端或 Chat。",
-          "cta": "查看说明"
-        },
-        "email": {
-          "title": "绑定邮箱",
-          "description": "绑定邮箱以接收支付回调、密钥通知与低余额提醒。",
-          "cta": "去绑定"
-        }
+    "progress": {
+      "label": "进度 {{done}}/{{total}}",
+      "aria_label": "开始使用进度 {{done}}/{{total}}",
+      "step_aria_label": "{{step}}，{{status}}",
+      "complete": "已完成",
+      "load_failed": "暂时无法加载进度",
+      "status": {
+        "done": "已完成",
+        "current": "当前步骤",
+        "upcoming": "待开始"
       }
     },
     "steps": {
-      "pricing": {
-        "title": "获取额度",
-        "description": "套餐适合稳定使用，余额适合先试后扩。套餐购买和余额充值统一在订阅页面完成。"
+      "models": {
+        "title": "获取模型"
       },
       "token": {
-        "title": "创建令牌",
-        "description": "将令牌填入应用、脚本或客户端。"
+        "title": "创建令牌"
       },
       "call": {
-        "title": "最后发起调用",
-        "description": "你可以直接进入 Chat Web 使用，也可以按说明把 Router 接到 Terminal 工具或你自己的应用。",
-        "chat": {
-          "title": "Chat Web 应用",
-          "description": "直接进入 Chat 页面开始使用。"
-        },
-        "terminal": {
-          "title": "Terminal 工具",
-          "description": "按使用说明完成接入，选择模型后即可从 Terminal 或客户端发起第一条请求。"
-        }
+        "title": "发起调用"
       }
     }
   },

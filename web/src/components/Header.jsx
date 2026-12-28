@@ -64,9 +64,16 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
     return () => query.removeEventListener('change', update);
   }, []);
   const navigationButtons = useMemo(() => buildWorkspaceMenuGroups(currentWorkspace), [currentWorkspace]);
-  const { doneCount: onboardingDoneCount, total: onboardingTotal } =
-    useOnboardingProgress(personal && Boolean(userState.user));
-  const showOnboardingRing = personal && Boolean(userState.user) && onboardingDoneCount < onboardingTotal;
+  const {
+    progress: onboardingProgress,
+    doneCount: onboardingDoneCount,
+    total: onboardingTotal,
+  } = useOnboardingProgress(personal && Boolean(userState.user));
+  const showOnboardingRing =
+    personal &&
+    Boolean(userState.user) &&
+    Boolean(onboardingProgress) &&
+    onboardingDoneCount < onboardingTotal;
   const switchWorkspace = () => {
     if (!hasAdminAccess) return;
     const next = personal ? 'admin' : 'user';
@@ -524,28 +531,16 @@ const Header = ({ workspace = 'user', hideNavButtons = false }) => {
                       total: onboardingTotal,
                     })}
                   >
-                    <span className='router-header-onboarding-ring-segment is-done' />
-                    <span
-                      className={
-                        onboardingDoneCount >= 2
-                          ? 'router-header-onboarding-ring-segment is-done'
-                          : 'router-header-onboarding-ring-segment'
-                      }
-                    />
-                    <span
-                      className={
-                        onboardingDoneCount >= 3
-                          ? 'router-header-onboarding-ring-segment is-done'
-                          : 'router-header-onboarding-ring-segment'
-                      }
-                    />
-                    <span
-                      className={
-                        onboardingDoneCount >= 4
-                          ? 'router-header-onboarding-ring-segment is-done'
-                          : 'router-header-onboarding-ring-segment'
-                      }
-                    />
+                    {Array.from({ length: onboardingTotal }, (_, index) => (
+                      <span
+                        key={index}
+                        className={
+                          onboardingDoneCount > index
+                            ? 'router-header-onboarding-ring-segment is-done'
+                            : 'router-header-onboarding-ring-segment'
+                        }
+                      />
+                    ))}
                   </span>
                 ) : null}
               </AppMenuDropdown>

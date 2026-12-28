@@ -151,7 +151,8 @@ function UserWorkspaceEntryRedirect() {
     const resolveTargetPath = async () => {
       try {
         const response = await API.get(
-          '/api/v1/public/user/onboarding/progress'
+          '/api/v1/public/user/onboarding/progress',
+          { skipErrorHandler: true }
         );
         const data = response?.data?.success
           ? response?.data?.data || null
@@ -167,9 +168,8 @@ function UserWorkspaceEntryRedirect() {
         if (!active) {
           return;
         }
-        // 网络/服务抖动时静默降级到主页,避免把登录用户红条 + 踢到新手页。
-        // 401 由 api.jsx/showError 的统一分支自行处理跳转,这里不重复弹。
-        setTargetPath('/workspace/topup?tab=quota');
+        // 进度不可用时交给开始使用页展示可重试状态。
+        setTargetPath('/workspace/start');
       }
     };
 
