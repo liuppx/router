@@ -5,18 +5,21 @@ const (
 )
 
 type ProviderModelPriceComponent struct {
-	Provider    string  `json:"provider" gorm:"primaryKey;type:varchar(64)"`
-	Model       string  `json:"model" gorm:"primaryKey;type:varchar(255)"`
-	Component   string  `json:"component" gorm:"primaryKey;type:varchar(64)"`
-	Condition   string  `json:"condition" gorm:"primaryKey;type:varchar(255);default:''"`
-	InputPrice  float64 `json:"input_price" gorm:"type:double precision;default:0"`
-	OutputPrice float64 `json:"output_price" gorm:"type:double precision;default:0"`
-	PriceUnit   string  `json:"price_unit" gorm:"type:varchar(64);default:'per_1m_tokens'"`
-	Currency    string  `json:"currency" gorm:"type:varchar(16);default:'USD'"`
-	Source      string  `json:"source" gorm:"type:varchar(32);default:'manual'"`
-	SourceURL   string  `json:"source_url" gorm:"type:text;default:''"`
-	SortOrder   int     `json:"sort_order" gorm:"type:int;default:0"`
-	UpdatedAt   int64   `json:"updated_at" gorm:"bigint"`
+	Provider        string  `json:"provider" gorm:"primaryKey;type:varchar(64)"`
+	Model           string  `json:"model" gorm:"primaryKey;type:varchar(255)"`
+	Component       string  `json:"component" gorm:"primaryKey;type:varchar(64)"`
+	Condition       string  `json:"condition" gorm:"primaryKey;type:varchar(255);default:''"`
+	InputPrice      float64 `json:"input_price" gorm:"type:double precision;default:0"`
+	OutputPrice     float64 `json:"output_price" gorm:"type:double precision;default:0"`
+	PriceUnit       string  `json:"price_unit" gorm:"type:varchar(64);default:'per_1m_tokens'"`
+	Currency        string  `json:"currency" gorm:"type:varchar(16);default:'USD'"`
+	Source          string  `json:"source" gorm:"type:varchar(32);default:'manual'"`
+	SourceURL       string  `json:"source_url" gorm:"type:text;default:''"`
+	PriceWindowJSON string  `json:"-" gorm:"column:price_window_json;type:text;not null;default:''"`
+	EffectiveFrom   string  `json:"effective_from,omitempty" gorm:"type:varchar(10);not null;default:''"`
+	EffectiveUntil  string  `json:"effective_until,omitempty" gorm:"type:varchar(10);not null;default:''"`
+	SortOrder       int     `json:"sort_order" gorm:"type:int;default:0"`
+	UpdatedAt       int64   `json:"updated_at" gorm:"bigint"`
 }
 
 func (ProviderModelPriceComponent) TableName() string {

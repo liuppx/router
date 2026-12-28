@@ -32,6 +32,58 @@ func TestNewPriceUnitsRejectLegacyNestedPrices(t *testing.T) {
 	}
 }
 
+func TestProviderPriceWindowIsAcceptedOnlyForProviderCatalog(t *testing.T) {
+	component := model.ProviderModelPriceComponentDetail{
+		Component: model.ProviderModelPriceComponentText,
+		Condition: "region=us-east;time_window=peak",
+		PriceWindow: &model.ProviderPriceWindow{
+			TimeZone: "America/New_York",
+			Start:    "16:00",
+			End:      "20:00",
+		},
+		EffectiveFrom: "2026-12-01",
+	}
+	if err := validateNewProviderPrices([]model.ProviderModelDetail{{Model: "gpt-6.3", PriceComponents: []model.ProviderModelPriceComponentDetail{component}}}); err != nil {
+		t.Fatalf("provider price window validation failed: %v", err)
+	}
+	if err := validateNewChannelPrices([]model.ChannelModel{{Model: "gpt-6.3", PriceComponents: []model.ProviderModelPriceComponentDetail{component}}}); err == nil || !strings.Contains(err.Error(), "供应商地区、时段") {
+		t.Fatalf("channel accepted provider price window, error=%v", err)
+	}
+	component.PriceWindow.TimeZone = "Not/AZone"
+	if err := validateNewProviderPrices([]model.ProviderModelDetail{{Model: "gpt-6.3", PriceComponents: []model.ProviderModelPriceComponentDetail{component}}}); err == nil || !strings.Contains(err.Error(), "IANA") {
+		t.Fatalf("provider accepted invalid timezone, error=%v", err)
+	}
+}
+
+func TestProviderPriceConditionsRejectConflictingMetadata(t *testing.T) {
+	rows := []model.ProviderModelDetail{{
+		Model: "gpt-6.3",
+		PriceComponents: []model.ProviderModelPriceComponentDetail{
+			{
+				Component: model.ProviderModelPriceComponentText,
+				Condition: "region=us-east;time_window=peak",
+				PriceWindow: &model.ProviderPriceWindow{
+					TimeZone: "America/New_York",
+					Start:    "16:00",
+					End:      "20:00",
+				},
+			},
+			{
+				Component: model.ProviderModelPriceComponentText,
+				Condition: "region=us-east;time_window=peak",
+				PriceWindow: &model.ProviderPriceWindow{
+					TimeZone: "America/Los_Angeles",
+					Start:    "16:00",
+					End:      "20:00",
+				},
+			},
+		},
+	}}
+	if err := validateNewProviderPrices(rows); err == nil || !strings.Contains(err.Error(), "conflicting") {
+		t.Fatalf("conflicting provider time-window metadata error=%v", err)
+	}
+}
+
 func TestChannelWriteAPIsRejectLegacyPricesBeforeDatabaseAccess(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, nested := range []bool{false, true} {

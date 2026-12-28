@@ -486,8 +486,27 @@ const createEmptyPriceComponent = (component = '') => ({
   currency: 'USD',
   source: 'manual',
   source_url: '',
+  price_window: null,
   updated_at: 0,
 });
+
+const normalizePriceWindow = (value) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const timeZone =
+    typeof value.time_zone === 'string' ? value.time_zone.trim() : '';
+  const start = typeof value.start === 'string' ? value.start.trim() : '';
+  const end = typeof value.end === 'string' ? value.end.trim() : '';
+  const daysOfWeek = Array.isArray(value.days_of_week)
+    ? [...new Set(value.days_of_week.map((day) => `${day}`.trim().toLowerCase()).filter(Boolean))]
+    : [];
+  if (!timeZone && !start && !end && daysOfWeek.length === 0) return null;
+  return {
+    time_zone: timeZone,
+    start,
+    end,
+    days_of_week: daysOfWeek,
+  };
+};
 
 const normalizePriceComponents = (components) => {
   if (!Array.isArray(components)) return [];
@@ -528,6 +547,11 @@ const normalizePriceComponents = (components) => {
       currency,
       source,
       source_url: sourceUrl,
+      price_window: normalizePriceWindow(item.price_window),
+      effective_from:
+        typeof item.effective_from === 'string' ? item.effective_from.trim() : '',
+      effective_until:
+        typeof item.effective_until === 'string' ? item.effective_until.trim() : '',
       sort_order: Number.isFinite(sortOrder) ? sortOrder : 0,
       updated_at: Number.isInteger(updatedAt) && updatedAt > 0 ? updatedAt : 0,
     });
@@ -805,10 +829,8 @@ const parseConditionString = (condition) => {
     const index = pair.indexOf('=');
     if (index <= 0) return;
     const key = pair.slice(0, index).trim().toLowerCase();
-    const value = pair
-      .slice(index + 1)
-      .trim()
-      .toLowerCase();
+    const rawValue = pair.slice(index + 1).trim();
+    const value = key === 'region' ? rawValue : rawValue.toLowerCase();
     if (!key) return;
     result[key] = value;
   });
@@ -820,10 +842,10 @@ const buildConditionString = (attrs, orderedKeys) => {
   return orderedKeys
     .map((key) => {
       const normalizedKey = (key || '').toString().trim().toLowerCase();
-      const value = (attrs[normalizedKey] || '')
+      const rawValue = (attrs[normalizedKey] || '')
         .toString()
-        .trim()
-        .toLowerCase();
+        .trim();
+      const value = normalizedKey === 'region' ? rawValue : rawValue.toLowerCase();
       if (!normalizedKey || !value) return '';
       return `${normalizedKey}=${value}`;
     })

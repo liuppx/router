@@ -57,16 +57,19 @@ const (
 )
 
 type ProviderModelPriceComponentDetail struct {
-	Component   string  `json:"component"`
-	Condition   string  `json:"condition,omitempty"`
-	InputPrice  float64 `json:"input_price,omitempty"`
-	OutputPrice float64 `json:"output_price,omitempty"`
-	PriceUnit   string  `json:"price_unit,omitempty"`
-	Currency    string  `json:"currency,omitempty"`
-	Source      string  `json:"source,omitempty"`
-	SourceURL   string  `json:"source_url,omitempty"`
-	SortOrder   int     `json:"sort_order,omitempty"`
-	UpdatedAt   int64   `json:"updated_at,omitempty"`
+	Component      string               `json:"component"`
+	Condition      string               `json:"condition,omitempty"`
+	PriceWindow    *ProviderPriceWindow `json:"price_window,omitempty"`
+	EffectiveFrom  string               `json:"effective_from,omitempty"`
+	EffectiveUntil string               `json:"effective_until,omitempty"`
+	InputPrice     float64              `json:"input_price,omitempty"`
+	OutputPrice    float64              `json:"output_price,omitempty"`
+	PriceUnit      string               `json:"price_unit,omitempty"`
+	Currency       string               `json:"currency,omitempty"`
+	Source         string               `json:"source,omitempty"`
+	SourceURL      string               `json:"source_url,omitempty"`
+	SortOrder      int                  `json:"sort_order,omitempty"`
+	UpdatedAt      int64                `json:"updated_at,omitempty"`
 }
 
 func ProviderModelTagsContain(tags []string, target string) bool {
@@ -357,16 +360,19 @@ func NormalizeProviderModelPriceComponents(details []ProviderModelPriceComponent
 			source = "manual"
 		}
 		entry := ProviderModelPriceComponentDetail{
-			Component:   component,
-			Condition:   condition,
-			InputPrice:  maxProviderPrice(detail.InputPrice),
-			OutputPrice: maxProviderPrice(detail.OutputPrice),
-			PriceUnit:   priceUnit,
-			Currency:    currency,
-			Source:      source,
-			SourceURL:   strings.TrimSpace(detail.SourceURL),
-			SortOrder:   detail.SortOrder,
-			UpdatedAt:   detail.UpdatedAt,
+			Component:      component,
+			Condition:      condition,
+			PriceWindow:    NormalizeProviderPriceWindow(detail.PriceWindow),
+			EffectiveFrom:  strings.TrimSpace(detail.EffectiveFrom),
+			EffectiveUntil: strings.TrimSpace(detail.EffectiveUntil),
+			InputPrice:     maxProviderPrice(detail.InputPrice),
+			OutputPrice:    maxProviderPrice(detail.OutputPrice),
+			PriceUnit:      priceUnit,
+			Currency:       currency,
+			Source:         source,
+			SourceURL:      strings.TrimSpace(detail.SourceURL),
+			SortOrder:      detail.SortOrder,
+			UpdatedAt:      detail.UpdatedAt,
 		}
 		key := component + "\x00" + condition
 		if idx, ok := index[key]; ok {
@@ -386,6 +392,15 @@ func NormalizeProviderModelPriceComponents(details []ProviderModelPriceComponent
 			}
 			if existing.Currency == "" {
 				existing.Currency = entry.Currency
+			}
+			if existing.PriceWindow == nil && entry.PriceWindow != nil {
+				existing.PriceWindow = entry.PriceWindow
+			}
+			if existing.EffectiveFrom == "" {
+				existing.EffectiveFrom = entry.EffectiveFrom
+			}
+			if existing.EffectiveUntil == "" {
+				existing.EffectiveUntil = entry.EffectiveUntil
 			}
 			existing.Source = entry.Source
 			if existing.SourceURL == "" {

@@ -95,11 +95,17 @@ func LoadProviderMigrationSeeds(now int64) ([]ProviderSeed, error) {
 	seeds := mergeProviderMigrationSeedSets(snapshotSeeds, expansionSeeds, refreshSeeds, correctionSeeds, latestRefreshSeeds, currentRefreshSeeds, googleRefreshSeeds, deepSeekRefreshSeeds, openAIRefreshSeeds, miniMaxRefreshSeeds, currentProviderRefreshSeeds, latestProviderRefreshSeeds)
 	normalized := make([]ProviderSeed, 0, len(seeds))
 	for _, seed := range seeds {
+		if err := ValidateProviderModelPriceComponents(seed.ModelDetails); err != nil {
+			return nil, fmt.Errorf("provider %s: %w", seed.Provider, err)
+		}
 		seed.ModelDetails = normalizeProviderMigrationSeedModelDetails(
 			seed.Provider,
 			resetProviderMigrationDetailTimestamps(seed.ModelDetails),
 			now,
 		)
+		if err := ValidateProviderModelPriceComponents(seed.ModelDetails); err != nil {
+			return nil, fmt.Errorf("provider %s: %w", seed.Provider, err)
+		}
 		normalized = append(normalized, seed)
 	}
 	return normalized, nil

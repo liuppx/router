@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"strings"
 
 	commonutils "github.com/yeying-community/router/common/utils"
@@ -132,18 +133,25 @@ func LoadProviderModelDetailsMapForProviders(db *gorm.DB, providers []string) (m
 		if !ok {
 			continue
 		}
+		priceWindow, err := ParseProviderPriceWindow(row.PriceWindowJSON)
+		if err != nil {
+			return nil, fmt.Errorf("provider %s model %s price component %s condition %q: %w", provider, modelName, row.Component, row.Condition, err)
+		}
 		detail := result[provider][index]
 		detail.PriceComponents = append(detail.PriceComponents, ProviderModelPriceComponentDetail{
-			Component:   strings.TrimSpace(strings.ToLower(row.Component)),
-			Condition:   strings.TrimSpace(row.Condition),
-			InputPrice:  row.InputPrice,
-			OutputPrice: row.OutputPrice,
-			PriceUnit:   strings.TrimSpace(strings.ToLower(row.PriceUnit)),
-			Currency:    strings.TrimSpace(strings.ToUpper(row.Currency)),
-			Source:      strings.TrimSpace(strings.ToLower(row.Source)),
-			SourceURL:   strings.TrimSpace(row.SourceURL),
-			SortOrder:   row.SortOrder,
-			UpdatedAt:   row.UpdatedAt,
+			Component:      strings.TrimSpace(strings.ToLower(row.Component)),
+			Condition:      strings.TrimSpace(row.Condition),
+			PriceWindow:    priceWindow,
+			EffectiveFrom:  strings.TrimSpace(row.EffectiveFrom),
+			EffectiveUntil: strings.TrimSpace(row.EffectiveUntil),
+			InputPrice:     row.InputPrice,
+			OutputPrice:    row.OutputPrice,
+			PriceUnit:      strings.TrimSpace(strings.ToLower(row.PriceUnit)),
+			Currency:       strings.TrimSpace(strings.ToUpper(row.Currency)),
+			Source:         strings.TrimSpace(strings.ToLower(row.Source)),
+			SourceURL:      strings.TrimSpace(row.SourceURL),
+			SortOrder:      row.SortOrder,
+			UpdatedAt:      row.UpdatedAt,
 		})
 		result[provider][index] = detail
 	}
@@ -205,23 +213,27 @@ func BuildProviderModelStoreRows(provider string, details []ProviderModelDetail,
 		})
 		for _, component := range NormalizeProviderModelPriceComponents(detail.PriceComponents) {
 			component.InputPrice, component.OutputPrice, component.PriceUnit = NormalizeTokenPrices(component.InputPrice, component.OutputPrice, component.PriceUnit)
+			priceWindowJSON, _ := MarshalProviderPriceWindow(component.PriceWindow)
 			componentUpdatedAt := component.UpdatedAt
 			if componentUpdatedAt == 0 {
 				componentUpdatedAt = updatedAt
 			}
 			componentRows = append(componentRows, ProviderModelPriceComponent{
-				Provider:    normalizedProvider,
-				Model:       detail.Model,
-				Component:   component.Component,
-				Condition:   component.Condition,
-				InputPrice:  component.InputPrice,
-				OutputPrice: component.OutputPrice,
-				PriceUnit:   component.PriceUnit,
-				Currency:    component.Currency,
-				Source:      component.Source,
-				SourceURL:   component.SourceURL,
-				SortOrder:   component.SortOrder,
-				UpdatedAt:   componentUpdatedAt,
+				Provider:        normalizedProvider,
+				Model:           detail.Model,
+				Component:       component.Component,
+				Condition:       component.Condition,
+				InputPrice:      component.InputPrice,
+				OutputPrice:     component.OutputPrice,
+				PriceUnit:       component.PriceUnit,
+				Currency:        component.Currency,
+				Source:          component.Source,
+				SourceURL:       component.SourceURL,
+				PriceWindowJSON: priceWindowJSON,
+				EffectiveFrom:   component.EffectiveFrom,
+				EffectiveUntil:  component.EffectiveUntil,
+				SortOrder:       component.SortOrder,
+				UpdatedAt:       componentUpdatedAt,
 			})
 		}
 	}

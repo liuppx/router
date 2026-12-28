@@ -2592,6 +2592,13 @@ func mainVersionedMigrations() []versionedMigration {
 				return upsertProviderMigrationProvidersWithDB(tx, "baidu", "volcengine")
 			},
 		},
+		{
+			Version:     "202612281200_provider_price_time_windows",
+			Description: "store provider regional and recurring price windows",
+			Up: func(tx *gorm.DB) error {
+				return tx.AutoMigrate(&ProviderModelPriceComponent{})
+			},
+		},
 	}
 }
 

@@ -19,6 +19,21 @@ func validateNewPriceComponents(rows []model.ProviderModelPriceComponentDetail) 
 		if err := validateNewPriceUnit(row.PriceUnit); err != nil {
 			return err
 		}
+		if err := model.ValidateProviderPriceComponent(row); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateNewChannelPriceComponents(rows []model.ProviderModelPriceComponentDetail) error {
+	for _, row := range rows {
+		if row.PriceWindow != nil || strings.TrimSpace(row.EffectiveFrom) != "" || strings.TrimSpace(row.EffectiveUntil) != "" {
+			return fmt.Errorf("渠道价格不能设置供应商地区、时段或有效日期")
+		}
+		if err := validateNewPriceUnit(row.PriceUnit); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -32,7 +47,7 @@ func validateNewProviderPrices(rows []model.ProviderModelDetail) error {
 			return err
 		}
 	}
-	return nil
+	return model.ValidateProviderModelPriceComponents(rows)
 }
 
 func validateNewChannelPrices(rows []model.ChannelModel) error {
@@ -40,7 +55,7 @@ func validateNewChannelPrices(rows []model.ChannelModel) error {
 		if err := validateNewPriceUnit(row.PriceUnit); err != nil {
 			return err
 		}
-		if err := validateNewPriceComponents(row.PriceComponents); err != nil {
+		if err := validateNewChannelPriceComponents(row.PriceComponents); err != nil {
 			return err
 		}
 	}

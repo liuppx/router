@@ -826,6 +826,8 @@
       "price_component_table": {
         "component": "计费项",
         "condition": "条件",
+        "region": "地区",
+        "time_window": "价格时段",
         "input_price": "输入价格",
         "output_price": "输出价格",
         "price_unit": "计价单位",
@@ -838,6 +840,27 @@
           "endpoint": "端点模板",
           "quality": "质量模板",
           "size": "尺寸模板",
+          "region_window": "地区和时段",
+          "region": "供应商地区",
+          "time_window": "价格时段",
+          "peak": "高峰",
+          "off_peak": "低谷",
+          "time_zone": "IANA 时区",
+          "start": "本地开始时间",
+          "end": "本地结束时间",
+          "effective_from": "生效日期",
+          "effective_until": "失效日期",
+          "days_label": "星期",
+          "days_all": "每天",
+          "days": {
+            "mon": "周一",
+            "tue": "周二",
+            "wed": "周三",
+            "thu": "周四",
+            "fri": "周五",
+            "sat": "周六",
+            "sun": "周日"
+          },
           "no_condition": "当前计费项暂不需要条件模板"
         }
       },

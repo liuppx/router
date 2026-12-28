@@ -826,6 +826,8 @@
       "price_component_table": {
         "component": "Component",
         "condition": "Condition",
+        "region": "Region",
+        "time_window": "Price Period",
         "input_price": "Input Price",
         "output_price": "Output Price",
         "price_unit": "Price Unit",
@@ -838,6 +840,27 @@
           "endpoint": "Endpoint Template",
           "quality": "Quality Template",
           "size": "Size Template",
+          "region_window": "Region and time window",
+          "region": "Provider region",
+          "time_window": "Price period",
+          "peak": "Peak",
+          "off_peak": "Off-peak",
+          "time_zone": "IANA time zone",
+          "start": "Local start",
+          "end": "Local end",
+          "effective_from": "Effective from",
+          "effective_until": "Effective until",
+          "days_label": "Days",
+          "days_all": "Every day",
+          "days": {
+            "mon": "Monday",
+            "tue": "Tuesday",
+            "wed": "Wednesday",
+            "thu": "Thursday",
+            "fri": "Friday",
+            "sat": "Saturday",
+            "sun": "Sunday"
+          },
           "no_condition": "This component does not need a condition template yet"
         }
       },
