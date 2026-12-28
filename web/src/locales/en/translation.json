@@ -114,7 +114,7 @@
       "close": "Close menu",
       "language": "Change language"
     },
-    "onboarding_progress": "Onboarding progress {done}/{total}",
+    "onboarding_progress": "Getting started progress {{done}}/{{total}}",
     "theme": {
       "switch_to_dark": "Switch to dark mode",
       "switch_to_light": "Switch to light mode"
@@ -826,6 +826,8 @@
       "price_component_table": {
         "component": "Component",
         "condition": "Condition",
+        "region": "Region",
+        "time_window": "Price Period",
         "input_price": "Input Price",
         "output_price": "Output Price",
         "price_unit": "Price Unit",
@@ -838,6 +840,27 @@
           "endpoint": "Endpoint Template",
           "quality": "Quality Template",
           "size": "Size Template",
+          "region_window": "Region and time window",
+          "region": "Provider region",
+          "time_window": "Price period",
+          "peak": "Peak",
+          "off_peak": "Off-peak",
+          "time_zone": "IANA time zone",
+          "start": "Local start",
+          "end": "Local end",
+          "effective_from": "Effective from",
+          "effective_until": "Effective until",
+          "days_label": "Days",
+          "days_all": "Every day",
+          "days": {
+            "mon": "Monday",
+            "tue": "Tuesday",
+            "wed": "Wednesday",
+            "thu": "Thursday",
+            "fri": "Friday",
+            "sat": "Saturday",
+            "sun": "Sunday"
+          },
           "no_condition": "This component does not need a condition template yet"
         }
       },
@@ -2769,58 +2792,31 @@
     "actions": {
       "view_pricing": "Buy a package / Add balance",
       "view_guide": "Usage guide",
+      "configure_personal_channel": "Set up a personal channel",
       "create_token": "Create API Token",
       "open_chat": "Open Chat"
     },
-    "checklist": {
-      "title": "Onboarding checklist",
-      "progress_label": "Progress {done}/{total}",
-      "done_label": "Onboarding complete",
-      "dismiss": "Don't show again",
-      "restore": "Show the checklist again",
-      "items": {
-        "token": {
-          "title": "Create API Token",
-          "description": "Connect a client to Router.",
-          "cta": "Create"
-        },
-        "quota": {
-          "title": "Get quota",
-          "description": "Buy a package or add credits.",
-          "cta": "Get quota"
-        },
-        "first_call": {
-          "title": "Send your first request",
-          "description": "Connect Router to your app, terminal, or Chat via the usage guide.",
-          "cta": "View guide"
-        },
-        "email": {
-          "title": "Bind your email",
-          "description": "Bind your email for payment receipts, key notices, and low-balance alerts.",
-          "cta": "Bind"
-        }
+    "progress": {
+      "label": "Progress {{done}}/{{total}}",
+      "aria_label": "Getting started progress {{done}}/{{total}}",
+      "step_aria_label": "{{step}}, {{status}}",
+      "complete": "Complete",
+      "load_failed": "Progress is temporarily unavailable",
+      "status": {
+        "done": "Complete",
+        "current": "Current step",
+        "upcoming": "Not started"
       }
     },
     "steps": {
-      "pricing": {
-        "title": "Get quota",
-        "description": "Packages fit stable usage, while balance fits trial-first usage. Package purchases and balance top-ups happen on the Subscriptions page."
+      "models": {
+        "title": "Get model access"
       },
       "token": {
-        "title": "Create API Token",
-        "description": "Use an API Token in your app, script or client."
+        "title": "Create API Token"
       },
       "call": {
-        "title": "Send the first request",
-        "description": "You can either enter the Chat Web app directly or connect Router to a terminal tool or your own client by following the guide.",
-        "chat": {
-          "title": "Chat Web App",
-          "description": "Open the Chat page and start using it directly."
-        },
-        "terminal": {
-          "title": "Terminal Tool",
-          "description": "Follow the usage guide, choose a model, and send the first request from a terminal tool or client."
-        }
+        "title": "Make a request"
       }
     }
   },

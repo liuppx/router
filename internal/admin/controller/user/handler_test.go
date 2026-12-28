@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,11 +10,81 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
+	"github.com/yeying-community/router/common/ctxkey"
 	"github.com/yeying-community/router/common/helper"
 	"github.com/yeying-community/router/internal/admin/model"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
+
+func TestGetCurrentUserOnboardingProgressUsesAvailableModels(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&model.Token{}, &model.Log{}); err != nil {
+		t.Fatalf("AutoMigrate: %v", err)
+	}
+	if err := db.Create(&model.Token{Id: "token-1", UserId: "user-1", Key: "key-1", Name: "test"}).Error; err != nil {
+		t.Fatalf("create token: %v", err)
+	}
+	if err := db.Create(&model.Log{Id: "failure-1", UserId: "user-1", Type: model.LogTypeRelayFailure}).Error; err != nil {
+		t.Fatalf("create failed request log: %v", err)
+	}
+
+	previousDB := model.DB
+	previousBuildAvailableModels := buildUserOnboardingAvailableModelsFn
+	model.DB = db
+	buildUserOnboardingAvailableModelsFn = func(context.Context, string) (bool, error) {
+		return true, nil
+	}
+	t.Cleanup(func() {
+		model.DB = previousDB
+		buildUserOnboardingAvailableModelsFn = previousBuildAvailableModels
+	})
+
+	recorder := httptest.NewRecorder()
+	context, _ := gin.CreateTestContext(recorder)
+	context.Request = httptest.NewRequest(http.MethodGet, "/api/v1/public/user/onboarding/progress", nil)
+	context.Set(ctxkey.Id, "user-1")
+	GetCurrentUserOnboardingProgress(context)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200", recorder.Code)
+	}
+	var response struct {
+		Success bool `json:"success"`
+		Data    struct {
+			HasAvailableModels bool `json:"has_available_models"`
+			HasToken           bool `json:"has_token"`
+			HasAPICall         bool `json:"has_api_call"`
+			LegacyQuota        bool `json:"has_balance_or_package"`
+			LegacyEmail        bool `json:"email_bound"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if !response.Success || !response.Data.HasAvailableModels || !response.Data.HasToken || response.Data.HasAPICall {
+		t.Fatalf("onboarding progress = %+v, want available models and token without a successful call", response)
+	}
+	if response.Data.LegacyQuota || response.Data.LegacyEmail {
+		t.Fatalf("legacy onboarding fields remain in response: %+v", response.Data)
+	}
+	if err := db.Create(&model.Log{Id: "success-1", UserId: "user-1", Type: model.LogTypeConsume}).Error; err != nil {
+		t.Fatalf("create successful request log: %v", err)
+	}
+	updatedRecorder := httptest.NewRecorder()
+	updatedContext, _ := gin.CreateTestContext(updatedRecorder)
+	updatedContext.Request = httptest.NewRequest(http.MethodGet, "/api/v1/public/user/onboarding/progress", nil)
+	updatedContext.Set(ctxkey.Id, "user-1")
+	GetCurrentUserOnboardingProgress(updatedContext)
+	if err := json.Unmarshal(updatedRecorder.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode updated response: %v", err)
+	}
+	if !response.Data.HasAPICall {
+		t.Fatalf("has_api_call=%t after a successful request, want true", response.Data.HasAPICall)
+	}
+}
 
 func newTopupBalanceLotQueryContext(rawQuery string) *gin.Context {
 	gin.SetMode(gin.TestMode)

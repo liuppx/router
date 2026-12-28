@@ -4407,195 +4407,163 @@ html[data-theme='dark'] .router-provider-brand-monogram {
     gap: 16px;
 }
 
-.router-workspace-start-checklist {
+.router-workspace-start-panel .router-ui-section-body {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
 }
 
-.router-workspace-start-checklist-header {
+.router-workspace-start-progress-header {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
+    align-items: center;
     gap: 12px;
-}
-
-.router-workspace-start-checklist-title {
-    color: #111827;
-    font-size: 15px;
-    font-weight: 600;
-}
-
-.router-workspace-start-checklist-progress {
     color: #4b5563;
     font-size: 13px;
 }
 
-.router-workspace-start-checklist-done {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: #047857;
-    font-size: 13px;
+.router-workspace-start-progress-track {
+    height: 5px;
+    flex: 1;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e5e7eb;
 }
 
-.router-workspace-start-checklist-list {
+.router-workspace-start-progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #2563eb;
+    transition: width 180ms ease;
+}
+
+.router-workspace-start-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
 }
 
-.router-workspace-start-checklist-item {
+.router-workspace-start-step {
     display: grid;
-    grid-template-columns: 24px 1fr auto;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
-    padding: 10px 12px;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
-    background: transparent;
+    min-height: 48px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    color: #64748b;
 }
 
-.router-workspace-start-checklist-item.is-done {
-    border-color: rgba(5, 150, 105, 0.4);
-    background: rgba(5, 150, 105, 0.04);
+.router-workspace-start-step.is-current {
+    background: #f8fafc;
+    color: #111827;
 }
 
-.router-workspace-start-checklist-status {
-    color: #6b7280;
-    font-size: 16px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.router-workspace-start-checklist-item.is-done .router-workspace-start-checklist-status {
+.router-workspace-start-step.is-done {
     color: #047857;
 }
 
-.router-workspace-start-checklist-body {
-    min-width: 0;
+.router-workspace-start-step-status {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #cbd5e1;
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 600;
 }
 
-.router-workspace-start-checklist-item-title {
-    color: #111827;
+.router-workspace-start-step.is-done .router-workspace-start-step-status {
+    border-color: transparent;
+    background: rgba(5, 150, 105, 0.1);
+}
+
+.router-workspace-start-step-title {
+    min-width: 0;
     font-size: 14px;
     font-weight: 600;
 }
 
-.router-workspace-start-checklist-item-description {
-    color: #4b5563;
-    font-size: 13px;
-    line-height: 1.55;
-    margin-top: 2px;
-}
-
-.router-workspace-start-checklist-footer {
+.router-workspace-start-step-actions,
+.router-workspace-start-complete-actions,
+.router-workspace-start-actions {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
-html[data-theme='dark'] .router-workspace-start-checklist-item {
-    border-color: rgba(148, 163, 184, 0.24);
+.router-workspace-start-state {
+    display: flex;
+    min-height: 48px;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #64748b;
 }
 
-html[data-theme='dark'] .router-workspace-start-checklist-item.is-done {
-    border-color: rgba(5, 150, 105, 0.6);
-    background: rgba(5, 150, 105, 0.12);
+.router-workspace-start-state[role='alert'] {
+    color: #b45309;
 }
 
-html[data-theme='dark'] .router-workspace-start-checklist-item-title {
+html[data-theme='dark'] .router-workspace-start-progress-header {
+    color: #94a3b8;
+}
+
+html[data-theme='dark'] .router-workspace-start-progress-track {
+    background: rgba(148, 163, 184, 0.22);
+}
+
+html[data-theme='dark'] .router-workspace-start-step {
+    color: #94a3b8;
+}
+
+html[data-theme='dark'] .router-workspace-start-step.is-current {
+    background: rgba(148, 163, 184, 0.1);
     color: #e5e7eb;
 }
 
-html[data-theme='dark'] .router-workspace-start-checklist-item-description {
+html[data-theme='dark'] .router-workspace-start-step.is-done {
+    color: #6ee7b7;
+}
+
+html[data-theme='dark'] .router-workspace-start-step-status {
+    border-color: rgba(148, 163, 184, 0.45);
+}
+
+html[data-theme='dark'] .router-workspace-start-step.is-done .router-workspace-start-step-status {
+    background: rgba(16, 185, 129, 0.18);
+}
+
+html[data-theme='dark'] .router-workspace-start-state {
     color: #94a3b8;
 }
 
-html[data-theme='dark'] .router-workspace-start-checklist-title {
-    color: #e5e7eb;
-}
-
-html[data-theme='dark'] .router-workspace-start-checklist-progress {
-    color: #94a3b8;
-}
-
-html[data-theme='dark'] .router-workspace-start-checklist-status {
-    color: #94a3b8;
+html[data-theme='dark'] .router-workspace-start-state[role='alert'] {
+    color: #fbbf24;
 }
 
 @media (max-width: 640px) {
-    .router-workspace-start-checklist-item {
-        grid-template-columns: 24px 1fr;
+    .router-workspace-start-step {
+        grid-template-columns: 28px minmax(0, 1fr);
+        gap: 8px 10px;
+        padding: 10px 4px;
     }
-    .router-workspace-start-checklist-item .router-inline-button {
-        grid-column: 1 / -1;
-        justify-self: start;
+
+    .router-workspace-start-step-actions {
+        grid-column: 2;
+        justify-content: flex-start;
     }
-}
 
-.router-workspace-start-grid {
-    display: grid;
-    gap: 12px;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.router-workspace-start-card {
-    height: 100%;
-}
-
-.router-workspace-start-card-index {
-    width: 28px;
-    height: 28px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 999px;
-    background: #e5e7eb;
-    color: #334155;
-    font-size: 12px;
-    font-weight: 700;
-}
-
-.router-workspace-start-card-title {
-    margin-top: 12px;
-    color: #111827;
-    font-size: 15px;
-    font-weight: 600;
-}
-
-.router-workspace-start-card-body {
-    margin-top: 8px;
-    margin-bottom: 14px;
-    color: #4b5563;
-    line-height: 1.65;
-    min-height: 68px;
-}
-
-.router-workspace-start-option-list {
-    display: grid;
-    gap: 12px;
-}
-
-.router-workspace-start-option-item {
-    display: grid;
-    gap: 8px;
-    padding-top: 12px;
-    border-top: 1px solid #e5e7eb;
-}
-
-.router-workspace-start-option-title {
-    color: #111827;
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.router-workspace-start-option-description {
-    color: #4b5563;
-    line-height: 1.6;
+    .router-workspace-start-actions {
+        justify-content: flex-start;
+    }
 }
 
 .router-service-pricing-page {
@@ -7068,10 +7036,6 @@ html[data-theme='dark'] .router-ui-modal .ant-modal-close {
 @media screen and (max-width: 768px) {
   :root {
     --router-shell-horizontal-padding: 12px;
-  }
-
-  .router-workspace-start-grid {
-    grid-template-columns: 1fr;
   }
 
   body.header-fixed-active {

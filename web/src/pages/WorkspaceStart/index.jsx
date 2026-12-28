@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -9,55 +9,74 @@ import {
 } from '../../router-ui';
 import useOnboardingProgress from '../../hooks/useOnboardingProgress';
 
-const DISMISSED_KEY = 'onboarding_dismissed';
-const CHECKLIST_ITEMS = [
-  { key: 'token', path: '/workspace/token/add' },
-  { key: 'quota', path: '/workspace/service/pricing' },
-  { key: 'first_call', path: '/workspace/service/cli-guide' },
-  { key: 'email', path: '/workspace/setting' },
-];
-
 const WorkspaceStart = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const chatLink = String(localStorage.getItem('chat_link') || '').trim();
+  const { progress, loading, error, retry, steps, doneCount, total } =
+    useOnboardingProgress();
 
-  const [dismissed, setDismissed] = useState(() => {
-    try {
-      return localStorage.getItem(DISMISSED_KEY) === 'true';
-    } catch (error) {
-      return false;
+  const currentStepIndex = steps.findIndex((step) => !step.done);
+  const complete = progress && currentStepIndex === -1;
+
+  const openChat = () => window.open(chatLink, '_blank', 'noopener,noreferrer');
+  const renderCallActions = () => (
+    <div className='router-workspace-start-actions'>
+      {chatLink ? (
+        <AppButton
+          type='button'
+          color='blue'
+          className='router-inline-button'
+          onClick={openChat}
+        >
+          {t('workspace_start.actions.open_chat')}
+        </AppButton>
+      ) : null}
+      <AppButton
+        type='button'
+        className='router-inline-button'
+        onClick={() => navigate('/workspace/service/cli-guide')}
+      >
+        {t('workspace_start.actions.view_guide')}
+      </AppButton>
+    </div>
+  );
+
+  const renderActions = (key) => {
+    if (key === 'models') {
+      return (
+        <div className='router-workspace-start-actions'>
+          <AppButton
+            type='button'
+            color='blue'
+            className='router-inline-button'
+            onClick={() => navigate('/workspace/service/pricing')}
+          >
+            {t('workspace_start.actions.view_pricing')}
+          </AppButton>
+          <AppButton
+            type='button'
+            className='router-inline-button'
+            onClick={() => navigate('/workspace/channels')}
+          >
+            {t('workspace_start.actions.configure_personal_channel')}
+          </AppButton>
+        </div>
+      );
     }
-  });
-  const { progress, loading: progressLoading, doneCount } = useOnboardingProgress();
-
-  const allDone = progress && doneCount === CHECKLIST_ITEMS.length;
-  const showChecklist = !dismissed;
-
-  const handleDismiss = () => {
-    try {
-      localStorage.setItem(DISMISSED_KEY, 'true');
-    } catch (error) {
-      // ignore quota errors
+    if (key === 'token') {
+      return (
+        <AppButton
+          type='button'
+          color='blue'
+          className='router-inline-button'
+          onClick={() => navigate('/workspace/token/add')}
+        >
+          {t('workspace_start.actions.create_token')}
+        </AppButton>
+      );
     }
-    setDismissed(true);
-  };
-  const handleRestore = () => {
-    try {
-      localStorage.removeItem(DISMISSED_KEY);
-    } catch (error) {
-      // ignore
-    }
-    setDismissed(false);
-  };
-
-  const isItemDone = (key) => {
-    if (!progress) return false;
-    if (key === 'token') return !!progress.has_token;
-    if (key === 'quota') return !!progress.has_balance_or_package;
-    if (key === 'first_call') return !!progress.has_api_call;
-    if (key === 'email') return !!progress.email_bound;
-    return false;
+    return renderCallActions();
   };
 
   return (
@@ -70,174 +89,114 @@ const WorkspaceStart = () => {
         title={t('workspace_start.title')}
       />
 
-      {showChecklist ? (
-        <AppSection className='router-workspace-start-checklist'>
-          <div className='router-workspace-start-checklist-header'>
-            <div className='router-workspace-start-checklist-title'>
-              {t('workspace_start.checklist.title')}
-            </div>
-            <div className='router-workspace-start-checklist-progress'>
-              {t('workspace_start.checklist.progress_label', {
-                done: doneCount,
-                total: CHECKLIST_ITEMS.length,
-              })}
-            </div>
+      {loading && !progress ? (
+        <AppSection className='router-workspace-start-panel'>
+          <div
+            className='router-workspace-start-state'
+            role='status'
+            aria-busy='true'
+          >
+            {t('common.loading')}
           </div>
-          {allDone ? (
-            <div className='router-workspace-start-checklist-done'>
-              <AppIcon name='check circle' />
-              {t('workspace_start.checklist.done_label')}
-            </div>
-          ) : null}
-          <ul className='router-workspace-start-checklist-list'>
-            {CHECKLIST_ITEMS.map((item) => {
-              const done = isItemDone(item.key);
-              return (
-                <li
-                  key={item.key}
-                  className={
-                    done
-                      ? 'router-workspace-start-checklist-item is-done'
-                      : 'router-workspace-start-checklist-item'
-                  }
-                >
-                  <span className='router-workspace-start-checklist-status'>
-                    {progressLoading && !progress ? (
-                      '…'
-                    ) : done ? (
-                      <AppIcon name='check' />
-                    ) : (
-                      <AppIcon name='circle outline' />
-                    )}
-                  </span>
-                  <div className='router-workspace-start-checklist-body'>
-                    <div className='router-workspace-start-checklist-item-title'>
-                      {t(`workspace_start.checklist.items.${item.key}.title`)}
-                    </div>
-                    <div className='router-workspace-start-checklist-item-description'>
-                      {t(
-                        `workspace_start.checklist.items.${item.key}.description`,
-                      )}
-                    </div>
-                  </div>
-                  {done ? null : (
-                    <AppButton
-                      type='button'
-                      size='small'
-                      className='router-inline-button'
-                      onClick={() => navigate(item.path)}
-                    >
-                      {t(`workspace_start.checklist.items.${item.key}.cta`)}
-                    </AppButton>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <div className='router-workspace-start-checklist-footer'>
+        </AppSection>
+      ) : error || !progress ? (
+        <AppSection className='router-workspace-start-panel'>
+          <div
+            className='router-workspace-start-state'
+            role='alert'
+            aria-live='assertive'
+          >
+            <AppIcon name='warning sign' />
+            <span>{t('workspace_start.progress.load_failed')}</span>
             <AppButton
               type='button'
-              size='small'
               className='router-inline-button'
-              onClick={handleDismiss}
+              onClick={retry}
             >
-              {t('workspace_start.checklist.dismiss')}
+              {t('common.retry')}
             </AppButton>
           </div>
         </AppSection>
       ) : (
-        <AppSection className='router-workspace-start-checklist'>
-          <AppButton
-            type='button'
-            size='small'
-            className='router-inline-button'
-            onClick={handleRestore}
-          >
-            {t('workspace_start.checklist.restore')}
-          </AppButton>
-        </AppSection>
-      )}
-
-      <div className='router-workspace-start-grid'>
-        <AppSection className='router-workspace-start-card'>
-          <div className='router-workspace-start-card-index'>1</div>
-          <div className='router-workspace-start-card-title'>
-            {t('workspace_start.steps.pricing.title')}
-          </div>
-          <div className='router-workspace-start-card-body'>
-            {t('workspace_start.steps.pricing.description')}
-          </div>
-          <AppButton
-            type='button'
-            className='router-inline-button'
-            onClick={() => navigate('/workspace/service/pricing')}
-          >
-            {t('workspace_start.actions.view_pricing')}
-          </AppButton>
-        </AppSection>
-
-        <AppSection className='router-workspace-start-card'>
-          <div className='router-workspace-start-card-index'>2</div>
-          <div className='router-workspace-start-card-title'>
-            {t('workspace_start.steps.token.title')}
-          </div>
-          <div className='router-workspace-start-card-body'>
-            {t('workspace_start.steps.token.description')}
-          </div>
-          <AppButton
-            type='button'
-            className='router-inline-button'
-            onClick={() => navigate('/workspace/token/add')}
-          >
-            {t('workspace_start.actions.create_token')}
-          </AppButton>
-        </AppSection>
-
-        <AppSection className='router-workspace-start-card'>
-          <div className='router-workspace-start-card-index'>3</div>
-          <div className='router-workspace-start-card-title'>
-            {t('workspace_start.steps.call.title')}
-          </div>
-          <div className='router-workspace-start-card-body'>
-            {t('workspace_start.steps.call.description')}
-          </div>
-          <div className='router-workspace-start-option-list'>
-            {chatLink !== '' ? (
-              <div className='router-workspace-start-option-item'>
-                <div className='router-workspace-start-option-title'>
-                  {t('workspace_start.steps.call.chat.title')}
-                </div>
-                <div className='router-workspace-start-option-description'>
-                  {t('workspace_start.steps.call.chat.description')}
-                </div>
-                <AppButton
-                  type='button'
-                  className='router-inline-button'
-                  onClick={() => window.open(chatLink, '_blank', 'noopener,noreferrer')}
-                >
-                  {t('workspace_start.actions.open_chat')}
-                </AppButton>
-              </div>
-            ) : null}
-
-            <div className='router-workspace-start-option-item'>
-              <div className='router-workspace-start-option-title'>
-                {t('workspace_start.steps.call.terminal.title')}
-              </div>
-              <div className='router-workspace-start-option-description'>
-                {t('workspace_start.steps.call.terminal.description')}
-              </div>
-              <AppButton
-                type='button'
-                className='router-inline-button'
-                onClick={() => navigate('/workspace/service/cli-guide')}
-              >
-                {t('workspace_start.actions.view_guide')}
-              </AppButton>
+        <AppSection className='router-workspace-start-panel'>
+          <div className='router-workspace-start-progress-header'>
+            <span>
+              {complete
+                ? t('workspace_start.progress.complete')
+                : t('workspace_start.progress.label', {
+                    done: doneCount,
+                    total,
+                  })}
+            </span>
+            <div
+              className='router-workspace-start-progress-track'
+              role='progressbar'
+              aria-label={t('workspace_start.progress.aria_label', {
+                done: doneCount,
+                total,
+              })}
+              aria-valuemin={0}
+              aria-valuemax={total}
+              aria-valuenow={doneCount}
+            >
+              <span
+                className='router-workspace-start-progress-fill'
+                style={{ width: `${(doneCount / total) * 100}%` }}
+              />
             </div>
           </div>
+
+          <ol className='router-workspace-start-steps'>
+            {steps.map((step, index) => {
+              const current = index === currentStepIndex;
+              return (
+                <li
+                  key={step.key}
+                  className={[
+                    'router-workspace-start-step',
+                    step.done ? 'is-done' : '',
+                    current ? 'is-current' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  aria-current={current ? 'step' : undefined}
+                  aria-label={t('workspace_start.progress.step_aria_label', {
+                    step: t(`workspace_start.steps.${step.key}.title`),
+                    status: t(
+                      step.done
+                        ? 'workspace_start.progress.status.done'
+                        : current
+                          ? 'workspace_start.progress.status.current'
+                          : 'workspace_start.progress.status.upcoming',
+                    ),
+                  })}
+                >
+                  <span
+                    className='router-workspace-start-step-status'
+                    aria-hidden='true'
+                  >
+                    {step.done ? <AppIcon name='check' /> : index + 1}
+                  </span>
+                  <span className='router-workspace-start-step-title'>
+                    {t(`workspace_start.steps.${step.key}.title`)}
+                  </span>
+                  {current ? (
+                    <div className='router-workspace-start-step-actions'>
+                      {renderActions(step.key)}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+
+          {complete ? (
+            <div className='router-workspace-start-complete-actions'>
+              {renderCallActions()}
+            </div>
+          ) : null}
         </AppSection>
-      </div>
+      )}
     </div>
   );
 };

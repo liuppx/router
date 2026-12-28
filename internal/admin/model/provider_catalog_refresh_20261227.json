@@ -1,0 +1,446 @@
+[
+  {
+    "Provider": "baidu",
+    "ModelDetails": [
+      {
+        "model": "ernie-5.5-flash-preview",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning"
+        ],
+        "status": "active",
+        "description": "ERNIE-5.5-Flash-Preview 是百度千帆当前旗舰文本与深度思考模型，上下文和最大输出均为 1M token；目录按高峰时段基准价登记，空闲时段及限时活动价未自动编码。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 2,
+        "output_price": 8,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.2,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+            "sort_order": 910
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "model": "ernie-light-dt-1.0",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning"
+        ],
+        "status": "active",
+        "description": "ERNIE-Light-DT-1.0 是百度千帆深度思考模型，支持 1M token 上下文与最大输入、128K token 最大输出。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 8,
+        "output_price": 28,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.8,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+            "sort_order": 910
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "model": "ernie-5.1",
+        "type": "text",
+        "tags": [
+          "text"
+        ],
+        "status": "active",
+        "description": "ERNIE 5.1 是百度千帆文本生成模型，上下文 128K token、最大输入 119K token、最大输出 65536 token，按输入长度分档计价。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 4,
+        "output_price": 18,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "prompt_tokens_lte=32000",
+            "input_price": 4,
+            "output_price": 18,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+            "sort_order": 10
+          },
+          {
+            "component": "text",
+            "condition": "prompt_tokens_gt=32000;prompt_tokens_lte=128000",
+            "input_price": 6,
+            "output_price": 22,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+            "sort_order": 20
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "Provider": "volcengine",
+    "ModelDetails": [
+      {
+        "model": "doubao-seed-evolving",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "Doubao-Seed-Evolving 是火山方舟持续迭代的 Coding 与 Agent 模型，支持深度思考、多模态理解、工具调用和结构化输出，上下文与最大输入 1024K token、最大输出 256K token；目录登记非音频常规价，音频输入与缓存存储价未自动编码。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ],
+        "input_price": 3,
+        "output_price": 15,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.15,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 910
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "audio",
+                "image",
+                "text",
+                "video"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/responses": {
+              "input_modalities": [
+                "audio",
+                "image",
+                "text",
+                "video"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "model": "doubao-seed-2-2-turbo-261215",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "Doubao-Seed-2.2-turbo 是火山方舟多模态通用模型，支持深度思考、GUI 任务、工具调用和结构化输出，上下文与最大输入 1024K token、最大输出 256K token；目录登记非音频常规价，音频输入价未自动编码。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ],
+        "input_price": 3,
+        "output_price": 15,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.15,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 910
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "audio",
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/responses": {
+              "input_modalities": [
+                "audio",
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "model": "doubao-seed-2-1-pro-260915",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "Doubao-Seed-2.1-pro 是火山方舟多模态通用模型，支持深度思考、GUI 任务、工具调用和结构化输出，上下文与最大输入 1024K token、最大输出 256K token。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ],
+        "input_price": 6,
+        "output_price": 30,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 1.2,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 910
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/responses": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "model": "doubao-seed-2-1-lite-260915",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "Doubao-Seed-2.1-lite 是火山方舟轻量多模态通用模型，支持深度思考、GUI 任务、工具调用和结构化输出，上下文与最大输入 1024K token、最大输出 256K token；目录登记非音频常规价，音频输入价未自动编码。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ],
+        "input_price": 0.8,
+        "output_price": 2.7,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.16,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 910
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "audio",
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/responses": {
+              "input_modalities": [
+                "audio",
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "model": "doubao-seed-2-1-turbo-260628",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "Doubao-Seed-2.1-turbo 是火山方舟多模态通用模型，支持深度思考、GUI 任务、工具调用和结构化输出，上下文与最大输入 256K token、最大输出 256K token。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ],
+        "input_price": 3,
+        "output_price": 15,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.6,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 910
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/responses": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+]

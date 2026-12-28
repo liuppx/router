@@ -221,6 +221,54 @@ func TestBuildProviderModelStoreRows_RoundTripsSpecification(t *testing.T) {
 	}
 }
 
+func TestProviderModelPriceWindowRoundTripsThroughStore(t *testing.T) {
+	db := newProviderMigrationTestDB(t)
+	if err := db.AutoMigrate(&ProviderModel{}, &ProviderModelPriceComponent{}); err != nil {
+		t.Fatalf("auto migrate provider model tables: %v", err)
+	}
+	store := BuildProviderModelStoreRows("openai", []ProviderModelDetail{{
+		Model: "gpt-6.3",
+		Type:  ProviderModelTypeText,
+		Tags:  []string{ProviderModelTagText},
+		PriceComponents: []ProviderModelPriceComponentDetail{{
+			Component: ProviderModelPriceComponentText,
+			Condition: "region=us-east;time_window=peak;endpoint=/v1/responses",
+			PriceWindow: &ProviderPriceWindow{
+				TimeZone:   "America/New_York",
+				Start:      "16:00",
+				End:        "20:00",
+				DaysOfWeek: []string{"mon", "tue", "wed", "thu", "fri"},
+			},
+			EffectiveFrom:  "2026-12-01",
+			EffectiveUntil: "2027-01-01",
+			InputPrice:     3,
+			OutputPrice:    12,
+			PriceUnit:      ProviderPriceUnitPer1MTokens,
+			Currency:       ProviderPriceCurrencyUSD,
+		}},
+	}}, 300)
+	if len(store.Models) != 1 || len(store.PriceComponents) != 1 {
+		t.Fatalf("provider store rows = %#v", store)
+	}
+	if err := db.Create(&store.Models).Error; err != nil {
+		t.Fatalf("insert provider model: %v", err)
+	}
+	if err := db.Create(&store.PriceComponents).Error; err != nil {
+		t.Fatalf("insert provider price component: %v", err)
+	}
+	details, err := LoadProviderModelDetailsMap(db)
+	if err != nil {
+		t.Fatalf("load provider model details: %v", err)
+	}
+	component := details["openai"][0].PriceComponents[0]
+	if component.Condition != "region=us-east;time_window=peak;endpoint=/v1/responses" ||
+		component.PriceWindow == nil || component.PriceWindow.TimeZone != "America/New_York" ||
+		component.PriceWindow.Start != "16:00" || component.PriceWindow.End != "20:00" ||
+		component.EffectiveFrom != "2026-12-01" || component.EffectiveUntil != "2027-01-01" {
+		t.Fatalf("provider conditional price = %#v", component)
+	}
+}
+
 func TestNormalizeProviderModelDetails_UsesTagsAsCapabilityShape(t *testing.T) {
 	details := NormalizeProviderModelDetails([]ProviderModelDetail{
 		{

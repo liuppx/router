@@ -168,6 +168,11 @@ func upsertProviderMigrationSeedsWithDB(db *gorm.DB, providers []string) error {
 		}
 		details := normalizeProviderMigrationSeedModelDetails(provider, seed.ModelDetails, now)
 		for _, detail := range details {
+			for _, component := range detail.PriceComponents {
+				if err := ValidateProviderPriceComponent(component); err != nil {
+					return fmt.Errorf("provider %s model %s: %w", provider, detail.Model, err)
+				}
+			}
 			modelName := canonicalizeModelNameForProvider(provider, detail.Model)
 			if modelName == "" {
 				continue
@@ -273,6 +278,9 @@ func upsertProviderMigrationSeedsWithDB(db *gorm.DB, providers []string) error {
 					"currency",
 					"source",
 					"source_url",
+					"price_window_json",
+					"effective_from",
+					"effective_until",
 					"sort_order",
 					"updated_at",
 				}),

@@ -323,6 +323,8 @@ const ProvidersManager = () => {
         next[key] = (value || '').toUpperCase();
       } else if (key === 'source') {
         next[key] = (value || '').toLowerCase();
+      } else if (key === 'price_window') {
+        next[key] = value && typeof value === 'object' ? value : null;
       } else if (key === 'component') {
         next.component = (value || '').toLowerCase();
         next.condition = '';
@@ -356,6 +358,34 @@ const ProvidersManager = () => {
     );
   };
 
+  const updatePriceComponentConditionAttribute = (
+    setter,
+    row,
+    detailIndex,
+    componentIndex,
+    condition,
+    key,
+    value,
+  ) => {
+    const attrs = { ...parseConditionString(condition || '') };
+    const orderedKeys = Object.keys(attrs);
+    const normalizedValue = (value || '').toString().trim();
+    if (normalizedValue === '') {
+      delete attrs[key];
+    } else {
+      attrs[key] = normalizedValue;
+      if (!orderedKeys.includes(key)) orderedKeys.push(key);
+    }
+    updatePriceComponentConditionTemplate(
+      setter,
+      row,
+      detailIndex,
+      componentIndex,
+      attrs,
+      orderedKeys,
+    );
+  };
+
   const renderPriceComponentConditionTemplate = (
     setter,
     row,
@@ -369,6 +399,148 @@ const ProvidersManager = () => {
       .trim()
       .toLowerCase();
     const attrs = parseConditionString(component?.condition || '');
+    const renderRegionAndWindowFields = () => (
+      <details className='router-block-top-sm'>
+        <summary>{t('channel.providers.price_component_table.template.region_window')}</summary>
+        <div className='router-provider-inline-grid router-block-top-sm'>
+          <AppInput
+            className='router-inline-input'
+            aria-label={t('channel.providers.price_component_table.template.region')}
+            placeholder={t('channel.providers.price_component_table.template.region')}
+            value={attrs.region || ''}
+            disabled={disabled}
+            onChange={(e, { value }) => {
+              updatePriceComponentConditionAttribute(
+                setter,
+                row,
+                detailIndex,
+                componentIndex,
+                component?.condition,
+                'region',
+                value,
+              );
+            }}
+          />
+          <AppSelect
+            className='router-inline-dropdown'
+            options={[
+              { value: 'peak', text: t('channel.providers.price_component_table.template.peak') },
+              { value: 'off_peak', text: t('channel.providers.price_component_table.template.off_peak') },
+            ]}
+            aria-label={t('channel.providers.price_component_table.template.time_window')}
+            placeholder={t('channel.providers.price_component_table.template.time_window')}
+            value={attrs.time_window || ''}
+            disabled={disabled}
+            clearable
+            onChange={(e, { value }) => {
+              updatePriceComponentConditionAttribute(
+                setter,
+                row,
+                detailIndex,
+                componentIndex,
+                component?.condition,
+                'time_window',
+                value,
+              );
+              if (!value) {
+                setPriceComponentField(setter, row, detailIndex, componentIndex, 'price_window', null);
+              }
+            }}
+          />
+        </div>
+        {attrs.time_window ? (
+          <div className='router-block-top-sm'>
+            <div className='router-provider-inline-grid'>
+              <AppInput
+                className='router-inline-input'
+                aria-label={t('channel.providers.price_component_table.template.time_zone')}
+                placeholder={t('channel.providers.price_component_table.template.time_zone')}
+                value={component?.price_window?.time_zone || ''}
+                disabled={disabled}
+                onChange={(e, { value }) =>
+                  setPriceComponentField(setter, row, detailIndex, componentIndex, 'price_window', {
+                    ...(component?.price_window || {}),
+                    time_zone: value || '',
+                  })
+                }
+              />
+              <AppInput
+                className='router-inline-input'
+                type='time'
+                aria-label={t('channel.providers.price_component_table.template.start')}
+                value={component?.price_window?.start || ''}
+                disabled={disabled}
+                onChange={(e, { value }) =>
+                  setPriceComponentField(setter, row, detailIndex, componentIndex, 'price_window', {
+                    ...(component?.price_window || {}),
+                    start: value || '',
+                  })
+                }
+              />
+              <AppInput
+                className='router-inline-input'
+                type='time'
+                aria-label={t('channel.providers.price_component_table.template.end')}
+                value={component?.price_window?.end || ''}
+                disabled={disabled}
+                onChange={(e, { value }) =>
+                  setPriceComponentField(setter, row, detailIndex, componentIndex, 'price_window', {
+                    ...(component?.price_window || {}),
+                    end: value || '',
+                  })
+                }
+              />
+            </div>
+            <AppSelect
+              className='router-inline-dropdown router-block-top-sm'
+              multiple
+              options={[
+                { value: 'mon', text: t('channel.providers.price_component_table.template.days.mon') },
+                { value: 'tue', text: t('channel.providers.price_component_table.template.days.tue') },
+                { value: 'wed', text: t('channel.providers.price_component_table.template.days.wed') },
+                { value: 'thu', text: t('channel.providers.price_component_table.template.days.thu') },
+                { value: 'fri', text: t('channel.providers.price_component_table.template.days.fri') },
+                { value: 'sat', text: t('channel.providers.price_component_table.template.days.sat') },
+                { value: 'sun', text: t('channel.providers.price_component_table.template.days.sun') },
+              ]}
+              aria-label={t('channel.providers.price_component_table.template.days_label')}
+              placeholder={t('channel.providers.price_component_table.template.days_all')}
+              value={component?.price_window?.days_of_week || []}
+              disabled={disabled}
+              onChange={(e, { value }) =>
+                setPriceComponentField(setter, row, detailIndex, componentIndex, 'price_window', {
+                  ...(component?.price_window || {}),
+                  days_of_week: value || [],
+                })
+              }
+            />
+          </div>
+        ) : null}
+        <div className='router-provider-inline-grid router-block-top-sm'>
+          <AppInput
+            className='router-inline-input'
+            type='date'
+            aria-label={t('channel.providers.price_component_table.template.effective_from')}
+            value={component?.effective_from || ''}
+            disabled={disabled}
+            onChange={(e, { value }) =>
+              setPriceComponentField(setter, row, detailIndex, componentIndex, 'effective_from', value || '')
+            }
+          />
+          <AppInput
+            className='router-inline-input'
+            type='date'
+            aria-label={t('channel.providers.price_component_table.template.effective_until')}
+            value={component?.effective_until || ''}
+            disabled={disabled}
+            onChange={(e, { value }) =>
+              setPriceComponentField(setter, row, detailIndex, componentIndex, 'effective_until', value || '')
+            }
+          />
+        </div>
+      </details>
+    );
+
     if (componentType === 'text') {
       return (
         <div className='router-block-top-sm'>
@@ -387,11 +559,12 @@ const ProvidersManager = () => {
                 row,
                 detailIndex,
                 componentIndex,
-                { endpoint: value || '' },
-                ['endpoint'],
+                { ...attrs, endpoint: value || '' },
+                [...new Set([...Object.keys(attrs), 'endpoint'])],
               );
             }}
           />
+          {renderRegionAndWindowFields()}
         </div>
       );
     }
@@ -414,8 +587,8 @@ const ProvidersManager = () => {
                   row,
                   detailIndex,
                   componentIndex,
-                  { quality: value || '', size: attrs.size || '' },
-                  ['quality', 'size'],
+                  { ...attrs, quality: value || '', size: attrs.size || '' },
+                  [...new Set([...Object.keys(attrs), 'quality', 'size'])],
                 );
               }}
             />
@@ -434,12 +607,13 @@ const ProvidersManager = () => {
                   row,
                   detailIndex,
                   componentIndex,
-                  { quality: attrs.quality || '', size: value || '' },
-                  ['quality', 'size'],
+                  { ...attrs, quality: attrs.quality || '', size: value || '' },
+                  [...new Set([...Object.keys(attrs), 'quality', 'size'])],
                 );
               }}
             />
           </div>
+          {renderRegionAndWindowFields()}
         </div>
       );
     }
@@ -455,10 +629,11 @@ const ProvidersManager = () => {
       return (
         <div className='router-block-top-sm'>
           {t('channel.providers.price_component_table.template.no_condition')}
+          {renderRegionAndWindowFields()}
         </div>
       );
     }
-    return null;
+    return renderRegionAndWindowFields();
   };
 
   const addPriceComponentRow = (setter, _row, detailIndex) => {
@@ -3135,7 +3310,7 @@ const ProvidersManager = () => {
           locale={{
             emptyText: t('channel.providers.price_component_table.empty'),
           }}
-          scroll={{ x: 1080 }}
+          scroll={{ x: 1320 }}
           columns={[
             {
               title: t('channel.providers.price_component_table.component'),
@@ -3148,6 +3323,45 @@ const ProvidersManager = () => {
               dataIndex: 'condition',
               key: 'condition',
               render: (value) => value || '-',
+            },
+            {
+              title: t('channel.providers.price_component_table.region'),
+              key: 'region',
+              render: (_, component) =>
+                parseConditionString(component?.condition || '').region || '-',
+            },
+            {
+              title: t('channel.providers.price_component_table.time_window'),
+              key: 'time_window',
+              render: (_, component) => {
+                const timeWindow = parseConditionString(component?.condition || '').time_window;
+                if (!timeWindow && !component?.effective_from && !component?.effective_until) return '-';
+                const window = component?.price_window;
+                const hours = timeWindow && window?.start && window?.end
+                  ? `${window.start}–${window.end}`
+                  : '';
+                const days = timeWindow && Array.isArray(window?.days_of_week) && window.days_of_week.length > 0
+                  ? window.days_of_week
+                      .map((day) => t(`channel.providers.price_component_table.template.days.${day}`))
+                      .join(', ')
+                  : t('channel.providers.price_component_table.template.days_all');
+                return [
+                  timeWindow === 'peak'
+                    ? t('channel.providers.price_component_table.template.peak')
+                    : timeWindow === 'off_peak'
+                      ? t('channel.providers.price_component_table.template.off_peak')
+                      : timeWindow,
+                  timeWindow ? window?.time_zone : '',
+                  hours,
+                  timeWindow && window?.time_zone ? days : '',
+                  component?.effective_from
+                    ? `${t('channel.providers.price_component_table.template.effective_from')}: ${component.effective_from}`
+                    : '',
+                  component?.effective_until
+                    ? `${t('channel.providers.price_component_table.template.effective_until')}: ${component.effective_until}`
+                    : '',
+                ].filter(Boolean).join(' / ');
+              },
             },
             {
               title: t('channel.providers.price_component_table.input_price'),
