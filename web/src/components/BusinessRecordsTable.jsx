@@ -10,6 +10,7 @@ import {
 } from '../constants/tableWidthPresets';
 import UnitDropdown from './UnitDropdown';
 import { buildBillingCurrencyIndex, buildDisplayUnitOptions, formatDisplayAmountFromChargeAmount } from '../helpers/billing';
+import { formatUnitText } from '../helpers/billingUnits.mjs';
 import { formatAmountWithUnit, formatPaymentAmount, renderText } from '../helpers/render';
 import {
   AppButton,
@@ -677,7 +678,7 @@ const BusinessRecordsTable = ({
               currencyIndex,
               { fractionDigits: 6, includeSymbol: false },
             );
-            return amountText === '-' ? '-' : `${amountText} ${unit}`;
+            return amountText === '-' ? '-' : formatUnitText(amountText, unit);
           },
         },
         {

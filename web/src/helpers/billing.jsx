@@ -1,6 +1,11 @@
 import { API } from './api';
-import { getYYCPerUSD } from './billingUnits.mjs';
-import { YYC_DISPLAY_CODE } from './render';
+import {
+  formatCreditAmount,
+  formatTopupPlanAmounts,
+  getYYCPerUSD,
+  YYC_DISPLAY_CODE,
+  YYC_SYMBOL,
+} from './billingUnits.mjs';
 
 export { YYC_DISPLAY_CODE };
 export const DEFAULT_FIAT_DISPLAY_CODE = 'USD';
@@ -38,7 +43,6 @@ export const buildBillingCurrencyIndex = (
     [YYC_DISPLAY_CODE]: {
       code: YYC_DISPLAY_CODE,
       name: YYC_DISPLAY_CODE,
-      symbol: YYC_DISPLAY_CODE,
       minor_unit: 0,
       charge_rate: 1,
     },
@@ -87,6 +91,7 @@ export const buildBillingCurrencyIndex = (
     };
   });
 
+  next[YYC_DISPLAY_CODE].symbol = YYC_SYMBOL;
   return next;
 };
 
@@ -99,6 +104,21 @@ export const buildPublicDisplayCurrencyIndex = (
     activeOnly: true,
     requirePositiveRate: true,
   });
+
+export const toTopupPlanOptions = (rows, t) =>
+  (Array.isArray(rows) ? rows : [])
+    .filter((item) => item?.enabled)
+    .map((item) => {
+      const id = String(item.id || '').trim();
+      const days = Number(item.validity_days || item.duration_days || 0);
+      const validity = days > 0 ? `${days}${t('common.day')}` : t('common.never');
+      return {
+        key: id,
+        value: id,
+        text: `${formatTopupPlanAmounts(item)} / ${validity}`,
+      };
+    })
+    .filter((option) => option.value);
 
 export const resolvePreferredDisplayCurrency = (
   currencyIndex,
@@ -392,8 +412,7 @@ export const formatDisplayAmountFromChargeAmount = (
 
   const normalizedUnit = normalizeDisplayCurrencyCode(displayUnit);
   if (normalizedUnit === YYC_DISPLAY_CODE) {
-    const text = chargeValue.toLocaleString();
-    return includeSymbol ? `${text} ${YYC_DISPLAY_CODE}` : text;
+    return includeSymbol ? formatCreditAmount(chargeValue) : chargeValue.toLocaleString();
   }
 
   const amount = convertChargeAmountToDisplayAmount(

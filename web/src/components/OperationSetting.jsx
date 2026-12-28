@@ -5,7 +5,7 @@ import {
   showError,
   timestamp2string,
 } from '../helpers';
-import { parseReserveTokens } from '../helpers/billingUnits.mjs';
+import { formatTopupPlanAmounts, parseReserveTokens } from '../helpers/billingUnits.mjs';
 import {
   AppAlert,
   AppButton,
@@ -26,17 +26,6 @@ const normalizeOptionValue = (value, fallback = '') => {
     return fallback;
   }
   return `${value}`;
-};
-
-const formatPlanNumber = (value) => {
-  const numeric = Number(value || 0);
-  if (!Number.isFinite(numeric)) {
-    return '0';
-  }
-  if (Math.abs(numeric - Math.round(numeric)) < 0.000001) {
-    return `${Math.round(numeric)}`;
-  }
-  return numeric.toFixed(6).replace(/\.?0+$/, '');
 };
 
 const OPERATION_KEYS = {
@@ -199,7 +188,7 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
         rows.map((item) => ({
           key: item.id,
           value: item.id,
-          text: `${formatPlanNumber(item.amount)} ${item.amount_currency} / ${formatPlanNumber(item.quota_amount)} ${item.quota_currency}`,
+          text: formatTopupPlanAmounts(item),
         }))
       );
     } catch (error) {

@@ -146,7 +146,7 @@
       "remaining": "Remaining Quota",
       "token_count": "API Tokens",
       "recent_requests": "Requests (30d)",
-      "hint": "Remaining quota includes credits and today’s remaining package allowance. Used quota includes package reservations.",
+      "hint": "Ɏ denotes Nightingale coins (YYC). Remaining quota includes credits and today’s plan allowance. Used quota includes plan reservations.",
       "count_title": "Request Quota",
       "count_total": "Total",
       "count_used": "Used",

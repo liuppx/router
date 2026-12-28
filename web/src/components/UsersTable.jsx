@@ -34,6 +34,7 @@ import {
   buildPublicDisplayCurrencyIndex,
   loadPublicDisplayCurrencyCatalog,
   resolvePreferredDisplayCurrency,
+  toTopupPlanOptions,
   chargeAmountToBillingInputValue,
 } from '../helpers/billing';
 import useBatchRowActions from '../hooks/useBatchRowActions';
@@ -94,41 +95,6 @@ const formatUserBalanceValue = (value) => {
   }
   return numericValue.toFixed(2);
 };
-
-const formatPlanNumber = (value) => {
-  const numeric = Number(value || 0);
-  if (!Number.isFinite(numeric)) {
-    return '0';
-  }
-  if (Math.abs(numeric - Math.round(numeric)) < 0.000001) {
-    return `${Math.round(numeric)}`;
-  }
-  return numeric.toFixed(6).replace(/\.?0+$/, '');
-};
-
-const toTopupPlanOptions = (rows, t) =>
-  (Array.isArray(rows) ? rows : [])
-    .filter((item) => Boolean(item?.enabled))
-    .map((item) => {
-      const id = (item?.id || '').toString().trim();
-      const amount = formatPlanNumber(item?.amount ?? item?.sale_price ?? 0);
-      const amountCurrency = (item?.amount_currency || item?.sale_currency || '').toString().trim().toUpperCase();
-      const quotaAmount = formatPlanNumber(item?.quota_amount || 0);
-      const quotaCurrency = (item?.quota_currency || '').toString().trim().toUpperCase();
-      const validityDays = Number(item?.validity_days || item?.duration_days || 0);
-      const labelParts = [`${amount} ${amountCurrency}`, `${quotaAmount} ${quotaCurrency}`];
-      if (validityDays > 0) {
-        labelParts.push(`${validityDays}${t('common.day')}`);
-      } else {
-        labelParts.push(t('common.never'));
-      }
-      return {
-        key: id,
-        value: id,
-        text: labelParts.join(' / '),
-      };
-    })
-    .filter((option) => option.value);
 
 const loadAllEntitlementProducts = async (kind) => {
   const items = [];

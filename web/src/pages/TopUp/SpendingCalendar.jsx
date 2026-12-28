@@ -11,7 +11,7 @@ import {
   YAxis,
 } from 'recharts';
 import { API } from '../../helpers/api';
-import { formatCompactNumber } from '../../helpers/render';
+import { formatCompactNumber, formatUnitText } from '../../helpers/billingUnits.mjs';
 import {
   buildPublicDisplayCurrencyIndex,
   convertChargeAmountToDisplayAmount,
@@ -467,8 +467,8 @@ const SpendingCalendar = ({ compact }) => {
         {calendarData && !failed && (
           <span className='quota-calendar-total'>
             {t('dashboard.spending.calendar.total_label')}{' '}
-            <AppTooltip title={`${exactValue(calendarTotal)} ${unit}`}>
-              <strong tabIndex={0}>{formatCalendarValue(calendarTotal)} {unit}</strong>
+            <AppTooltip title={formatUnitText(exactValue(calendarTotal), unit)}>
+              <strong tabIndex={0}>{formatUnitText(formatCalendarValue(calendarTotal), unit)}</strong>
             </AppTooltip>
           </span>
         )}
@@ -515,7 +515,7 @@ const SpendingCalendar = ({ compact }) => {
               <div key={index} aria-hidden='true' />
             ))}
             {calendarBuckets.map((item) => {
-              const detail = `${item.label} · ${exactValue(item.value)} ${unit}`;
+              const detail = `${item.label} · ${formatUnitText(exactValue(item.value), unit)}`;
               return (
                 <AppTooltip key={item.label} title={detail} trigger={['hover', 'focus']}>
                   <button type='button' aria-label={detail}

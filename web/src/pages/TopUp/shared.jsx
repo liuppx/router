@@ -6,7 +6,7 @@ import {
   normalizeDisplayCurrencyCode,
   YYC_DISPLAY_CODE,
 } from '../../helpers/billing';
-import { formatAmountWithUnit, formatCompactNumber } from '../../helpers/render';
+import { formatAmountWithUnit, formatCreditAmount } from '../../helpers/render';
 import { AppButton, AppInput, AppModal, AppTag, AppTooltip } from '../../router-ui';
 
 export const TOPUP_DISPLAY_CURRENCY_STORAGE_KEY = 'topup_display_currency';
@@ -223,19 +223,17 @@ export const renderTopupCredits = (chargeAmount, currencyIndex, compactLocale) =
   if (chargeAmount == null || !Number.isFinite(Number(chargeAmount))) return '-';
   const amount = Number(chargeAmount);
   const compact = typeof compactLocale === 'string' && Math.abs(amount) >= 10000;
-  const exact = amount.toLocaleString();
   const unit = getStoredDisplayCurrency() || DEFAULT_FIAT_DISPLAY_CODE;
   const estimate = unit === YYC_DISPLAY_CODE
     ? null
     : convertChargeAmountToDisplayAmount(amount, unit, currencyIndex);
   const title = [
-    compact && `${exact} ${YYC_DISPLAY_CODE}`,
+    compact && formatCreditAmount(amount),
     Number.isFinite(estimate) && `≈ ${formatAmountWithUnit(estimate, unit, 6)}`,
   ].filter(Boolean).join(' · ');
   const value = (
     <span className='router-topup-amount-trigger'>
-      <span>{compact ? formatCompactNumber(amount, compactLocale) : exact}</span>
-      <span className='router-topup-amount-unit'>{YYC_DISPLAY_CODE}</span>
+      {formatCreditAmount(amount, compact, compactLocale)}
     </span>
   );
   return title ? <AppTooltip title={title}>{value}</AppTooltip> : value;

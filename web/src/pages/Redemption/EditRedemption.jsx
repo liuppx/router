@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { formatAmountWithUnit, YYC_DISPLAY_CODE } from '../../helpers/render';
 import { API, downloadTextAsFile, showError, showSuccess } from '../../helpers';
 import {
   AppButton,
@@ -205,7 +206,7 @@ const EditRedemption = () => {
                 <AppField label='权益配置' readOnly>
                   <AppInput
                     className='router-section-input'
-                    value={`${selectedProduct.name || '-'} / ${selectedProduct.quota_amount || 0} ${selectedProduct.quota_currency || 'YYC'} / ${selectedProduct.validity_days || 0} 天`}
+                    value={`${selectedProduct.name || '-'} / ${formatAmountWithUnit(selectedProduct.quota_amount, selectedProduct.quota_currency || YYC_DISPLAY_CODE)} / ${selectedProduct.validity_days || 0} 天`}
                     readOnly
                   />
                 </AppField>

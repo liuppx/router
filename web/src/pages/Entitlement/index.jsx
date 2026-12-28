@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ITEMS_PER_PAGE } from '../../constants';
 import { API, showError, showSuccess, timestamp2string } from '../../helpers';
+import { formatUnitText, YYC_DISPLAY_CODE } from '../../helpers/billingUnits.mjs';
 import { formatDecimalNumber } from '../../helpers/render';
 import useUrlState, { parseListPageSize } from '../../hooks/useUrlState';
 import {
@@ -102,6 +103,7 @@ const getProductKindLabel = (kind, t) =>
 const formatAmount = (amount, currency) => {
   const normalizedCurrency = (currency || '').toString().trim().toUpperCase();
   const displayAmount = formatDecimalNumber(amount || 0, 6);
+  if (normalizedCurrency === YYC_DISPLAY_CODE) return formatUnitText(displayAmount, normalizedCurrency);
   return normalizedCurrency ? `${normalizedCurrency} ${displayAmount}` : displayAmount;
 };
 
