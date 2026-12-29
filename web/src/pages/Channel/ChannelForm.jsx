@@ -87,7 +87,6 @@ import {
   isEffectiveVolcengineRealtimeProtocol,
   isRecordNotFoundMessage,
   maskChannelKeyPreview,
-  mergePriceComponentOverrides,
   missingRequiredBillingCredentialField,
   normalizeAsyncTasks,
   normalizeAsyncTaskStatus,
@@ -102,14 +101,11 @@ import {
   normalizeChannelModelProviderValue,
   normalizeChannelModels,
   normalizeChannelModelType,
-  normalizeComplexPriceComponents,
   normalizeDetailTab,
   normalizeExplicitChannelModelEndpoint,
   normalizeExplicitChannelModelEndpoints,
   normalizeModelIDs,
   normalizeModelTestResults,
-  normalizePriceOverrideValue,
-  normalizePriceUnitValue,
   normalizeProviderIdentifier,
   normalizeSearchKeyword,
   parseEndpointAccessPolicyBaseURL,
@@ -811,10 +807,7 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
           return;
         }
         seen.add(uniqueKey);
-        const priceComponents = mergePriceComponentOverrides(
-          detail.price_components,
-          row?.price_components
-        );
+        const priceComponents = detail.price_components;
         if (priceComponents.length === 0) {
           return;
         }
@@ -822,10 +815,7 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
           provider: providerId,
           ...detail,
           price_components: priceComponents,
-          source:
-            (row?.price_components || []).length > 0
-              ? 'channel_override'
-              : detail.source,
+          source: detail.source,
         });
       });
       return details.sort((a, b) => {
@@ -840,10 +830,6 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
   );
   const getEffectivePriceForModel = useCallback(
     (row, field) => {
-      const override = normalizePriceOverrideValue(row?.[field]);
-      if (override !== null) {
-        return override;
-      }
       const owners = getProviderOwnersForModel(row);
       const keys = buildProviderLookupKeys(row);
       let resolved = null;
@@ -878,9 +864,7 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
         }
         return false;
       });
-      const overrideUnit = (row?.price_unit || '').toString().trim();
-      const priceUnit =
-        overrideUnit || (matched?.price_unit || '').toString().trim();
+      const priceUnit = (matched?.price_unit || '').toString().trim();
       const currency = (matched?.currency || '').toString().trim();
       return { price_unit: priceUnit, currency };
     },
@@ -3739,24 +3723,6 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
             if (row.upstream_model !== targetModel) {
               return row;
             }
-            if (field === 'input_price' || field === 'output_price') {
-              return {
-                ...row,
-                [field]: normalizePriceOverrideValue(value),
-              };
-            }
-            if (field === 'price_unit') {
-              return {
-                ...row,
-                price_unit: normalizePriceUnitValue(value),
-              };
-            }
-            if (field === 'price_components') {
-              return {
-                ...row,
-                price_components: normalizeComplexPriceComponents(value),
-              };
-            }
             if (field === 'provider') {
               return {
                 ...row,
@@ -4596,7 +4562,6 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
         openAppendProviderModal={openAppendProviderModal}
         canSelectChannelModel={canSelectChannelModel}
         toggleModelSelection={toggleModelSelection}
-        getComplexPricingDetailsForModel={getComplexPricingDetailsForModel}
         saveDetailModelsConfig={saveDetailModelsConfig}
       />
       <ChannelComplexPricingModal

@@ -22,10 +22,9 @@ var (
 	startCostQuoteSyncWorkerOnce sync.Once
 )
 
-// StartChannelCostQuoteSyncWorker keeps the local cost-rate cache fresh so the
-// online cost floor (when enabled) doesn't fall back to local the moment a manual
-// sync goes stale. It only does work when the floor is enabled AND the billing
-// service is configured — otherwise it ticks and skips (zero cost when off).
+// StartChannelCostQuoteSyncWorker keeps the local cost-rate cache current for
+// reconciliation and cost analysis. Request-time user billing does not apply
+// these quotes as a cost floor.
 func StartChannelCostQuoteSyncWorker() {
 	startCostQuoteSyncWorkerOnce.Do(func() { go runCostQuoteSyncWorker() })
 }
@@ -43,7 +42,7 @@ func runCostQuoteSyncWorker() {
 }
 
 func shouldRunCostQuoteSyncNow() bool {
-	if !config.BillingServiceCostRateFloorEnabled {
+	if !config.BillingServiceCostQuoteSyncEnabled {
 		return false
 	}
 	if strings.TrimSpace(config.BillingServiceBaseURL) == "" {
@@ -55,7 +54,7 @@ func shouldRunCostQuoteSyncNow() bool {
 // costQuoteSyncIntervalSeconds refreshes at roughly half the freshness TTL so the
 // cache never lapses between runs, clamped to a sane minimum.
 func costQuoteSyncIntervalSeconds() int64 {
-	interval := config.BillingServiceCostRateFloorTTLSeconds / 2
+	interval := config.BillingServiceCostQuoteFreshnessSeconds / 2
 	if interval < costQuoteSyncMinIntervalSeconds {
 		interval = costQuoteSyncMinIntervalSeconds
 	}

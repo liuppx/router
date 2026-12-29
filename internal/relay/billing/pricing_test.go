@@ -431,43 +431,37 @@ func TestDecidePricingUsesCostFloorWhenHigher(t *testing.T) {
 	}
 }
 
-func TestProcurementConsumptionCandidatesFromSnapshotPreferCurrencyEquivalent(t *testing.T) {
-	snapshot := &BillingSnapshot{
-		PriceUnit:      adminmodel.ProviderPriceUnitPer1KTokens,
-		Currency:       adminmodel.ProviderPriceCurrencyUSD,
-		InputQuantity:  1000,
-		OutputQuantity: 2000,
-		Amount:         0.25,
+func TestGroupCachePriceComponentCanSetExplicitZeroPrice(t *testing.T) {
+	amount, err := textCacheBillingAmount(adminmodel.ResolvedModelPricing{
+		InputPrice: 10, PriceUnit: adminmodel.ProviderPriceUnitPer1MTokens, Currency: adminmodel.BillingCurrencyCodeYYC,
+		PriceComponents: []adminmodel.ProviderModelPriceComponentDetail{{
+			Component:  adminmodel.ProviderModelPriceComponentTextCacheRead,
+			InputPrice: 0, PriceUnit: adminmodel.ProviderPriceUnitPer1MTokens,
+			Currency: adminmodel.BillingCurrencyCodeYYC, Source: "group_price",
+		}},
+	}, adminmodel.ProviderModelPriceComponentTextCacheRead, 100, 50)
+	if err != nil {
+		t.Fatalf("textCacheBillingAmount: %v", err)
 	}
-
-	got := procurementConsumptionCandidatesFromSnapshot(snapshot)
-
-	if len(got) != 2 {
-		t.Fatalf("candidates len=%d, want 2", len(got))
-	}
-	if got[0].CapacityUnit != "usd_equivalent" || got[0].Quantity != 0.25 {
-		t.Fatalf("first candidate=%+v, want usd_equivalent/0.25", got[0])
-	}
-	if got[1].CapacityUnit != "token" || got[1].Quantity != 3000 {
-		t.Fatalf("second candidate=%+v, want token/3000", got[1])
+	if amount != 0 {
+		t.Fatalf("cache amount = %v, want explicit free component amount 0", amount)
 	}
 }
 
-func TestProcurementConsumptionCandidatesFromSnapshotCountCachedInputOnce(t *testing.T) {
-	snapshot := &BillingSnapshot{
-		PriceUnit:          adminmodel.ProviderPriceUnitPer1KTokens,
-		InputQuantity:      1000,
-		OutputQuantity:     2000,
-		CacheReadQuantity:  300,
-		CacheWriteQuantity: 400,
+func TestGroupYYCPriceDoesNotCreateOfficialAnchorDecision(t *testing.T) {
+	snapshot, err := ComputeTextBillingSnapshot(1, 1, adminmodel.ResolvedModelPricing{
+		InputPrice: 1_000_000, OutputPrice: 1_000_000,
+		PriceUnit: adminmodel.ProviderPriceUnitPer1MTokens,
+		Currency:  adminmodel.BillingCurrencyCodeYYC,
+		Source:    "group_price",
+	}, 1)
+	if err != nil {
+		t.Fatalf("ComputeTextBillingSnapshot: %v", err)
 	}
-
-	got := procurementConsumptionCandidatesFromSnapshot(snapshot)
-
-	if len(got) != 1 {
-		t.Fatalf("candidates len=%d, want 1", len(got))
+	if snapshot.ChargeAmount != 2 {
+		t.Fatalf("charge amount = %d, want 2 YYC", snapshot.ChargeAmount)
 	}
-	if got[0].CapacityUnit != "token" || got[0].Quantity != 3000 {
-		t.Fatalf("candidate=%+v, want token/3000", got[0])
+	if snapshot.PricingDecision != nil {
+		t.Fatalf("group YYC price should not be labeled as an official-anchor decision: %+v", snapshot.PricingDecision)
 	}
 }

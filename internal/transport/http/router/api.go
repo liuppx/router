@@ -433,6 +433,7 @@ func SetApiRouter(engine *gin.Engine) {
 			adminGroupRoute.PUT("/:id/channels", group.UpdateGroupChannels)
 			adminGroupRoute.PUT("/:id/supplies", group.UpdateGroupSupplies)
 			adminGroupRoute.PUT("/:id/models", group.UpdateGroupModels)
+			adminGroupRoute.PUT("/:id/models/:model/pricing", group.UpdateGroupModelPricing)
 			adminGroupRoute.PUT("/:id/models/:model", group.UpdateSingleGroupModel)
 			adminGroupRoute.DELETE("/:id/models/:model", group.DeleteSingleGroupModel)
 		}

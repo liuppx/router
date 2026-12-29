@@ -2599,6 +2599,23 @@ func mainVersionedMigrations() []versionedMigration {
 				return tx.AutoMigrate(&ProviderModelPriceComponent{})
 			},
 		},
+		{
+			Version:     "202612281510_refresh_openai_gpt6_pricing",
+			Description: "add Standard long-context and prompt-cache pricing components for OpenAI GPT-6 Sol, Terra, and Luna",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "openai")
+			},
+		},
+		{
+			Version:     "202612291000_group_model_yyc_pricing",
+			Description: "migrate enabled group model service prices to fixed YYC pricing",
+			Up:          migrateGroupModelPricingToYYCWithDB,
+		},
+		{
+			Version:     "202612291100_billing_cost_quote_setting_names",
+			Description: "rename billing cost quote sync settings and preserve their values",
+			Up:          migrateBillingCostQuoteSettingKeysWithDB,
+		},
 	}
 }
 

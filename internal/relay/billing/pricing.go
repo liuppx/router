@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"time"
 
 	"github.com/shopspring/decimal"
-	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/internal/admin/model"
 	relaymodel "github.com/yeying-community/router/internal/relay/model"
 )
@@ -266,7 +264,8 @@ func textCacheBillingAmount(pricing model.ResolvedModelPricing, componentType st
 		return 0, nil
 	}
 	if ok {
-		if component.InputPrice > 0 {
+		groupPrice := strings.TrimSpace(strings.ToLower(component.Source)) == "group_price"
+		if component.InputPrice > 0 || groupPrice {
 			price = component.InputPrice
 		} else if component.OutputPrice > 0 {
 			price = component.OutputPrice
@@ -362,7 +361,7 @@ func ComputeExplicitAmountBillingSnapshot(inputQuantity float64, outputQuantity 
 	}
 	rawChargeAmount := snapshot.Amount * snapshot.ChargeRate * groupRatio
 	snapshot.ChargeAmount = normalizeQuota(rawChargeAmount, hasUsage, pricing, groupRatio)
-	applyPricingDecision(&snapshot)
+	applyPricingDecision(&snapshot, pricing.Source)
 	return snapshot, nil
 }
 
@@ -539,11 +538,17 @@ func buildBillingSnapshot(inputQuantity float64, outputQuantity float64, inputPr
 	}
 	rawChargeAmount := snapshot.Amount * snapshot.ChargeRate * groupRatio
 	snapshot.ChargeAmount = normalizeQuota(rawChargeAmount, hasUsage, pricing, groupRatio)
-	applyPricingDecision(&snapshot)
+	applyPricingDecision(&snapshot, pricing.Source)
 	return snapshot, nil
 }
 
-func applyPricingDecision(snapshot *BillingSnapshot) {
+func applyPricingDecision(snapshot *BillingSnapshot, pricingSource string) {
+	if snapshot == nil {
+		return
+	}
+	if strings.TrimSpace(strings.ToLower(pricingSource)) == "group_price" {
+		return
+	}
 	applyPricingDecisionWithProcurementCost(snapshot, MoneyAmount{}, CurrentPricingPolicy())
 }
 
@@ -571,149 +576,6 @@ func applyPricingDecisionWithProcurementCost(snapshot *BillingSnapshot, procurem
 		snapshot.ChargeAmount = int64(decision.SelectedCharge.Amount)
 	}
 	return true
-}
-
-func ApplyEstimatedProcurementCostFloor(snapshot *BillingSnapshot, channelID string, modelName string) error {
-	if snapshot == nil || snapshot.EffectiveRatio == 0 {
-		return nil
-	}
-	candidates := procurementConsumptionCandidatesFromSnapshot(snapshot)
-	if len(candidates) == 0 {
-		return nil
-	}
-	if config.BillingServiceCostRateFloorEnabled {
-		if cost, ok := cachedProcurementCost(channelID, modelName, candidates); ok {
-			policy := CurrentPricingPolicy()
-			policy.TargetMargin = model.ResolveChannelModelTargetMarginWithDB(model.DB, channelID, modelName)
-			if applyPricingDecisionWithProcurementCost(snapshot, cost, policy) {
-				return nil
-			}
-		}
-	}
-	for _, candidate := range candidates {
-		result, err := model.EstimateChannelProcurementCost(model.ProcurementConsumeInput{
-			ChannelID:    channelID,
-			ScopeType:    procurementScopeTypeFromModelName(modelName),
-			ScopeValue:   strings.TrimSpace(modelName),
-			CapacityUnit: candidate.CapacityUnit,
-			Quantity:     candidate.Quantity,
-		})
-		if err != nil {
-			return err
-		}
-		// A cost floor may affect a user's charge only when the full usage is
-		// covered by authoritative procurement data. Estimated or partial cost
-		// coverage belongs in reconciliation, not in the online charge path.
-		if result.CoveredQuantity <= 0 || result.MissingQuantity > 0 || result.TotalCostAmount <= 0 {
-			continue
-		}
-		if result.CostSource != model.ProcurementCostSourceActual && result.CostSource != model.ProcurementCostSourceZeroCost {
-			continue
-		}
-		// Per-model target margin (falls back to the global policy) drives the floor.
-		policy := CurrentPricingPolicy()
-		policy.TargetMargin = model.ResolveChannelModelTargetMarginWithDB(model.DB, channelID, modelName)
-		applyPricingDecisionWithProcurementCost(snapshot, MoneyAmount{
-			Amount:   result.TotalCostAmount,
-			Currency: model.BillingCurrencyCodeCNY,
-		}, policy)
-		return nil
-	}
-	return nil
-}
-
-func procurementConsumptionCandidatesFromSnapshot(snapshot *BillingSnapshot) []procurementConsumptionCandidate {
-	if snapshot == nil {
-		return nil
-	}
-	candidates := make([]procurementConsumptionCandidate, 0, 2)
-	seen := map[string]struct{}{}
-	appendCandidate := func(capacityUnit string, quantity float64) {
-		normalizedUnit := strings.TrimSpace(strings.ToLower(capacityUnit))
-		if normalizedUnit == "" || quantity <= 0 {
-			return
-		}
-		if _, ok := seen[normalizedUnit]; ok {
-			return
-		}
-		seen[normalizedUnit] = struct{}{}
-		candidates = append(candidates, procurementConsumptionCandidate{
-			CapacityUnit: normalizedUnit,
-			Quantity:     quantity,
-		})
-	}
-	appendCandidate(procurementCurrencyEquivalentCapacityUnitFromSnapshot(snapshot), snapshot.Amount)
-	appendCandidate(procurementCapacityUnitFromSnapshot(snapshot), procurementConsumptionQuantityFromSnapshot(snapshot))
-	return candidates
-}
-
-func procurementCurrencyEquivalentCapacityUnitFromSnapshot(snapshot *BillingSnapshot) string {
-	if snapshot == nil {
-		return ""
-	}
-	currency := strings.TrimSpace(strings.ToLower(snapshot.Currency))
-	if currency == "" {
-		return ""
-	}
-	return currency + "_equivalent"
-}
-
-func procurementCapacityUnitFromSnapshot(snapshot *BillingSnapshot) string {
-	if snapshot == nil {
-		return ""
-	}
-	switch strings.TrimSpace(strings.ToLower(snapshot.PriceUnit)) {
-	case model.ProviderPriceUnitPerImage:
-		return "image"
-	case model.ProviderPriceUnitPerRequest, model.ProviderPriceUnitPerTask:
-		return "request"
-	case model.ProviderPriceUnitPer1KChars:
-		return "char"
-	case model.ProviderPriceUnitPerSecond:
-		return "second"
-	case model.ProviderPriceUnitPerMinute:
-		return "minute"
-	case model.ProviderPriceUnitPerVideo:
-		return "video"
-	case "", model.ProviderPriceUnitPer1MTokens, model.ProviderPriceUnitPer1KTokens:
-		return "token"
-	default:
-		return "token"
-	}
-}
-
-// InputQuantity includes cache reads and writes. Those quantities split the
-// input price, but must not increase the capacity consumed by the request.
-func procurementConsumptionQuantityFromSnapshot(snapshot *BillingSnapshot) float64 {
-	if snapshot == nil {
-		return 0
-	}
-	return snapshot.InputQuantity + snapshot.OutputQuantity
-}
-
-func procurementScopeTypeFromModelName(modelName string) string {
-	if strings.TrimSpace(modelName) == "" {
-		return "global"
-	}
-	return "model"
-}
-
-func cachedProcurementCost(channelID, modelName string, candidates []procurementConsumptionCandidate) (MoneyAmount, bool) {
-	units := make([]string, 0, len(candidates))
-	for _, candidate := range candidates {
-		units = append(units, candidate.CapacityUnit)
-	}
-	rate, ok := model.ResolveChannelModelCostRateWithDB(model.DB, channelID, modelName, units)
-	if !ok || !model.IsChannelModelCostRateFresh(rate, time.Now(), config.BillingServiceCostRateFloorTTLSeconds) {
-		return MoneyAmount{}, false
-	}
-	// An equivalent-currency quote applies to the quoted amount, not token count.
-	for _, candidate := range candidates {
-		if candidate.CapacityUnit == rate.CapacityUnit {
-			return MoneyAmount{Amount: rate.UnitCostYyc * candidate.Quantity, Currency: model.BillingCurrencyCodeYYC}, true
-		}
-	}
-	return MoneyAmount{}, false
 }
 
 func primaryUnitPrice(pricing model.ResolvedModelPricing) float64 {

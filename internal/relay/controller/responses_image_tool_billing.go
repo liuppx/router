@@ -73,7 +73,7 @@ func normalizeResponsesImageToolString(value any, fallback string) string {
 	return normalized
 }
 
-func maybeApplyResponsesImageToolBilling(snapshot *billing.BillingSnapshot, usage *relaymodel.Usage, channelProtocol int, channelModels []adminmodel.ChannelModel, groupRatio float64, specs []responsesImageToolSpec) (responsesImageToolBillingDetail, string, error) {
+func maybeApplyResponsesImageToolBilling(snapshot *billing.BillingSnapshot, usage *relaymodel.Usage, groupID string, channelID string, personalChannelID string, communityOfferID string, channelProtocol int, channelModels []adminmodel.ChannelModel, groupRatio float64, specs []responsesImageToolSpec) (responsesImageToolBillingDetail, string, error) {
 	if snapshot == nil || usage == nil || usage.ImageGenerationCalls <= 0 {
 		return responsesImageToolBillingDetail{}, "", nil
 	}
@@ -81,7 +81,7 @@ func maybeApplyResponsesImageToolBilling(snapshot *billing.BillingSnapshot, usag
 		return responsesImageToolBillingDetail{}, "", nil
 	}
 	spec := specs[0]
-	pricing, err := adminmodel.ResolveChannelModelPricing(channelProtocol, channelModels, spec.Model)
+	pricing, err := resolveRequestBillingPricing(groupID, spec.Model, channelID, personalChannelID, communityOfferID, channelProtocol, channelModels)
 	if err != nil {
 		return responsesImageToolBillingDetail{}, "", err
 	}

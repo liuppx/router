@@ -18,7 +18,7 @@ type GroupChannelItem struct {
 	ModelOptions []GroupChannelModelOption `json:"model_options"`
 	Bound        bool                      `json:"bound"`
 	Priority     *int64                    `json:"priority,omitempty"`
-	BillingRatio *float64                  `json:"billing_ratio,omitempty"`
+	BillingRatio *float64                  `json:"-"`
 	Updated      int64                     `json:"updated_at"`
 }
 

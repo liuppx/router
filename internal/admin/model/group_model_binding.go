@@ -17,7 +17,7 @@ type GroupModelBindingItem struct {
 	UpstreamModel   string   `json:"upstream_model"`
 	Enabled         *bool    `json:"enabled,omitempty"`
 	Priority        *int64   `json:"priority,omitempty"`
-	BillingRatio    *float64 `json:"billing_ratio,omitempty"`
+	BillingRatio    *float64 `json:"-"`
 	ChannelName     string   `json:"channel_name,omitempty"`
 	ChannelProtocol string   `json:"channel_protocol,omitempty"`
 	ChannelStatus   int      `json:"channel_status,omitempty"`
@@ -46,16 +46,22 @@ type GroupModelViewChannel struct {
 	ChannelStatus   int     `json:"channel_status"`
 	UpstreamModel   string  `json:"upstream_model"`
 	Priority        *int64  `json:"priority,omitempty"`
-	BillingRatio    float64 `json:"billing_ratio"`
+	BillingRatio    float64 `json:"-"`
 	CostReady       bool    `json:"cost_ready"`
 	CostStatus      string  `json:"cost_status,omitempty"`
 }
 
 type GroupModelViewItem struct {
-	Model    string                  `json:"model"`
-	Provider string                  `json:"provider,omitempty"`
-	Enabled  bool                    `json:"enabled"`
-	Channels []GroupModelViewChannel `json:"channels"`
+	Model             string                              `json:"model"`
+	Provider          string                              `json:"provider,omitempty"`
+	Enabled           bool                                `json:"enabled"`
+	PricingConfigured bool                                `json:"pricing_configured"`
+	InputPrice        float64                             `json:"input_price"`
+	OutputPrice       float64                             `json:"output_price"`
+	PriceUnit         string                              `json:"price_unit,omitempty"`
+	Currency          string                              `json:"currency,omitempty"`
+	PriceComponents   []ProviderModelPriceComponentDetail `json:"price_components,omitempty"`
+	Channels          []GroupModelViewChannel             `json:"channels"`
 }
 
 type GroupModelsPayload struct {
@@ -85,6 +91,13 @@ func ListGroupModelsPayload(groupID string) (GroupModelsPayload, error) {
 	readinessByChannelModel, err := resolveGroupBindingProcurementReadiness(DB, bindings)
 	if err != nil {
 		return GroupModelsPayload{}, err
+	}
+	componentsByModel := make(map[string][]ProviderModelPriceComponentDetail)
+	if DB.Migrator().HasTable(GroupModelPriceComponentsTableName) {
+		componentsByModel, err = listGroupModelPriceComponentsWithDB(DB, groupCatalog.Id, modelNamesFromGroupRows(groupModels))
+		if err != nil {
+			return GroupModelsPayload{}, err
+		}
 	}
 	channelsByModel := make(map[string][]GroupModelViewChannel)
 	for _, item := range bindings {
@@ -137,16 +150,30 @@ func ListGroupModelsPayload(groupID string) (GroupModelsPayload, error) {
 			return left.ChannelId < right.ChannelId
 		})
 		items = append(items, GroupModelViewItem{
-			Model:    modelName,
-			Provider: NormalizeGroupModelChannelProvider(row.Provider),
-			Enabled:  row.Enabled,
-			Channels: modelChannels,
+			Model:             modelName,
+			Provider:          NormalizeGroupModelChannelProvider(row.Provider),
+			Enabled:           row.Enabled,
+			PricingConfigured: row.PricingConfigured,
+			InputPrice:        row.InputPrice,
+			OutputPrice:       row.OutputPrice,
+			PriceUnit:         row.PriceUnit,
+			Currency:          row.Currency,
+			PriceComponents:   componentsByModel[modelName],
+			Channels:          modelChannels,
 		})
 	}
 	sort.Slice(items, func(i, j int) bool {
 		return items[i].Model < items[j].Model
 	})
 	return GroupModelsPayload{Items: items}, nil
+}
+
+func modelNamesFromGroupRows(rows []GroupModel) []string {
+	models := make([]string, 0, len(rows))
+	for _, row := range rows {
+		models = append(models, strings.TrimSpace(row.Model))
+	}
+	return normalizeTrimmedValuesPreserveOrder(models)
 }
 
 func groupBindingReadinessKey(channelID string, modelName string) string {
@@ -414,6 +441,11 @@ func deleteSingleGroupModelWithDB(db *gorm.DB, groupID string, modelName string)
 		return fmt.Errorf("模型不能为空")
 	}
 	groupCol := `"group"`
+	if db.Migrator().HasTable(GroupModelPriceComponentsTableName) {
+		if err := db.Where(groupCol+" = ? AND model = ?", groupID, modelName).Delete(&GroupModelPriceComponent{}).Error; err != nil {
+			return err
+		}
+	}
 	if err := db.Where(groupCol+" = ? AND model = ?", groupID, modelName).Delete(&GroupModelChannel{}).Error; err != nil {
 		return err
 	}
@@ -620,6 +652,19 @@ func replaceGroupModelsWithDB(db *gorm.DB, groupID string, channelIDs []string, 
 	}
 
 	groupCol := `"group"`
+	if db.Migrator().HasTable(GroupModelPriceComponentsTableName) {
+		keepModels := make([]string, 0, len(groupModels))
+		for _, groupModel := range groupModels {
+			keepModels = append(keepModels, strings.TrimSpace(groupModel.Model))
+		}
+		if len(keepModels) == 0 {
+			if err := db.Where(groupCol+" = ?", groupID).Delete(&GroupModelPriceComponent{}).Error; err != nil {
+				return err
+			}
+		} else if err := db.Where(groupCol+" = ? AND model NOT IN ?", groupID, keepModels).Delete(&GroupModelPriceComponent{}).Error; err != nil {
+			return err
+		}
+	}
 	rows := make([]GroupModelChannel, 0, len(groupModels)*len(allowedChannelIDs))
 	priorityByChannelID, err := listGroupChannelPriorityByChannelWithDB(db, groupID)
 	if err != nil {

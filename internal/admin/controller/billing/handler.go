@@ -580,16 +580,7 @@ func appendProcurementBatchHealthIssues(response *billingHealthResponse) {
 	}
 }
 
-func appendPricingPolicyHealthIssues(response *billingHealthResponse) {
-	if config.BillingTargetMargin <= 0 && config.BillingRiskBuffer <= 0 {
-		appendBillingHealthIssue(response, billingHealthIssue{
-			Key:     "pricing_policy_no_margin",
-			Level:   "warning",
-			Title:   "销售计价未配置利润保护",
-			Message: "当前目标利润率和风险缓冲都没有形成成本保护。生产环境建议至少配置一个利润保护参数。",
-			Link:    "/admin/setting?tab=operation&section=config",
-		})
-	}
+func appendFXSyncHealthIssues(response *billingHealthResponse) {
 	if config.FXAutoSyncEnabled && strings.TrimSpace(config.FXAutoSyncLastError) != "" {
 		message := "汇率同步最近一次失败"
 		if config.FXAutoSyncConsecutiveFailures > 0 {
@@ -625,7 +616,7 @@ func loadBillingHealthResponse() billingHealthResponse {
 	appendProviderPricingHealthIssues(&response)
 	appendProcurementCostHealthIssues(&response)
 	appendProcurementBatchHealthIssues(&response)
-	appendPricingPolicyHealthIssues(&response)
+	appendFXSyncHealthIssues(&response)
 	if consistency, err := model.InspectFinanceConsistency(model.LOG_DB, response.WindowStartAt, response.WindowEndAt); err != nil {
 		appendBillingHealthIssue(&response, billingHealthIssue{Key: "finance_consistency_check_failed", Level: "critical", Title: "财务记录一致性检查失败", Message: err.Error(), Link: "/admin/finance/health"})
 	} else if !consistency.Consistent {

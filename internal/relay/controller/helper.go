@@ -238,14 +238,11 @@ func postConsumeQuota(ctx context.Context, usage *relaymodel.Usage, meta *meta.M
 	billingSnapshot.SetBillingRatioBreakdown(billingRatio)
 	annotateTextBillingSnapshot(&billingSnapshot, settlementPricing.Source, resolveTextEstimateSourceLabel(estimateResult), meta.UpstreamRequestPath, textRequest)
 	imageFeeNote := ""
-	_, imageFeeNote, imageFeeErr := maybeApplyResponsesImageToolBilling(&billingSnapshot, usage, meta.ChannelProtocol, meta.ChannelModelConfigs, groupRatio, responsesImageTools)
+	_, imageFeeNote, imageFeeErr := maybeApplyResponsesImageToolBilling(&billingSnapshot, usage, meta.Group, meta.ChannelId, meta.PersonalChannelID, meta.CommunityOfferID, meta.ChannelProtocol, meta.ChannelModelConfigs, groupRatio, responsesImageTools)
 	if imageFeeErr != nil {
 		logger.Error(ctx, "calculate responses image tool billing failed: "+imageFeeErr.Error())
 	}
 	if snapshotErr == nil {
-		if err := billing.ApplyEstimatedProcurementCostFloor(&billingSnapshot, meta.ChannelId, meta.ActualModelName); err != nil {
-			logger.Error(ctx, "estimate procurement cost for text settlement failed: "+err.Error())
-		}
 		quota = billingSnapshot.ChargeAmount
 	}
 	totalTokens := promptTokens + completionTokens

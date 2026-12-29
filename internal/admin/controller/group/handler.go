@@ -425,6 +425,25 @@ func UpdateSingleGroupModel(c *gin.Context) {
 	})
 }
 
+func UpdateGroupModelPricing(c *gin.Context) {
+	id := strings.TrimSpace(c.Param("id"))
+	modelName := strings.TrimSpace(c.Param("model"))
+	if id == "" || modelName == "" {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "分组和模型不能为空"})
+		return
+	}
+	var req model.GroupModelPricingInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+	if err := model.UpdateGroupModelPricingWithDB(model.DB, id, modelName, req); err != nil {
+		respondGroupError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": ""})
+}
+
 func DeleteSingleGroupModel(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	if id == "" {

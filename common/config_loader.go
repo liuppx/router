@@ -155,12 +155,12 @@ type BillingConfig struct {
 	BaseURL        string `yaml:"base_url"`
 	APIKey         string `yaml:"api_key"`
 	TimeoutSeconds int    `yaml:"timeout_seconds"`
-	// CostRateFloorEnabled gates the online cost floor's use of cached
-	// billing-service cost quotes (see BillingServiceCostRateFloorEnabled).
-	CostRateFloorEnabled bool `yaml:"cost_rate_floor_enabled"`
-	// CostRateFloorTTLSeconds is the freshness window for a cached quote.
-	// Quotes older than this are ignored and the floor falls back to local.
-	CostRateFloorTTLSeconds int64 `yaml:"cost_rate_floor_ttl_seconds"`
+	// CostQuoteSyncEnabled gates scheduled cost quote synchronization for
+	// reconciliation and analysis. It does not affect request-time charges.
+	CostQuoteSyncEnabled bool `yaml:"cost_quote_sync_enabled"`
+	// CostQuoteFreshnessSeconds is the quote freshness window used as the basis
+	// for scheduled cost quote synchronization.
+	CostQuoteFreshnessSeconds int64 `yaml:"cost_quote_freshness_seconds"`
 }
 
 type IdentityConfig struct {
@@ -468,9 +468,9 @@ func applyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool, mode c
 	} else {
 		config.BillingServiceTimeoutSeconds = 20
 	}
-	config.BillingServiceCostRateFloorEnabled = cfg.Billing.CostRateFloorEnabled
-	if cfg.Billing.CostRateFloorTTLSeconds > 0 {
-		config.BillingServiceCostRateFloorTTLSeconds = cfg.Billing.CostRateFloorTTLSeconds
+	config.BillingServiceCostQuoteSyncEnabled = cfg.Billing.CostQuoteSyncEnabled
+	if cfg.Billing.CostQuoteFreshnessSeconds > 0 {
+		config.BillingServiceCostQuoteFreshnessSeconds = cfg.Billing.CostQuoteFreshnessSeconds
 	}
 	config.IdentityNodeURL = strings.TrimRight(strings.TrimSpace(cfg.Identity.NodeURL), "/")
 	config.IdentityAppID = strings.TrimSpace(cfg.Identity.AppID)

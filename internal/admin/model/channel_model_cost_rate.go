@@ -12,9 +12,9 @@ import (
 )
 
 // ChannelModelCostRate caches one normalized per-(channel, model, capacity_unit)
-// unit cost quote sourced from the billing service. The online cost floor reads
-// it (gated + TTL) and only treats a quote with Confidence="actual" as
-// production-grade; anything else falls back to the local procurement path.
+// unit cost quote sourced from the billing service. Cost reconciliation and
+// analysis use it. Request-time user billing does not read this cache. Only a
+// quote with Confidence="actual" is treated as production-grade.
 //
 // UnitCostYyc is the original unit price multiplied by its YYC conversion
 // rate at sync time. Currency identifies UnitCostOriginal for reconciliation.

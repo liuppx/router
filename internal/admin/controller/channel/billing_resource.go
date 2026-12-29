@@ -445,11 +445,9 @@ type channelCostQuoteReconcileData struct {
 	Rows             []channelCostQuoteReconcileRow `json:"rows"`
 }
 
-// GetChannelCostQuoteReconciliation is the P5 step-1 read-only reconciliation view:
-// it fetches the billing service's normalized cost quotes and shows them next to each
-// model's local procurement readiness. It NEVER changes online charging; it only
-// surfaces "service cost vs local cost" so an operator can validate consistency
-// before cost quotes are wired into the live cost floor.
+// GetChannelCostQuoteReconciliation is a read-only view of Billing service cost
+// quotes alongside each model's local procurement readiness. It supports cost
+// reconciliation and price review. The quotes do not affect request-time charges.
 func GetChannelCostQuoteReconciliation(c *gin.Context) {
 	channelID := strings.TrimSpace(c.Param("id"))
 	if channelID == "" {
@@ -516,9 +514,8 @@ func resolveChannelLocalReadinessByModel(channelID string, mode string) map[stri
 
 // SyncChannelCostQuotes pulls the billing service's cost quotes for a channel and
 // caches the production-grade (actual) ones into channel_model_cost_rates, converting
-// each unit cost to CNY via the currency charge rate. This is the operator-triggered
-// ingestion that lets the online cost floor use service costs (P5 §A.4 step 2). It
-// never changes charging by itself — the floor only reads the cache when enabled.
+// each unit cost to YYC via the currency charge rate. The cache supports reconciliation
+// and analysis and does not change request-time user charges.
 func SyncChannelCostQuotes(c *gin.Context) {
 	channelID := strings.TrimSpace(c.Param("id"))
 	if channelID == "" {
@@ -536,9 +533,9 @@ func SyncChannelCostQuotes(c *gin.Context) {
 }
 
 // SyncChannelCostQuotesForChannel fetches the billing service's cost quotes for a
-// channel and caches the production-grade (actual) ones into channel_model_cost_rates
-// (unit cost normalized to YYC). Shared by the admin endpoint and the scheduler.
-// Returns counts; never mutates charging directly.
+// channel and caches production-grade (actual) quotes into channel_model_cost_rates
+// (unit cost normalized to YYC). Shared by the admin endpoint and scheduler.
+// Returns counts and does not affect request-time user charges.
 func SyncChannelCostQuotesForChannel(ctx context.Context, channelID string) (int, int, error) {
 	normalizedChannelID := strings.TrimSpace(channelID)
 	if normalizedChannelID == "" {

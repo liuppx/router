@@ -163,6 +163,48 @@ func TestReplaceSingleGroupModelWithDB_PreservesDisabledState(t *testing.T) {
 	}
 }
 
+func TestReplaceGroupModelRowsWithDBPreservesGroupOwnedPrice(t *testing.T) {
+	db := openGroupModelBindingTestDB(t)
+	if err := db.AutoMigrate(&GroupModelPriceComponent{}); err != nil {
+		t.Fatalf("migrate group price components: %v", err)
+	}
+	if err := db.Create(&GroupCatalog{Id: "group-price", Name: "group-price", Enabled: true}).Error; err != nil {
+		t.Fatalf("create group: %v", err)
+	}
+	if err := db.Create(&GroupModel{
+		Group: "group-price", Model: "gpt-price", Enabled: true, PricingConfigured: true,
+		InputPrice: 1.25, OutputPrice: 2.5, PriceUnit: ProviderPriceUnitPer1MTokens, Currency: BillingCurrencyCodeYYC,
+	}).Error; err != nil {
+		t.Fatalf("create group model: %v", err)
+	}
+	if err := db.Create(&GroupModelPriceComponent{
+		Group: "group-price", Model: "gpt-price", Component: ProviderModelPriceComponentTextCacheRead,
+		Condition: "prompt_tokens_gt=200000", InputPrice: 0.75, PriceUnit: ProviderPriceUnitPer1MTokens,
+		Currency: BillingCurrencyCodeYYC,
+	}).Error; err != nil {
+		t.Fatalf("create group price component: %v", err)
+	}
+	if err := replaceGroupModelRowsWithDB(db, "group-price", []GroupModel{{
+		Group: "group-price", Model: "gpt-price", Enabled: true, Provider: "openai",
+	}}); err != nil {
+		t.Fatalf("replace group model routes: %v", err)
+	}
+	var stored GroupModel
+	if err := db.Where("\"group\" = ? AND model = ?", "group-price", "gpt-price").Take(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !stored.PricingConfigured || stored.InputPrice != 1.25 || stored.OutputPrice != 2.5 || stored.Currency != BillingCurrencyCodeYYC {
+		t.Fatalf("stored group price after route edit = %#v", stored)
+	}
+	var components []GroupModelPriceComponent
+	if err := db.Where("\"group\" = ? AND model = ?", "group-price", "gpt-price").Find(&components).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(components) != 1 || components[0].InputPrice != 0.75 {
+		t.Fatalf("stored group price components after route edit = %#v", components)
+	}
+}
+
 func TestReplaceSingleGroupModelWithDB_PreservesModelChannelBillingRatio(t *testing.T) {
 	db := openGroupModelBindingTestDB(t)
 

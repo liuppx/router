@@ -656,11 +656,11 @@ func RelayImageHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 	// Convert the original image model
 	imageRequest.Model, _ = getMappedModelName(imageRequest.Model, imagerule.ImageOriginModelName)
 	c.Set("response_format", imageRequest.ResponseFormat)
-	billingRatio := adminmodel.GetRouteBillingRatio(meta.Group, meta.OriginModelName, meta.ChannelId)
+	billingRatio := requestServiceBillingRatio(meta.ChannelId, meta.PersonalChannelID)
 	groupRatio := billingRatio.EffectiveRatio
-	pricing, pricingErr := adminmodel.ResolveChannelModelPricing(meta.ChannelProtocol, meta.ChannelModelConfigs, imageModel)
+	pricing, pricingErr := resolveRequestBillingPricing(meta.Group, imageModel, meta.ChannelId, meta.PersonalChannelID, meta.CommunityOfferID, meta.ChannelProtocol, meta.ChannelModelConfigs)
 	if pricingErr != nil {
-		if groupRatio == 0 {
+		if meta.PersonalChannelID != "" || adminmodel.IsPersonalChannelCandidateID(meta.ChannelId) {
 			pricing = adminmodel.ResolvedModelPricing{
 				Model:     imageModel,
 				Type:      adminmodel.InferModelType(imageModel),
@@ -888,10 +888,6 @@ func RelayImageHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 		billingSnapshot.SettlementMode = imageSettlementModeEstimateOnly
 	}
 	billingSnapshot.SetBillingRatioBreakdown(billingRatio)
-	if err := billing.ApplyEstimatedProcurementCostFloor(&billingSnapshot, meta.ChannelId, imageRequest.Model); err != nil {
-		logger.Errorf(ctx, "image billing procurement cost estimate failed user_id=%s group=%s channel_id=%s model=%s err=%q", strings.TrimSpace(meta.UserId), strings.TrimSpace(meta.Group), strings.TrimSpace(meta.ChannelId), strings.TrimSpace(imageRequest.Model), err.Error())
-		return openai.ErrorWrapper(err, "calculate_image_quota_failed", http.StatusInternalServerError)
-	}
 	quota := billingSnapshot.ChargeAmount
 	billingPlan, quotaErr := reserveRelayQuotaWithRequestAmount(ctx, meta, quota, requestPackageAmount)
 	if quotaErr != nil {
@@ -1019,9 +1015,6 @@ func RelayImageHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 		finalSnapshot.EstimateSource = imageEstimateSourceQwenImageOutputCount
 		finalSnapshot.SettlementMode = imageSettlementModeProviderUsageFinal
 		finalSnapshot.SetBillingRatioBreakdown(billingRatio)
-		if err := billing.ApplyEstimatedProcurementCostFloor(&finalSnapshot, meta.ChannelId, imageRequest.Model); err != nil {
-			logger.Errorf(ctx, "qwen image final procurement cost estimate failed user_id=%s group=%s channel_id=%s model=%s output_count=%d err=%q", strings.TrimSpace(meta.UserId), strings.TrimSpace(meta.Group), strings.TrimSpace(meta.ChannelId), strings.TrimSpace(imageRequest.Model), outputCount, err.Error())
-		}
 		billingSnapshot = finalSnapshot
 		quota = billingSnapshot.ChargeAmount
 	}

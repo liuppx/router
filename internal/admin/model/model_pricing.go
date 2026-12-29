@@ -113,6 +113,19 @@ func buildModelPricingIndexFromProviderDetailsMap(detailsMap map[string][]Provid
 }
 
 func ResolveChannelModelPricing(channelProtocol int, channelModels []ChannelModel, modelName string) (ResolvedModelPricing, error) {
+	modelPricingIndexLock.RLock()
+	index := modelPricingIndex
+	modelPricingIndexLock.RUnlock()
+	if len(index.byProviderAndModel) == 0 && DB != nil {
+		_ = SyncModelPricingCatalogWithDB(DB)
+		modelPricingIndexLock.RLock()
+		index = modelPricingIndex
+		modelPricingIndexLock.RUnlock()
+	}
+	return resolveChannelModelPricingWithIndex(index, channelProtocol, channelModels, modelName)
+}
+
+func resolveChannelModelPricingWithIndex(index providerModelPricingIndex, channelProtocol int, channelModels []ChannelModel, modelName string) (ResolvedModelPricing, error) {
 	normalizedModel := normalizePricingLookupModelName(modelName)
 	if normalizedModel == "" {
 		return ResolvedModelPricing{}, fmt.Errorf("model name is empty")
@@ -128,7 +141,7 @@ func ResolveChannelModelPricing(channelProtocol int, channelModels []ChannelMode
 		}
 	}
 
-	pricing, ok := lookupProviderDefaultModelPricing(pricingLookupModel, channelProtocol)
+	pricing, ok := lookupProviderDefaultModelPricingFromIndex(index, pricingLookupModel, channelProtocol)
 	if !ok {
 		pricing = ResolvedModelPricing{}
 	}
@@ -212,6 +225,10 @@ func lookupProviderDefaultModelPricing(modelName string, channelProtocol int) (R
 		modelPricingIndexLock.RUnlock()
 	}
 
+	return lookupProviderDefaultModelPricingFromIndex(index, modelName, channelProtocol)
+}
+
+func lookupProviderDefaultModelPricingFromIndex(index providerModelPricingIndex, modelName string, channelProtocol int) (ResolvedModelPricing, bool) {
 	preferredProvider := inferProviderByModel(modelName, channelProtocol, channelProtocol > 0)
 	if preferredProvider != "" {
 		canonicalModel := canonicalizeModelNameForProvider(preferredProvider, modelName)
@@ -318,8 +335,6 @@ func ResolveImageRequestPricing(pricing ResolvedModelPricing, size string, quali
 	}
 	if pricing.HasChannelOutputPriceOverride {
 		// Keep the channel-specific output price above provider component defaults.
-	} else if component.OutputPrice > 0 {
-		pricing.OutputPrice = component.OutputPrice
 	} else {
 		pricing.OutputPrice = 0
 	}
@@ -329,11 +344,7 @@ func ResolveImageRequestPricing(pricing ResolvedModelPricing, size string, quali
 	if component.Currency != "" && !pricing.HasChannelOverride {
 		pricing.Currency = component.Currency
 	}
-	if pricing.HasChannelOverride || strings.TrimSpace(strings.ToLower(component.Source)) == "channel_override" {
-		pricing.Source = "channel_override"
-	} else {
-		pricing.Source = "provider_component"
-	}
+	pricing.Source = resolvedPriceComponentSource(pricing, component)
 	pricing.MatchedComponent = component.Component
 	pricing.MatchedCondition = component.Condition
 	return pricing
@@ -388,10 +399,11 @@ func ResolveTextUsagePricing(pricing ResolvedModelPricing, endpoint string, prom
 
 func applyTextPriceComponent(pricing ResolvedModelPricing, component ProviderModelPriceComponentDetail) ResolvedModelPricing {
 	alignComponentTokenPrices(&pricing, &component)
-	if component.InputPrice > 0 && !pricing.HasChannelInputPriceOverride {
+	groupPrice := isGroupPriceComponent(component)
+	if (component.InputPrice > 0 || groupPrice) && !pricing.HasChannelInputPriceOverride {
 		pricing.InputPrice = component.InputPrice
 	}
-	if component.OutputPrice > 0 && !pricing.HasChannelOutputPriceOverride {
+	if (component.OutputPrice > 0 || groupPrice) && !pricing.HasChannelOutputPriceOverride {
 		pricing.OutputPrice = component.OutputPrice
 	}
 	if component.PriceUnit != "" && !pricing.HasChannelOverride {
@@ -400,11 +412,7 @@ func applyTextPriceComponent(pricing ResolvedModelPricing, component ProviderMod
 	if component.Currency != "" && !pricing.HasChannelOverride {
 		pricing.Currency = component.Currency
 	}
-	if pricing.HasChannelOverride || strings.TrimSpace(strings.ToLower(component.Source)) == "channel_override" {
-		pricing.Source = "channel_override"
-	} else {
-		pricing.Source = "provider_component"
-	}
+	pricing.Source = resolvedPriceComponentSource(pricing, component)
 	pricing.MatchedComponent = component.Component
 	pricing.MatchedCondition = component.Condition
 	return pricing
@@ -424,10 +432,11 @@ func ResolveAudioRequestPricing(pricing ResolvedModelPricing, output bool) Resol
 		return pricing
 	}
 	alignComponentTokenPrices(&pricing, &component)
-	if component.InputPrice > 0 {
+	groupPrice := isGroupPriceComponent(component)
+	if component.InputPrice > 0 || groupPrice {
 		pricing.InputPrice = component.InputPrice
 	}
-	if component.OutputPrice > 0 {
+	if component.OutputPrice > 0 || groupPrice {
 		pricing.OutputPrice = component.OutputPrice
 	}
 	if component.PriceUnit != "" {
@@ -436,7 +445,7 @@ func ResolveAudioRequestPricing(pricing ResolvedModelPricing, output bool) Resol
 	if component.Currency != "" {
 		pricing.Currency = component.Currency
 	}
-	pricing.Source = "provider_component"
+	pricing.Source = resolvedPriceComponentSource(pricing, component)
 	pricing.MatchedComponent = component.Component
 	pricing.MatchedCondition = component.Condition
 	return pricing
@@ -452,10 +461,11 @@ func ResolveVideoRequestPricing(pricing ResolvedModelPricing, attrs map[string]s
 		return pricing
 	}
 	alignComponentTokenPrices(&pricing, &component)
-	if component.InputPrice > 0 {
+	groupPrice := isGroupPriceComponent(component)
+	if component.InputPrice > 0 || groupPrice {
 		pricing.InputPrice = component.InputPrice
 	}
-	if component.OutputPrice > 0 {
+	if component.OutputPrice > 0 || groupPrice {
 		pricing.OutputPrice = component.OutputPrice
 	}
 	if component.PriceUnit != "" {
@@ -464,10 +474,24 @@ func ResolveVideoRequestPricing(pricing ResolvedModelPricing, attrs map[string]s
 	if component.Currency != "" {
 		pricing.Currency = component.Currency
 	}
-	pricing.Source = "provider_component"
+	pricing.Source = resolvedPriceComponentSource(pricing, component)
 	pricing.MatchedComponent = component.Component
 	pricing.MatchedCondition = component.Condition
 	return pricing
+}
+
+func isGroupPriceComponent(component ProviderModelPriceComponentDetail) bool {
+	return strings.TrimSpace(strings.ToLower(component.Source)) == "group_price"
+}
+
+func resolvedPriceComponentSource(pricing ResolvedModelPricing, component ProviderModelPriceComponentDetail) string {
+	if isGroupPriceComponent(component) {
+		return "group_price"
+	}
+	if pricing.HasChannelOverride || strings.TrimSpace(strings.ToLower(component.Source)) == "channel_override" {
+		return "channel_override"
+	}
+	return "provider_component"
 }
 
 func selectProviderPriceComponent(components []ProviderModelPriceComponentDetail, componentType string, attrs map[string]string) (ProviderModelPriceComponentDetail, bool) {
@@ -500,6 +524,8 @@ func SelectProviderPriceComponent(components []ProviderModelPriceComponentDetail
 
 func providerPriceComponentSourcePriority(source string) int {
 	switch strings.TrimSpace(strings.ToLower(source)) {
+	case "group_price":
+		return 40
 	case "channel_override":
 		return 30
 	case "manual":

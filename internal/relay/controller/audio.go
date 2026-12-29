@@ -16,7 +16,6 @@ import (
 	"github.com/yeying-community/router/common/client"
 	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/ctxkey"
-	"github.com/yeying-community/router/common/logger"
 	"github.com/yeying-community/router/internal/admin/model"
 	adminmodel "github.com/yeying-community/router/internal/admin/model"
 	"github.com/yeying-community/router/internal/relay/adaptor/openai"
@@ -55,11 +54,11 @@ func RelayAudioHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 	}
 	var err error
 
-	billingRatio := adminmodel.GetRouteBillingRatio(group, audioModel, channelId)
+	billingRatio := requestServiceBillingRatio(channelId, meta.PersonalChannelID)
 	groupRatio := billingRatio.EffectiveRatio
-	pricing, pricingErr := adminmodel.ResolveChannelModelPricing(channelProtocol, meta.ChannelModelConfigs, audioModel)
+	pricing, pricingErr := resolveRequestBillingPricing(group, audioModel, channelId, meta.PersonalChannelID, meta.CommunityOfferID, channelProtocol, meta.ChannelModelConfigs)
 	if pricingErr != nil {
-		if groupRatio == 0 {
+		if meta.PersonalChannelID != "" || adminmodel.IsPersonalChannelCandidateID(channelId) {
 			pricing = adminmodel.ResolvedModelPricing{
 				Model:     audioModel,
 				Type:      adminmodel.InferModelType(audioModel),
@@ -85,9 +84,6 @@ func RelayAudioHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 		}
 		billingSnapshot.SetBillingRatioBreakdown(billingRatio)
 		annotateAudioBillingSnapshot(&billingSnapshot, pricing.Source, relayMode)
-		if err := billing.ApplyEstimatedProcurementCostFloor(&billingSnapshot, channelId, audioModel); err != nil {
-			return openai.ErrorWrapper(err, "calculate_audio_quota_failed", http.StatusInternalServerError)
-		}
 		preConsumedQuota = billingSnapshot.ChargeAmount
 		quota = preConsumedQuota
 		estimatedQuantity = int(billingSnapshot.InputQuantity + billingSnapshot.OutputQuantity)
@@ -99,9 +95,6 @@ func RelayAudioHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 		}
 		billingSnapshot.SetBillingRatioBreakdown(billingRatio)
 		annotateAudioBillingSnapshot(&billingSnapshot, pricing.Source, relayMode)
-		if err := billing.ApplyEstimatedProcurementCostFloor(&billingSnapshot, channelId, audioModel); err != nil {
-			return openai.ErrorWrapper(err, "calculate_audio_quota_failed", http.StatusInternalServerError)
-		}
 		preConsumedQuota = billingSnapshot.ChargeAmount
 		estimatedQuantity = int(billingSnapshot.InputQuantity + billingSnapshot.OutputQuantity)
 		estimatedChargeAmount = preConsumedQuota
@@ -263,9 +256,6 @@ func RelayAudioHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 		}
 		billingSnapshot.SetBillingRatioBreakdown(billingRatio)
 		annotateAudioBillingSnapshot(&billingSnapshot, pricing.Source, relayMode)
-		if err := billing.ApplyEstimatedProcurementCostFloor(&billingSnapshot, channelId, audioModel); err != nil {
-			logger.Errorf(ctx, "audio billing procurement cost estimate failed user_id=%s group=%s channel_id=%s model=%s err=%q", strings.TrimSpace(userId), strings.TrimSpace(group), strings.TrimSpace(channelId), strings.TrimSpace(audioModel), err.Error())
-		}
 		quota = billingSnapshot.ChargeAmount
 		resp.Body = io.NopCloser(bytes.NewBuffer(responseBody))
 	}
