@@ -238,6 +238,10 @@ func TestResponsesImageToolBillingAnnotatesMixedSources(t *testing.T) {
 	detail, note, err := maybeApplyResponsesImageToolBilling(
 		&snapshot,
 		usage,
+		"",
+		"personal:test",
+		"personal:test",
+		"",
 		0,
 		[]adminmodel.ChannelModel{
 			{

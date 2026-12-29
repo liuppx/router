@@ -774,6 +774,74 @@ func TestResolveTextRequestPricingFallsBackWhenNoEndpointMatch(t *testing.T) {
 	}
 }
 
+func TestGroupPriceComponentsOverrideBasePriceAndPreserveSource(t *testing.T) {
+	pricing := ResolvedModelPricing{
+		Model: "gpt-group-price-test", InputPrice: 10, OutputPrice: 20,
+		PriceUnit: ProviderPriceUnitPer1MTokens, Currency: BillingCurrencyCodeYYC, Source: "group_price",
+		PriceComponents: []ProviderModelPriceComponentDetail{{
+			Component: ProviderModelPriceComponentText, Condition: "endpoint=/v1/responses",
+			InputPrice: 0, OutputPrice: 5, PriceUnit: ProviderPriceUnitPer1MTokens,
+			Currency: BillingCurrencyCodeYYC, Source: "group_price",
+		}},
+	}
+
+	resolved := ResolveTextUsagePricing(pricing, "/v1/responses", 100, 50)
+	if resolved.InputPrice != 0 || resolved.OutputPrice != 5 {
+		t.Fatalf("group component prices = input %v output %v, want 0/5", resolved.InputPrice, resolved.OutputPrice)
+	}
+	if resolved.Source != "group_price" {
+		t.Fatalf("group component source = %q, want group_price", resolved.Source)
+	}
+	if resolved.MatchedComponent != ProviderModelPriceComponentText {
+		t.Fatalf("matched component = %q, want text", resolved.MatchedComponent)
+	}
+}
+
+func TestGroupPriceComponentSourceIsPreservedAcrossModalities(t *testing.T) {
+	tests := []struct {
+		name    string
+		resolve func(ResolvedModelPricing) ResolvedModelPricing
+		pricing ResolvedModelPricing
+	}{
+		{
+			name: "image",
+			resolve: func(pricing ResolvedModelPricing) ResolvedModelPricing {
+				return ResolveImageRequestPricing(pricing, "1024x1024", "standard")
+			},
+			pricing: ResolvedModelPricing{InputPrice: 8, OutputPrice: 9, PriceUnit: ProviderPriceUnitPerImage, Currency: BillingCurrencyCodeYYC,
+				PriceComponents: []ProviderModelPriceComponentDetail{{Component: ProviderModelPriceComponentImageGeneration, InputPrice: 0, OutputPrice: 0, PriceUnit: ProviderPriceUnitPerImage, Currency: BillingCurrencyCodeYYC, Source: "group_price"}}},
+		},
+		{
+			name: "audio",
+			resolve: func(pricing ResolvedModelPricing) ResolvedModelPricing {
+				return ResolveAudioRequestPricing(pricing, true)
+			},
+			pricing: ResolvedModelPricing{InputPrice: 8, OutputPrice: 9, PriceUnit: ProviderPriceUnitPerMinute, Currency: BillingCurrencyCodeYYC,
+				PriceComponents: []ProviderModelPriceComponentDetail{{Component: ProviderModelPriceComponentAudioOutput, InputPrice: 0, OutputPrice: 0, PriceUnit: ProviderPriceUnitPerMinute, Currency: BillingCurrencyCodeYYC, Source: "group_price"}}},
+		},
+		{
+			name: "video",
+			resolve: func(pricing ResolvedModelPricing) ResolvedModelPricing {
+				return ResolveVideoRequestPricing(pricing, map[string]string{"size": "720p"})
+			},
+			pricing: ResolvedModelPricing{InputPrice: 8, OutputPrice: 9, PriceUnit: ProviderPriceUnitPerSecond, Currency: BillingCurrencyCodeYYC,
+				PriceComponents: []ProviderModelPriceComponentDetail{{Component: ProviderModelPriceComponentVideoGeneration, Condition: "size=720p", InputPrice: 0, OutputPrice: 0, PriceUnit: ProviderPriceUnitPerSecond, Currency: BillingCurrencyCodeYYC, Source: "group_price"}}},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resolved := test.resolve(test.pricing)
+			if resolved.Source != "group_price" {
+				t.Fatalf("pricing source = %q, want group_price", resolved.Source)
+			}
+			if resolved.InputPrice != 0 || resolved.OutputPrice != 0 {
+				t.Fatalf("group component zero prices = input %v output %v, want 0/0", resolved.InputPrice, resolved.OutputPrice)
+			}
+		})
+	}
+}
+
 func TestResolveAudioRequestPricingMatchesAudioOutputComponent(t *testing.T) {
 	pricing := ResolveAudioRequestPricing(ResolvedModelPricing{
 		Model:      "gpt-4o-mini-tts",

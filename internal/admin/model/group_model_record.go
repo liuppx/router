@@ -15,12 +15,18 @@ const (
 )
 
 type GroupModel struct {
-	Group     string `json:"group" gorm:"column:group;primaryKey;type:varchar(32);autoIncrement:false"`
-	Model     string `json:"model" gorm:"primaryKey;type:varchar(255);autoIncrement:false"`
-	Provider  string `json:"provider" gorm:"type:varchar(128);default:'';index"`
-	Enabled   bool   `json:"enabled" gorm:"not null;index"`
-	CreatedAt int64  `json:"created_at" gorm:"bigint;index"`
-	UpdatedAt int64  `json:"updated_at" gorm:"bigint;index"`
+	Group             string                              `json:"group" gorm:"column:group;primaryKey;type:varchar(32);autoIncrement:false"`
+	Model             string                              `json:"model" gorm:"primaryKey;type:varchar(255);autoIncrement:false"`
+	Provider          string                              `json:"provider" gorm:"type:varchar(128);default:'';index"`
+	Enabled           bool                                `json:"enabled" gorm:"not null;index"`
+	PricingConfigured bool                                `json:"pricing_configured" gorm:"not null;default:false"`
+	InputPrice        float64                             `json:"input_price" gorm:"type:double precision;not null;default:0"`
+	OutputPrice       float64                             `json:"output_price" gorm:"type:double precision;not null;default:0"`
+	PriceUnit         string                              `json:"price_unit" gorm:"type:varchar(64);not null;default:''"`
+	Currency          string                              `json:"currency" gorm:"type:varchar(16);not null;default:'YYC'"`
+	PriceComponents   []ProviderModelPriceComponentDetail `json:"price_components,omitempty" gorm:"-"`
+	CreatedAt         int64                               `json:"created_at" gorm:"bigint;index"`
+	UpdatedAt         int64                               `json:"updated_at" gorm:"bigint;index"`
 }
 
 func (GroupModel) TableName() string {
@@ -103,8 +109,18 @@ func replaceGroupModelRowsWithDB(db *gorm.DB, groupID string, rows []GroupModel)
 		row.Group = groupID
 		row.Provider = NormalizeGroupModelChannelProvider(row.Provider)
 		row.UpdatedAt = now
-		if existing, ok := existingByModel[row.Model]; ok && existing.CreatedAt > 0 {
-			row.CreatedAt = existing.CreatedAt
+		if existing, ok := existingByModel[row.Model]; ok {
+			if existing.CreatedAt > 0 {
+				row.CreatedAt = existing.CreatedAt
+			}
+			// Channel bindings can be edited independently of the group-owned
+			// service price. Preserve the price so routine route updates cannot
+			// silently disable billing or reset an administrator's saved price.
+			row.PricingConfigured = existing.PricingConfigured
+			row.InputPrice = existing.InputPrice
+			row.OutputPrice = existing.OutputPrice
+			row.PriceUnit = existing.PriceUnit
+			row.Currency = existing.Currency
 		} else {
 			row.CreatedAt = now
 		}

@@ -106,11 +106,7 @@ func buildRealtimeProxyLog(relayMeta *meta.Meta, upstreamURL string, usage *rela
 	if modelName == "" {
 		modelName = strings.TrimSpace(relayMeta.OriginModelName)
 	}
-	ratioModel := strings.TrimSpace(relayMeta.OriginModelName)
-	if ratioModel == "" {
-		ratioModel = modelName
-	}
-	billingRatio := adminmodel.GetRouteBillingRatio(relayMeta.Group, ratioModel, relayMeta.ChannelId)
+	billingRatio := requestServiceBillingRatio(relayMeta.ChannelId, relayMeta.PersonalChannelID)
 	entry := &adminmodel.Log{
 		UserId:                   strings.TrimSpace(relayMeta.UserId),
 		GroupId:                  strings.TrimSpace(relayMeta.Group),
@@ -135,9 +131,13 @@ func buildRealtimeProxyLog(relayMeta *meta.Meta, upstreamURL string, usage *rela
 		return entry
 	}
 	groupRatio := billingRatio.EffectiveRatio
-	pricing, err := adminmodel.ResolveChannelModelPricing(relayMeta.ChannelProtocol, relayMeta.ChannelModelConfigs, modelName)
+	billingModelName := strings.TrimSpace(relayMeta.OriginModelName)
+	if billingModelName == "" {
+		billingModelName = modelName
+	}
+	pricing, err := resolveRequestBillingPricing(relayMeta.Group, billingModelName, relayMeta.ChannelId, relayMeta.PersonalChannelID, relayMeta.CommunityOfferID, relayMeta.ChannelProtocol, relayMeta.ChannelModelConfigs)
 	if err != nil {
-		if groupRatio == 0 {
+		if relayMeta.PersonalChannelID != "" || adminmodel.IsPersonalChannelCandidateID(relayMeta.ChannelId) {
 			pricing = adminmodel.ResolvedModelPricing{
 				Model:     modelName,
 				Type:      adminmodel.InferModelType(modelName),
@@ -163,9 +163,6 @@ func buildRealtimeProxyLog(relayMeta *meta.Meta, upstreamURL string, usage *rela
 	snapshot.EstimateSource = billingEstimateSourceRealtimeUpstreamUsage
 	snapshot.SettlementMode = billingSettlementModeRealtimeUsageFinal
 	contentSuffix := "realtime websocket usage metered; upstream_url=" + strings.TrimSpace(upstreamURL)
-	if err := billing.ApplyEstimatedProcurementCostFloor(&snapshot, relayMeta.ChannelId, modelName); err != nil {
-		contentSuffix = "realtime websocket usage metered; procurement floor unavailable; upstream_url=" + strings.TrimSpace(upstreamURL)
-	}
 	entry.PromptTokens = usage.PromptTokens
 	entry.CompletionTokens = usage.CompletionTokens
 	entry.Quota = snapshot.ChargeAmount

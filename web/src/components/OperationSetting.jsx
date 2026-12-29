@@ -38,8 +38,8 @@ const OPERATION_KEYS = {
 const PRICING_POLICY_KEYS = {
   targetMargin: 'BillingTargetMargin',
   riskBuffer: 'BillingRiskBuffer',
-  costRateFloorEnabled: 'BillingServiceCostRateFloorEnabled',
-  costRateFloorTTLSeconds: 'BillingServiceCostRateFloorTTLSeconds',
+  costQuoteSyncEnabled: 'BillingServiceCostQuoteSyncEnabled',
+  costQuoteFreshnessSeconds: 'BillingServiceCostQuoteFreshnessSeconds',
 };
 
 const OperationSetting = ({ section = '', showSectionTitle = true }) => {
@@ -58,8 +58,8 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
     ChannelBillingAutoRefreshLastRunAt: 0,
     [PRICING_POLICY_KEYS.targetMargin]: 0,
     [PRICING_POLICY_KEYS.riskBuffer]: 0,
-    [PRICING_POLICY_KEYS.costRateFloorEnabled]: 'false',
-    [PRICING_POLICY_KEYS.costRateFloorTTLSeconds]: 900,
+    [PRICING_POLICY_KEYS.costQuoteSyncEnabled]: 'false',
+    [PRICING_POLICY_KEYS.costQuoteFreshnessSeconds]: 900,
   });
   const [originInputs, setOriginInputs] = useState({});
   const [topupPlanOptions, setTopupPlanOptions] = useState([]);
@@ -364,22 +364,22 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
             break;
           }
           const ttlSeconds = Number(
-            inputs[PRICING_POLICY_KEYS.costRateFloorTTLSeconds] ?? 900
+            inputs[PRICING_POLICY_KEYS.costQuoteFreshnessSeconds] ?? 900
           );
-          if (!Number.isFinite(ttlSeconds) || ttlSeconds < 0) {
-            showError(t('setting.operation.pricing.cost_rate_floor_ttl_invalid'));
+          if (!Number.isFinite(ttlSeconds) || ttlSeconds < 60) {
+            showError(t('setting.operation.pricing.cost_quote_freshness_seconds_invalid'));
             break;
           }
           const pricingOptions = [
             [PRICING_POLICY_KEYS.targetMargin, targetMargin],
             [PRICING_POLICY_KEYS.riskBuffer, riskBuffer],
             [
-              PRICING_POLICY_KEYS.costRateFloorEnabled,
-              inputs[PRICING_POLICY_KEYS.costRateFloorEnabled] === 'true'
+              PRICING_POLICY_KEYS.costQuoteSyncEnabled,
+              inputs[PRICING_POLICY_KEYS.costQuoteSyncEnabled] === 'true'
                 ? 'true'
                 : 'false',
             ],
-            [PRICING_POLICY_KEYS.costRateFloorTTLSeconds, Math.trunc(ttlSeconds)],
+            [PRICING_POLICY_KEYS.costQuoteFreshnessSeconds, Math.trunc(ttlSeconds)],
           ];
           for (const [key, nextValue] of pricingOptions) {
             const normalizedNextValue = `${nextValue}`;
@@ -764,18 +764,18 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
                 </AppFormRow>
                 <AppFormRow>
                   <AppField
-                    label={t('setting.operation.pricing.cost_rate_floor_enabled')}
-                    hint={t('setting.operation.pricing.cost_rate_floor_enabled_hint')}
+                    label={t('setting.operation.pricing.cost_quote_sync_enabled')}
+                    hint={t('setting.operation.pricing.cost_quote_sync_enabled_hint')}
                   >
                     <AppSwitch
                       checked={
-                        inputs[PRICING_POLICY_KEYS.costRateFloorEnabled] === 'true'
+                        inputs[PRICING_POLICY_KEYS.costQuoteSyncEnabled] === 'true'
                       }
                       onChange={() =>
                         handleInputChange(null, {
-                          name: PRICING_POLICY_KEYS.costRateFloorEnabled,
+                          name: PRICING_POLICY_KEYS.costQuoteSyncEnabled,
                           value:
-                            inputs[PRICING_POLICY_KEYS.costRateFloorEnabled] ===
+                            inputs[PRICING_POLICY_KEYS.costQuoteSyncEnabled] ===
                             'true'
                               ? 'false'
                               : 'true',
@@ -784,16 +784,16 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
                     />
                   </AppField>
                   <AppField
-                    label={t('setting.operation.pricing.cost_rate_floor_ttl')}
-                    hint={t('setting.operation.pricing.cost_rate_floor_ttl_hint')}
+                    label={t('setting.operation.pricing.cost_quote_freshness_seconds')}
+                    hint={t('setting.operation.pricing.cost_quote_freshness_seconds_hint')}
                   >
                     <AppInputNumber
                       className='router-section-input'
-                      name={PRICING_POLICY_KEYS.costRateFloorTTLSeconds}
+                      name={PRICING_POLICY_KEYS.costQuoteFreshnessSeconds}
                       value={
-                        inputs[PRICING_POLICY_KEYS.costRateFloorTTLSeconds] ?? 900
+                        inputs[PRICING_POLICY_KEYS.costQuoteFreshnessSeconds] ?? 900
                       }
-                      min={0}
+                      min={60}
                       step={60}
                       fluid
                       onChange={handleInputChange}

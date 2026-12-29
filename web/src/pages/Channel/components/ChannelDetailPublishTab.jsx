@@ -125,27 +125,6 @@ const ChannelDetailPublishTab = ({
     return publishRows.filter((row) => normalizePublishStatus(row) === statusFilter);
   }, [publishRows, statusFilter]);
 
-  const modelHasComplexPricing = (row) => {
-    const complexPricingDetails = getComplexPricingDetailsForModel(row);
-    return complexPricingDetails.some((detail) =>
-      (detail.price_components || []).some(
-        (component) =>
-          Number(component.input_price || 0) > 0 ||
-          Number(component.output_price || 0) > 0,
-      ),
-    );
-  };
-
-  const hasPositiveSellPrice = (row) => {
-    if (
-      Number(getEffectivePriceForModel(row, 'input_price') || 0) > 0 ||
-      Number(getEffectivePriceForModel(row, 'output_price') || 0) > 0
-    ) {
-      return true;
-    }
-    return modelHasComplexPricing(row);
-  };
-
   const formatPriceMeta = (meta) => {
     const parts = [];
     const currency = (meta?.currency || '').toString().trim().toUpperCase();
@@ -249,18 +228,13 @@ const ChannelDetailPublishTab = ({
         </div>
       );
     }
-    const missingSellPrice =
-      normalizeChannelModelType(row?.type) !== 'image' && !hasPositiveSellPrice(row);
     const publishDisabled =
       publishReadonly ||
       isMutating ||
-      status !== 'pending_publish' ||
-      missingSellPrice;
+      status !== 'pending_publish';
     let blockReason = '';
     let blockTab = '';
-    if (missingSellPrice) {
-      blockReason = t('channel.edit.publish.zero_price_blocked');
-    } else if (status !== 'pending_publish') {
+    if (status !== 'pending_publish') {
       blockReason = t(`channel.edit.publish.check_status.${status}`);
       if (status === 'pending_config') {
         blockTab = 'endpoints';
@@ -419,13 +393,13 @@ const ChannelDetailPublishTab = ({
               },
             },
             {
-              title: t('channel.edit.model_selector.table.input_price'),
+              title: t('channel.edit.publish.table.provider_input_price'),
               key: 'input_price',
               width: 112,
               render: (_, row) => renderPrice(row, 'input_price'),
             },
             {
-              title: t('channel.edit.model_selector.table.output_price'),
+              title: t('channel.edit.publish.table.provider_output_price'),
               key: 'output_price',
               width: 112,
               render: (_, row) => renderPrice(row, 'output_price'),

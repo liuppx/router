@@ -2294,6 +2294,17 @@ paths:
         - $ref: "#/components/parameters/ModelPath"
       responses:
         "200": { $ref: "#/components/responses/APIResponse" }
+  /api/v1/admin/group/{id}/models/{model}/pricing:
+    put:
+      tags: [Admin Groups]
+      summary: Update group model YYC pricing
+      description: Saves the group-owned model service price and supported usage-condition components. The currency is fixed to YYC.
+      parameters:
+        - $ref: "#/components/parameters/IDPath"
+        - $ref: "#/components/parameters/ModelPath"
+      requestBody: { $ref: "#/components/requestBodies/JSONBody" }
+      responses:
+        "200": { $ref: "#/components/responses/APIResponse" }
   /api/v1/admin/entitlement/payments:
     get:
       tags: [Admin Entitlement]

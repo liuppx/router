@@ -249,8 +249,26 @@ func TestRealtimeUsageObserverAggregatesUsageEvents(t *testing.T) {
 }
 
 func TestBuildRealtimeProxyLogWithReturnedUsageMetersBilling(t *testing.T) {
-	inputPrice := 0.01
-	outputPrice := 0.02
+	db := newRelayEndpointBindingTestDB(t)
+	if err := db.AutoMigrate(&adminmodel.GroupModel{}, &adminmodel.GroupModelPriceComponent{}, &adminmodel.BillingCurrency{}); err != nil {
+		t.Fatalf("migrate group pricing test tables: %v", err)
+	}
+	if err := db.Create(&adminmodel.BillingCurrency{
+		Code: adminmodel.BillingCurrencyCodeYYC, ChargeRate: 1,
+		Status: adminmodel.BillingCurrencyStatusEnabled,
+	}).Error; err != nil {
+		t.Fatalf("seed YYC billing currency: %v", err)
+	}
+	if err := adminmodel.SyncBillingCurrencyCatalogWithDB(db); err != nil {
+		t.Fatalf("load YYC billing currency: %v", err)
+	}
+	if err := db.Create(&adminmodel.GroupModel{
+		Group: "group-1", Model: "gpt-realtime-2", Provider: "openai", Enabled: true,
+		PricingConfigured: true, InputPrice: 1_000, OutputPrice: 2_000,
+		PriceUnit: adminmodel.ProviderPriceUnitPer1MTokens, Currency: adminmodel.BillingCurrencyCodeYYC,
+	}).Error; err != nil {
+		t.Fatalf("seed group model price: %v", err)
+	}
 	entry := buildRealtimeProxyLog(&meta.Meta{
 		UserId:              "user-1",
 		Group:               "group-1",
@@ -264,14 +282,10 @@ func TestBuildRealtimeProxyLogWithReturnedUsageMetersBilling(t *testing.T) {
 		StartTime:           time.Now().Add(-100 * time.Millisecond),
 		ChannelModelConfigs: []adminmodel.ChannelModel{
 			{
-				ChannelId:   "channel-1",
-				Model:       "gpt-realtime-upstream",
-				Type:        adminmodel.ProviderModelTypeText,
-				Selected:    true,
-				InputPrice:  &inputPrice,
-				OutputPrice: &outputPrice,
-				PriceUnit:   adminmodel.ProviderPriceUnitPer1KTokens,
-				Currency:    adminmodel.ProviderPriceCurrencyUSD,
+				ChannelId: "channel-1",
+				Model:     "gpt-realtime-upstream",
+				Type:      adminmodel.ProviderModelTypeText,
+				Selected:  true,
 			},
 		},
 	}, "wss://api.openai.com/v1/realtime?model=gpt-realtime-upstream", &relaymodel.Usage{
@@ -283,13 +297,16 @@ func TestBuildRealtimeProxyLogWithReturnedUsageMetersBilling(t *testing.T) {
 		t.Fatal("buildRealtimeProxyLog() returned nil")
 	}
 	if entry.PromptTokens != 1000 || entry.CompletionTokens != 1000 {
-		t.Fatalf("token fields prompt/completion=%d/%d, want 1000/1000", entry.PromptTokens, entry.CompletionTokens)
+		t.Fatalf("token fields prompt/completion=%d/%d, want 1000/1000; content=%q", entry.PromptTokens, entry.CompletionTokens, entry.Content)
 	}
 	if entry.Quota <= 0 || entry.BillingChargeAmount <= 0 {
 		t.Fatalf("quota fields quota=%d charge=%d, want positive metered charge", entry.Quota, entry.BillingChargeAmount)
 	}
 	if entry.BillingUsageSource != billingUsageSourceUpstreamUsage {
 		t.Fatalf("BillingUsageSource=%q, want %q", entry.BillingUsageSource, billingUsageSourceUpstreamUsage)
+	}
+	if entry.BillingPricingSource != "group_price" {
+		t.Fatalf("BillingPricingSource=%q, want group_price", entry.BillingPricingSource)
 	}
 	if entry.BillingEstimateSource != billingEstimateSourceRealtimeUpstreamUsage {
 		t.Fatalf("BillingEstimateSource=%q, want %q", entry.BillingEstimateSource, billingEstimateSourceRealtimeUpstreamUsage)

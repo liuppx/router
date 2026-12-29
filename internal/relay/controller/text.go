@@ -97,11 +97,11 @@ func RelayTextHelper(c *gin.Context) *model.ErrorWithStatusCode {
 			strings.TrimSpace(meta.ActualModelName),
 		)
 	}
-	billingRatio := adminmodel.GetRouteBillingRatio(meta.Group, meta.OriginModelName, meta.ChannelId)
+	billingRatio := requestServiceBillingRatio(meta.ChannelId, meta.PersonalChannelID)
 	groupRatio := billingRatio.EffectiveRatio
-	pricing, err := adminmodel.ResolveChannelModelPricing(meta.ChannelProtocol, meta.ChannelModelConfigs, textRequest.Model)
+	pricing, err := resolveRequestBillingPricing(meta.Group, textRequest.Model, meta.ChannelId, meta.PersonalChannelID, meta.CommunityOfferID, meta.ChannelProtocol, meta.ChannelModelConfigs)
 	if err != nil {
-		if groupRatio == 0 {
+		if meta.PersonalChannelID != "" || adminmodel.IsPersonalChannelCandidateID(meta.ChannelId) {
 			pricing = adminmodel.ResolvedModelPricing{
 				Model:     textRequest.Model,
 				Type:      adminmodel.InferModelType(textRequest.Model),
@@ -110,7 +110,7 @@ func RelayTextHelper(c *gin.Context) *model.ErrorWithStatusCode {
 				Source:    "group_free",
 			}
 		} else {
-			logger.Errorf(ctx, "ResolveChannelModelPricing failed: %s", err.Error())
+			logger.Errorf(ctx, "resolve request billing pricing failed: %s", err.Error())
 			return openai.ErrorWrapper(err, "model_pricing_not_configured", http.StatusServiceUnavailable)
 		}
 	}
@@ -206,10 +206,6 @@ func RelayTextHelper(c *gin.Context) *model.ErrorWithStatusCode {
 		preConsumedSnapshot.PrechargePolicySource = policyResolution.Source
 		preConsumedSnapshot.PrechargePolicyVersion = policyResolution.Version
 		preConsumedSnapshot.PrechargeReservedTokens = reservedTokens
-		if err := billing.ApplyEstimatedProcurementCostFloor(&preConsumedSnapshot, meta.ChannelId, meta.ActualModelName); err != nil {
-			logger.Errorf(ctx, "estimate procurement cost for text pre-consume failed: %s", err.Error())
-			return openai.ErrorWrapper(err, "calculate_text_quota_failed", http.StatusInternalServerError)
-		}
 		groupReservedQuota = preConsumedSnapshot.ChargeAmount
 	}
 	billingPlan, quotaErr := reserveRelayQuota(ctx, meta, groupReservedQuota)

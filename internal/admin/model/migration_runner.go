@@ -2606,6 +2606,16 @@ func mainVersionedMigrations() []versionedMigration {
 				return upsertProviderMigrationProvidersWithDB(tx, "openai")
 			},
 		},
+		{
+			Version:     "202612291000_group_model_yyc_pricing",
+			Description: "migrate enabled group model service prices to fixed YYC pricing",
+			Up:          migrateGroupModelPricingToYYCWithDB,
+		},
+		{
+			Version:     "202612291100_billing_cost_quote_setting_names",
+			Description: "rename billing cost quote sync settings and preserve their values",
+			Up:          migrateBillingCostQuoteSettingKeysWithDB,
+		},
 	}
 }
 

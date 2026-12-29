@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { formatPriceUnit, getPriceUnitOptions } from '../helpers/priceUnit';
+import { PRICE_COMPONENT_OPTIONS } from './ProvidersManager.helpers';
 import { API, showError, showInfo, showSuccess, timestamp2string, withCardLabels } from '../helpers';
 import { buildLogDrilldownPath } from './LogsTable.helpers';
 import useBatchRowActions from '../hooks/useBatchRowActions';
@@ -51,14 +53,12 @@ const createEmptyModelConfig = () => ({
   upstream_model: '',
   enabled: true,
   priority: null,
-  billing_ratio: 1,
 });
 
 const GROUP_DETAIL_CHANNEL_COLUMN_WIDTHS = {
   name: 280,
   status: 100,
   priority: 140,
-  billingRatio: 140,
   actions: 220,
 };
 
@@ -66,8 +66,42 @@ const GROUP_DETAIL_CHANNEL_TABLE_MIN_WIDTH =
   GROUP_DETAIL_CHANNEL_COLUMN_WIDTHS.name +
   GROUP_DETAIL_CHANNEL_COLUMN_WIDTHS.status +
   GROUP_DETAIL_CHANNEL_COLUMN_WIDTHS.priority +
-  GROUP_DETAIL_CHANNEL_COLUMN_WIDTHS.billingRatio +
   GROUP_DETAIL_CHANNEL_COLUMN_WIDTHS.actions;
+
+const createEmptyGroupModelPriceComponent = () => ({
+  component: 'text',
+  condition: '',
+  input_price: 0,
+  output_price: 0,
+  price_unit: 'per_1m_tokens',
+  currency: 'YYC',
+  source: 'group_price',
+});
+
+const GROUP_MODEL_PRICE_COMPONENT_OPTIONS = PRICE_COMPONENT_OPTIONS
+  .filter(({ value }) => !['realtime_text', 'realtime_audio'].includes(value));
+
+const normalizeGroupModelPricingDraft = (entry) => ({
+  input_price: Number(entry?.input_price ?? entry?.inputPrice ?? 0),
+  output_price: Number(entry?.output_price ?? entry?.outputPrice ?? 0),
+  price_unit: entry?.price_unit || entry?.priceUnit || 'per_1m_tokens',
+  price_components: (Array.isArray(entry?.price_components)
+    ? entry.price_components
+    : Array.isArray(entry?.priceComponents)
+      ? entry.priceComponents
+      : []).map(
+    (item) => ({
+      ...item,
+      component: item?.component || 'text',
+      condition: item?.condition || '',
+      input_price: Number(item?.input_price || 0),
+      output_price: Number(item?.output_price || 0),
+      price_unit: item?.price_unit || 'per_1m_tokens',
+      currency: 'YYC',
+      source: 'group_price',
+    }),
+  ),
+});
 
 const sortGroupModelRows = (items) =>
   [...(Array.isArray(items) ? items : [])].sort((a, b) => {
@@ -121,19 +155,7 @@ const collectChannelIDsFromGroupModels = (items) => {
   return ids;
 };
 
-const toSafeBillingRatio = (value, fallback = 1) => {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0) {
-    return Number(fallback) >= 0 ? Number(fallback) : 1;
-  }
-  return parsed;
-};
-
-const toChannelRows = (items) =>
-  (Array.isArray(items) ? items : []).map((item) => ({
-    ...item,
-    billing_ratio: toSafeBillingRatio(item?.billing_ratio, 1),
-  }));
+const toChannelRows = (items) => (Array.isArray(items) ? items : []);
 
 const getChannelModelOptionRows = (channel) =>
   Array.isArray(channel?.model_options)
@@ -148,6 +170,12 @@ const toDetailModelEntries = (items) =>
     return {
       model: item?.model || '',
       provider: item?.provider || '',
+      pricing_configured: item?.pricing_configured === true,
+      input_price: Number(item?.input_price || 0),
+      output_price: Number(item?.output_price || 0),
+      price_unit: item?.price_unit || '',
+      currency: item?.currency || '',
+      price_components: Array.isArray(item?.price_components) ? item.price_components : [],
       rows: rows.map((row) => ({
         model: item?.model || '',
         channel_id: row?.channel_id || '',
@@ -156,7 +184,6 @@ const toDetailModelEntries = (items) =>
         channel_status: Number(row?.channel_status || 0),
         upstream_model: row?.upstream_model || '',
         priority: row?.priority ?? 0,
-        billing_ratio: toSafeBillingRatio(row?.billing_ratio, 1),
         cost_ready: row?.cost_ready !== false,
         cost_status: row?.cost_status || '',
         enabled: item?.enabled !== false,
@@ -174,7 +201,6 @@ const flattenDetailModelEntriesToConfigRows = (items) =>
         upstream_model: row?.upstream_model || '',
         enabled: item?.allEnabled !== false,
         priority: row?.priority ?? 0,
-        billing_ratio: toSafeBillingRatio(row?.billing_ratio, 1),
         channel_name: row?.channel_name || '',
         channel_protocol: row?.channel_protocol || '',
         channel_status: Number(row?.channel_status || 0),
@@ -236,7 +262,6 @@ const ensureSelectedChannelsHaveModelRows = (rows, selectedChannelIDs, channelLo
         channel_id: channelID,
         upstream_model: item?.upstream_model || item?.model || '',
         priority: channel?.priority ?? null,
-        billing_ratio: 1,
       });
     });
   });
@@ -269,7 +294,7 @@ const toSafePriorityNumber = (value, fallback = 0) => {
 const formatPriorityLabel = (value) => `P${toSafePriorityNumber(value, 0)}`;
 
 const GroupsManager = ({ detailGroupId = '' }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const [mode, setMode] = useState(MODE_LIST);
@@ -304,10 +329,13 @@ const GroupsManager = ({ detailGroupId = '' }) => {
   const [detailEditingSection, setDetailEditingSection] = useState('');
   const [activeDetailTab, setActiveDetailTab] = useState('overview');
   const [detailChannelModalOpen, setDetailChannelModalOpen] = useState(false);
-  const [detailChannelDraft, setDetailChannelDraft] = useState({ id: '', priority: 0, billing_ratio: 1, models: [] });
+  const [detailChannelDraft, setDetailChannelDraft] = useState({ id: '', priority: 0, models: [] });
   const [detailModelModalOpen, setDetailModelModalOpen] = useState(false);
   const [detailModelEditTarget, setDetailModelEditTarget] = useState('');
   const [detailModelChannelDrafts, setDetailModelChannelDrafts] = useState([]);
+  const [detailPricingModalOpen, setDetailPricingModalOpen] = useState(false);
+  const [detailPricingEditTarget, setDetailPricingEditTarget] = useState('');
+  const [detailPricingDraft, setDetailPricingDraft] = useState(normalizeGroupModelPricingDraft());
   const [detailAddModelModalOpen, setDetailAddModelModalOpen] = useState(false);
   const [detailAddModelOptions, setDetailAddModelOptions] = useState([]);
   const [detailAddModelValues, setDetailAddModelValues] = useState([]);
@@ -460,6 +488,9 @@ const GroupsManager = ({ detailGroupId = '' }) => {
     setDetailModelModalOpen(false);
     setDetailModelEditTarget('');
     setDetailModelChannelDrafts([]);
+    setDetailPricingModalOpen(false);
+    setDetailPricingEditTarget('');
+    setDetailPricingDraft(normalizeGroupModelPricingDraft());
   };
 
   const clearDeleteState = () => {
@@ -555,37 +586,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
       setFormModelLoading(false);
     }
   }, [fetchGroupChannels, fetchGroupModelsPayload]);
-
-  const applySavedDetailModelState = useCallback((items, channels, selectedChannelIDs) => {
-    const nextItems = sortGroupModelRows(Array.isArray(items) ? items : []);
-    const nextChannels = Array.isArray(channels) ? channels : [];
-    const normalizedSelectedChannelIDs = Array.isArray(selectedChannelIDs)
-      ? selectedChannelIDs
-      : toBoundChannelIDs(nextChannels);
-    setDetailModels(toDetailModelEntries(
-      [...new Set(nextItems.map((item) => (item?.model || '').trim()).filter(Boolean))].map((modelName) => ({
-        model: modelName,
-        channels: nextItems
-          .filter((item) => (item?.model || '').trim() === modelName)
-          .map((item) => ({
-            channel_id: item?.channel_id || '',
-            channel_name: item?.channel_name || '',
-            channel_protocol: item?.channel_protocol || '',
-            channel_status: Number(item?.channel_status || 0),
-            upstream_model: item?.upstream_model || '',
-            priority: item?.priority ?? 0,
-            billing_ratio: toSafeBillingRatio(item?.billing_ratio, 1),
-          })),
-        enabled: nextItems
-          .filter((item) => (item?.model || '').trim() === modelName)
-          .every((item) => item?.enabled !== false),
-      }))
-    ));
-    setFormModelChannels(nextChannels);
-    setFormChannelOptions(toChannelOptions(nextChannels));
-    setFormChannelIDs(normalizedSelectedChannelIDs);
-    setFormModelConfigs(nextItems);
-  }, []);
 
   const loadGroupDetail = useCallback(
     async (groupID) => {
@@ -720,7 +720,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
         channel_id: channelID,
         upstream_model: upstreamModel,
         enabled: item?.enabled !== false,
-        billing_ratio: toSafeBillingRatio(item?.billing_ratio, 1),
       };
       const rawPriority = item?.priority;
       if (rawPriority !== '' && rawPriority !== null && typeof rawPriority !== 'undefined') {
@@ -811,7 +810,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
         id: row.id,
         name: row.name || '',
         description: row.description || '',
-        billing_ratio: Number(row.billing_ratio ?? 1),
         sort_order: Number(row.sort_order || 0),
         enabled: !!nextEnabled,
       });
@@ -864,7 +862,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
             id: row.id,
             name: row.name || '',
             description: row.description || '',
-            billing_ratio: Number(row.billing_ratio ?? 1),
             sort_order: Number(row.sort_order || 0),
             enabled: nextEnabled,
           });
@@ -938,7 +935,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
     setDetailChannelDraft({
       id: (firstUnbound?.id || '').toString().trim(),
       priority: toSafePriorityNumber(firstUnbound?.priority, 0),
-      billing_ratio: toSafeBillingRatio(firstUnbound?.billing_ratio, 1),
       models: getChannelModelOptionRows(firstUnbound).map((item) =>
         encodeChannelModelOptionValue(item)
       ),
@@ -1093,7 +1089,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
       return;
     }
     setDetailChannelModalOpen(false);
-    setDetailChannelDraft({ id: '', priority: 0, billing_ratio: 1, models: [] });
   }, [submitting]);
 
   const cancelDetailSectionEdit = useCallback(() => {
@@ -1102,7 +1097,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
     }
     setDetailEditingSection('');
     setDetailChannelModalOpen(false);
-    setDetailChannelDraft({ id: '', priority: 0, billing_ratio: 1, models: [] });
     closeDetailModelModal();
     resetFormState();
   }, [closeDetailModelModal, submitting]);
@@ -1149,7 +1143,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
           id: (item?.id || '').toString().trim(),
           bound: !!item?.bound,
           priority: toSafePriorityNumber(item?.priority, 0),
-          billing_ratio: toSafeBillingRatio(item?.billing_ratio, 1),
         }))
         .filter((item) => item.id !== '');
       const res = await API.put(`/api/v1/admin/group/${encodeURIComponent(id)}/channels`, {
@@ -1206,7 +1199,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
           upstream_model: (decoded.upstream_model || '').trim(),
           enabled: true,
           priority: toSafePriorityNumber(detailChannelDraft.priority, 0),
-          billing_ratio: 1,
         };
       }),
     ]);
@@ -1222,7 +1214,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
         ...channel,
         bound: true,
         priority: toSafePriorityNumber(detailChannelDraft.priority, 0),
-        billing_ratio: toSafeBillingRatio(detailChannelDraft.billing_ratio, 1),
       };
     });
     await submitDetailChannels(nextChannelRows, { silent: true });
@@ -1232,7 +1223,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
     detailChannelDraft.id,
     detailChannelDraft.models,
     detailChannelDraft.priority,
-    detailChannelDraft.billing_ratio,
     loadDetailModelEditorState,
     saveDetailModels,
     submitDetailChannels,
@@ -1702,43 +1692,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
               },
             },
             {
-              title: t('group_manage.detail.channel_billing_ratio'),
-              dataIndex: 'billing_ratio',
-              key: 'billing_ratio',
-              width: GROUP_DETAIL_CHANNEL_COLUMN_WIDTHS.billingRatio,
-              render: (_, item) => {
-                const channelID = (item?.id || '').toString().trim();
-                return (
-                  <AppInputNumber
-                    className='router-inline-input'
-                    min={0}
-                    step={0.1}
-                    precision={4}
-                    disabled={submitting || detailChannelsEditLocked || detailChannelModalOpen}
-                    value={toSafeBillingRatio(item?.billing_ratio, 1)}
-                    onChange={(e, { value }) =>
-                      updateDetailChannelDraft(channelID, (current) => ({
-                        ...current,
-                        billing_ratio: toSafeBillingRatio(value, 1),
-                      }))
-                    }
-                    onBlur={async () => {
-                      const nextRows = (Array.isArray(detailChannelRows) ? detailChannelRows : []).map((row) =>
-                        (row?.id || '').toString().trim() === channelID
-                          ? {
-                              ...row,
-                              billing_ratio: toSafeBillingRatio(row?.billing_ratio, 1),
-                            }
-                          : row
-                      );
-                      setDetailChannelRows(nextRows);
-                      await submitDetailChannels(nextRows);
-                    }}
-                  />
-                );
-              },
-            },
-            {
               title: t('group_manage.table.actions'),
               key: 'actions',
               width: 84,
@@ -1855,7 +1808,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
                         >
                           {item?.channel_name || item?.channel_id}
                           {` · ${formatPriorityLabel(item?.priority)}`}
-                          {` · ${t('group_manage.detail.model_channel_billing_ratio_short')}: ${toSafeBillingRatio(item?.billing_ratio, 1).toFixed(2)}`}
                         </AppTag>
                         {item?.cost_ready === false ? (
                           <AppTag
@@ -1874,6 +1826,37 @@ const GroupsManager = ({ detailGroupId = '' }) => {
                     -
                   </span>
                 ),
+            },
+            {
+              title: t('group_manage.detail.sell_price'),
+              key: 'sell_price',
+              className: 'router-group-supported-models-col-price',
+              render: (_, entry) => (
+                entry.pricingConfigured ? (
+                  <div>
+                    <div className='router-nowrap'>
+                      {t('group_manage.detail.input_price_short')}{' '}
+                      {formatGroupPrice(entry.inputPrice)}
+                    </div>
+                    <div className='router-nowrap'>
+                      {t('group_manage.detail.output_price_short')}{' '}
+                      {formatGroupPrice(entry.outputPrice)}
+                    </div>
+                    <div className='router-text-meta'>
+                      {formatPriceUnit(entry.priceUnit)}
+                      {entry.priceComponents.length > 0
+                        ? ` · ${t('group_manage.detail.price_component_count', { count: entry.priceComponents.length })}`
+                        : ''}
+                    </div>
+                  </div>
+                ) : (
+                  <AppTooltip title={t('group_manage.detail.pricing_not_configured_hint')}>
+                    <AppTag color='orange' className='router-tag'>
+                      {t('group_manage.detail.pricing_not_configured')}
+                    </AppTag>
+                  </AppTooltip>
+                )
+              ),
             },
             {
               title: t('group_manage.detail.enabled'),
@@ -1910,6 +1893,12 @@ const GroupsManager = ({ detailGroupId = '' }) => {
               className: 'router-group-supported-models-col-actions',
               render: (_, entry) => (
                 <div className='router-action-group-tight router-table-actions-icon-compact'>
+                  <AppTableActionButton
+                    icon='dollar sign'
+                    title={t('group_manage.buttons.edit_pricing')}
+                    disabled={submitting || detailModelsEditLocked}
+                    onClick={() => openDetailModelPricing(entry)}
+                  />
                   <AppTableActionButton
                     icon='edit'
                     title={t('group_manage.buttons.edit')}
@@ -2053,6 +2042,11 @@ const GroupsManager = ({ detailGroupId = '' }) => {
           model,
           rows,
           allEnabled: entry?.allEnabled !== false,
+          pricingConfigured: entry?.pricing_configured === true,
+          inputPrice: Number(entry?.input_price || 0),
+          outputPrice: Number(entry?.output_price || 0),
+          priceUnit: entry?.price_unit || '',
+          priceComponents: Array.isArray(entry?.price_components) ? entry.price_components : [],
         };
       })
       .filter(Boolean)
@@ -2075,6 +2069,92 @@ const GroupsManager = ({ detailGroupId = '' }) => {
       return haystacks.some((value) => value.toLowerCase().includes(keyword));
     });
   }, [detailModelSearchKeyword, detailModels]);
+
+  const formatGroupPrice = useCallback((value) => {
+    const amount = Number(value || 0);
+    return `Ɏ${Number.isFinite(amount) ? amount.toLocaleString(i18n.language, { maximumFractionDigits: 6 }) : '0'}`;
+  }, [i18n.language]);
+
+  const openDetailModelPricing = useCallback((entry) => {
+    const modelName = (entry?.model || '').toString().trim();
+    if (modelName === '') {
+      return;
+    }
+    setDetailPricingEditTarget(modelName);
+    setDetailPricingDraft(normalizeGroupModelPricingDraft(entry));
+    setDetailPricingModalOpen(true);
+  }, []);
+
+  const updateDetailPricingComponent = useCallback((index, field, value) => {
+    setDetailPricingDraft((prev) => ({
+      ...prev,
+      price_components: prev.price_components.map((component, itemIndex) =>
+        itemIndex === index ? { ...component, [field]: value } : component,
+      ),
+    }));
+  }, []);
+
+  const submitDetailModelPricing = useCallback(async () => {
+    const groupID = (activeGroup?.id || '').toString().trim();
+    const modelName = detailPricingEditTarget.trim();
+    if (groupID === '' || modelName === '') {
+      return;
+    }
+    const components = (Array.isArray(detailPricingDraft.price_components)
+      ? detailPricingDraft.price_components
+      : []).map((item, index) => ({
+      component: (item?.component || '').toString().trim(),
+      condition: (item?.condition || '').toString().trim(),
+      input_price: Number(item?.input_price || 0),
+      output_price: Number(item?.output_price || 0),
+      price_unit: (item?.price_unit || 'per_1m_tokens').toString().trim(),
+      currency: 'YYC',
+      source: 'group_price',
+      price_window: item?.price_window || null,
+      effective_from: item?.effective_from || '',
+      effective_until: item?.effective_until || '',
+      sort_order: index + 1,
+    }));
+    const componentKeys = new Set();
+    for (const component of components) {
+      if (!component.component) {
+        showInfo(t('group_manage.messages.price_component_required'));
+        return;
+      }
+      const key = `${component.component}\u0000${component.condition}`;
+      if (componentKeys.has(key)) {
+        showInfo(t('group_manage.messages.price_component_duplicate'));
+        return;
+      }
+      componentKeys.add(key);
+    }
+    setSubmitting(true);
+    try {
+      const res = await API.put(
+        `/api/v1/admin/group/${encodeURIComponent(groupID)}/models/${encodeURIComponent(modelName)}/pricing`,
+        {
+          input_price: Number(detailPricingDraft.input_price || 0),
+          output_price: Number(detailPricingDraft.output_price || 0),
+          price_unit: detailPricingDraft.price_unit || 'per_1m_tokens',
+          price_components: components,
+        },
+      );
+      const { success, message } = res.data || {};
+      if (!success) {
+        showError(message || t('group_manage.messages.pricing_save_failed'));
+        return;
+      }
+      await loadDetailModelConfigState(groupID);
+      setDetailPricingModalOpen(false);
+      setDetailPricingEditTarget('');
+      setDetailPricingDraft(normalizeGroupModelPricingDraft());
+      showSuccess(t('group_manage.messages.pricing_save_success'));
+    } catch (error) {
+      showError(error);
+    } finally {
+      setSubmitting(false);
+    }
+  }, [activeGroup, detailPricingDraft, detailPricingEditTarget, loadDetailModelConfigState, t]);
 
   const openDetailModelEdit = useCallback(async (entry) => {
     const editorState = await loadDetailModelEditorState();
@@ -2125,7 +2205,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
         priority: String(
           toSafePriorityNumber(existing?.priority ?? channel?.priority, 0)
         ),
-        billing_ratio: toSafeBillingRatio(existing?.billing_ratio, 1),
       });
     });
 
@@ -2239,7 +2318,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
           upstream_model: (channel?.upstream_model || '').toString().trim(),
           enabled: true,
           priority: toSafePriorityNumber(channel?.priority, 0),
-          billing_ratio: 1,
           channel_name: (channel?.channel_name || channelID).toString().trim(),
         });
       }
@@ -2322,7 +2400,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
       upstream_model: item.upstream_model,
       enabled: item.enabled !== false,
       priority: toSafePriorityNumber(item.priority, 0),
-      billing_ratio: toSafeBillingRatio(item.billing_ratio, 1),
       channel_name: item.channel_name,
       channel_protocol: item.channel_protocol,
       channel_status: item.channel_status,
@@ -2465,26 +2542,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
                 />
               );
             },
-          },
-          {
-            title: t('group_manage.detail.model_channel_billing_ratio'),
-            key: 'billing_ratio',
-            width: 160,
-            render: (_, record) => (
-              <AppInputNumber
-                className='router-inline-input'
-                min={0}
-                step={0.1}
-                precision={4}
-                value={toSafeBillingRatio(record?.item?.billing_ratio, 1)}
-                onChange={(e, { value }) =>
-                  updateModelRow(record.index, (current) => ({
-                    ...current,
-                    billing_ratio: toSafeBillingRatio(value, 1),
-                  }))
-                }
-              />
-            ),
           },
           {
             title: t('group_manage.table.actions'),
@@ -2862,6 +2919,234 @@ const GroupsManager = ({ detailGroupId = '' }) => {
             : renderList()}
 
       <AppModal
+        open={detailPricingModalOpen}
+        onClose={() => {
+          if (submitting) return;
+          setDetailPricingModalOpen(false);
+          setDetailPricingEditTarget('');
+          setDetailPricingDraft(normalizeGroupModelPricingDraft());
+        }}
+        size='large'
+        title={t('group_manage.detail.edit_pricing_title', {
+          model: detailPricingEditTarget || '-',
+        })}
+        footer={null}
+      >
+        <div className='router-page-stack'>
+          <AppFormRow>
+            <AppField label={t('group_manage.detail.price_unit')} required>
+              <AppSelect
+                className='router-section-dropdown'
+                options={getPriceUnitOptions()}
+                value={detailPricingDraft.price_unit || 'per_1m_tokens'}
+                disabled={submitting}
+                onChange={(e, { value }) =>
+                  setDetailPricingDraft((prev) => ({
+                    ...prev,
+                    price_unit: value || 'per_1m_tokens',
+                  }))
+                }
+              />
+            </AppField>
+            <AppField label={t('group_manage.detail.input_price')} required>
+              <AppInputNumber
+                className='router-section-input'
+                min={0}
+                step='0.000001'
+                precision={6}
+                fluid
+                value={detailPricingDraft.input_price}
+                disabled={submitting}
+                onChange={(e, { value }) =>
+                  setDetailPricingDraft((prev) => ({
+                    ...prev,
+                    input_price: value ?? 0,
+                  }))
+                }
+              />
+            </AppField>
+            <AppField label={t('group_manage.detail.output_price')} required>
+              <AppInputNumber
+                className='router-section-input'
+                min={0}
+                step='0.000001'
+                precision={6}
+                fluid
+                value={detailPricingDraft.output_price}
+                disabled={submitting}
+                onChange={(e, { value }) =>
+                  setDetailPricingDraft((prev) => ({
+                    ...prev,
+                    output_price: value ?? 0,
+                  }))
+                }
+              />
+            </AppField>
+          </AppFormRow>
+          <AppToolbar
+            start={<h3 className='router-entity-detail-section-title'>{t('group_manage.detail.price_components')}</h3>}
+            end={
+              <AppButton
+                type='button'
+                className='router-inline-button'
+                disabled={submitting}
+                onClick={() =>
+                  setDetailPricingDraft((prev) => ({
+                    ...prev,
+                    price_components: [
+                      ...prev.price_components,
+                      createEmptyGroupModelPriceComponent(),
+                    ],
+                  }))
+                }
+              >
+                {t('group_manage.detail.add_price_component')}
+              </AppButton>
+            }
+          />
+          <AppTable
+            className='router-detail-table'
+            size='small'
+            pagination={false}
+            scroll={{ x: 1120 }}
+            rowKey={(_, index) => `group-price-component-${index}`}
+            dataSource={detailPricingDraft.price_components}
+            locale={{ emptyText: t('group_manage.detail.no_price_components') }}
+            columns={[
+              {
+                title: t('group_manage.detail.component'),
+                key: 'component',
+                width: 170,
+                render: (_, item, index) => (
+                  <AppSelect
+                    className='router-inline-dropdown'
+                    options={GROUP_MODEL_PRICE_COMPONENT_OPTIONS.map((option) => ({
+                      ...option,
+                      text: t(`group_manage.detail.price_component_names.${option.value}`),
+                    }))}
+                    value={item.component || 'text'}
+                    disabled={submitting}
+                    onChange={(e, { value }) =>
+                      updateDetailPricingComponent(index, 'component', value || 'text')
+                    }
+                  />
+                ),
+              },
+              {
+                title: t('group_manage.detail.condition'),
+                key: 'condition',
+                width: 280,
+                render: (_, item, index) => (
+                  <AppInput
+                    className='router-inline-input'
+                    placeholder={t('group_manage.detail.condition_placeholder')}
+                    value={item.condition || ''}
+                    disabled={submitting}
+                    onChange={(e, { value }) =>
+                      updateDetailPricingComponent(index, 'condition', value || '')
+                    }
+                  />
+                ),
+              },
+              {
+                title: t('group_manage.detail.input_price'),
+                key: 'input_price',
+                width: 150,
+                render: (_, item, index) => (
+                  <AppInputNumber
+                    className='router-inline-input'
+                    min={0}
+                    step='0.000001'
+                    precision={6}
+                    value={item.input_price ?? 0}
+                    disabled={submitting}
+                    onChange={(e, { value }) =>
+                      updateDetailPricingComponent(index, 'input_price', value ?? 0)
+                    }
+                  />
+                ),
+              },
+              {
+                title: t('group_manage.detail.output_price'),
+                key: 'output_price',
+                width: 150,
+                render: (_, item, index) => (
+                  <AppInputNumber
+                    className='router-inline-input'
+                    min={0}
+                    step='0.000001'
+                    precision={6}
+                    value={item.output_price ?? 0}
+                    disabled={submitting}
+                    onChange={(e, { value }) =>
+                      updateDetailPricingComponent(index, 'output_price', value ?? 0)
+                    }
+                  />
+                ),
+              },
+              {
+                title: t('group_manage.detail.price_unit'),
+                key: 'price_unit',
+                width: 160,
+                render: (_, item, index) => (
+                  <AppSelect
+                    className='router-inline-dropdown'
+                    options={getPriceUnitOptions()}
+                    value={item.price_unit || 'per_1m_tokens'}
+                    disabled={submitting}
+                    onChange={(e, { value }) =>
+                      updateDetailPricingComponent(index, 'price_unit', value || 'per_1m_tokens')
+                    }
+                  />
+                ),
+              },
+              {
+                title: t('group_manage.table.actions'),
+                key: 'actions',
+                width: 72,
+                render: (_, item, index) => (
+                  <AppTableActionButton
+                    icon='trash'
+                    color='red'
+                    title={t('group_manage.detail.remove_price_component')}
+                    disabled={submitting}
+                    onClick={() =>
+                      setDetailPricingDraft((prev) => ({
+                        ...prev,
+                        price_components: prev.price_components.filter((_, itemIndex) => itemIndex !== index),
+                      }))
+                    }
+                  />
+                ),
+              },
+            ]}
+          />
+          <AppFormActions>
+            <AppButton
+              className='router-modal-button'
+              onClick={() => {
+                if (submitting) return;
+                setDetailPricingModalOpen(false);
+                setDetailPricingEditTarget('');
+                setDetailPricingDraft(normalizeGroupModelPricingDraft());
+              }}
+              disabled={submitting}
+            >
+              {t('group_manage.buttons.cancel')}
+            </AppButton>
+            <AppButton
+              className='router-modal-button'
+              color='blue'
+              onClick={submitDetailModelPricing}
+              loading={submitting}
+            >
+              {t('group_manage.buttons.confirm')}
+            </AppButton>
+          </AppFormActions>
+        </div>
+      </AppModal>
+
+      <AppModal
         open={detailModelModalOpen}
         onClose={closeDetailModelModal}
         size='large'
@@ -2933,27 +3218,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
                       updateDetailModelChannelDraft(item.channel_id, (current) => ({
                         ...current,
                         priority: value ?? '',
-                      }))
-                    }
-                  />
-                ),
-              },
-              {
-                title: t('group_manage.detail.model_channel_billing_ratio'),
-                key: 'billing_ratio',
-                width: 160,
-                render: (_, item) => (
-                  <AppInputNumber
-                    className='router-inline-input'
-                    min={0}
-                    step={0.1}
-                    precision={4}
-                    disabled={!item.selected}
-                    value={toSafeBillingRatio(item.billing_ratio, 1)}
-                    onChange={(e, { value }) =>
-                      updateDetailModelChannelDraft(item.channel_id, (current) => ({
-                        ...current,
-                        billing_ratio: toSafeBillingRatio(value, 1),
                       }))
                     }
                   />
@@ -3091,7 +3355,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
                       ...prev,
                       id: nextChannelID,
                       priority: toSafePriorityNumber(nextChannel?.priority, 0),
-                      billing_ratio: toSafeBillingRatio(nextChannel?.billing_ratio, 1),
                       models: getChannelModelOptionRows(nextChannel).map((item) =>
                         encodeChannelModelOptionValue(item)
                       ),
@@ -3179,24 +3442,6 @@ const GroupsManager = ({ detailGroupId = '' }) => {
                       priority: Number.isFinite(Number(value))
                         ? Math.trunc(Number(value))
                         : 0,
-                    }))
-                  }
-                />
-              </AppField>
-            </AppFormRow>
-            <AppFormRow>
-              <AppField label={t('group_manage.detail.channel_billing_ratio')}>
-                <AppInputNumber
-                  className='router-section-input'
-                  min={0}
-                  step={0.1}
-                  precision={4}
-                  fluid
-                  value={detailChannelDraft.billing_ratio}
-                  onChange={(e, { value }) =>
-                    setDetailChannelDraft((prev) => ({
-                      ...prev,
-                      billing_ratio: toSafeBillingRatio(value, 1),
                     }))
                   }
                 />

@@ -503,6 +503,11 @@ func deleteGroupCatalogWithDB(db *gorm.DB, id string) ([]string, error) {
 	}
 	groupCol := `"group"`
 	if err := db.Transaction(func(tx *gorm.DB) error {
+		if tx.Migrator().HasTable(GroupModelPriceComponentsTableName) {
+			if err := tx.Where(groupCol+" IN ?", groupRefValues).Delete(&GroupModelPriceComponent{}).Error; err != nil {
+				return err
+			}
+		}
 		if err := tx.Where(groupCol+" IN ?", groupRefValues).Delete(&GroupModelChannel{}).Error; err != nil {
 			return err
 		}

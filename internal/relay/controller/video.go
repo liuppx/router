@@ -344,11 +344,11 @@ func RelayVideoHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 		return relayVideoRawResponse(c, resp, responseBody)
 	}
 
-	billingRatio := adminmodel.GetRouteBillingRatio(meta.Group, meta.OriginModelName, meta.ChannelId)
+	billingRatio := requestServiceBillingRatio(meta.ChannelId, meta.PersonalChannelID)
 	groupRatio := billingRatio.EffectiveRatio
-	pricing, pricingErr := adminmodel.ResolveChannelModelPricing(meta.ChannelProtocol, meta.ChannelModelConfigs, videoRequest.Model)
+	pricing, pricingErr := resolveRequestBillingPricing(meta.Group, videoRequest.Model, meta.ChannelId, meta.PersonalChannelID, meta.CommunityOfferID, meta.ChannelProtocol, meta.ChannelModelConfigs)
 	if pricingErr != nil {
-		if groupRatio == 0 {
+		if meta.PersonalChannelID != "" || adminmodel.IsPersonalChannelCandidateID(meta.ChannelId) {
 			pricing = adminmodel.ResolvedModelPricing{
 				Model:     videoRequest.Model,
 				Type:      adminmodel.InferModelType(videoRequest.Model),
@@ -370,10 +370,6 @@ func RelayVideoHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 	}
 	billingSnapshot.SetBillingRatioBreakdown(billingRatio)
 	annotateVideoBillingSnapshot(&billingSnapshot, pricing.Source)
-	if err := billing.ApplyEstimatedProcurementCostFloor(&billingSnapshot, meta.ChannelId, videoRequest.Model); err != nil {
-		logger.Errorf(ctx, "video billing procurement cost estimate failed user_id=%s group=%s channel_id=%s model=%s quantity=%.4f err=%q", strings.TrimSpace(meta.UserId), strings.TrimSpace(meta.Group), strings.TrimSpace(meta.ChannelId), strings.TrimSpace(videoRequest.Model), quantity, err.Error())
-		return openai.ErrorWrapper(err, "calculate_video_quota_failed", http.StatusInternalServerError)
-	}
 	quota := billingSnapshot.ChargeAmount
 	billingPlan, quotaErr := reserveRelayQuota(ctx, meta, quota)
 	if quotaErr != nil {
