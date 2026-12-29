@@ -1,12 +1,21 @@
 package controller
 
-import adminmodel "github.com/yeying-community/router/internal/admin/model"
+import (
+	adminmodel "github.com/yeying-community/router/internal/admin/model"
+	"github.com/yeying-community/router/internal/relay/meta"
+)
 
-func resolveRequestBillingPricing(groupID string, modelName string, channelID string, personalChannelID string, communityOfferID string, channelProtocol int, channelModels []adminmodel.ChannelModel) (adminmodel.ResolvedModelPricing, error) {
-	if personalChannelID != "" || communityOfferID != "" || adminmodel.IsPersonalChannelCandidateID(channelID) {
-		return adminmodel.ResolveChannelModelPricing(channelProtocol, channelModels, modelName)
+// A platform price belongs to the public model within the selected group.
+// Mapping to another provider or failing over must not change that price.
+func resolveMappedRequestBillingPricing(m *meta.Meta) (adminmodel.ResolvedModelPricing, error) {
+	return resolveRequestBillingPricing(m, m.OriginModelName, m.ActualModelName)
+}
+
+func resolveRequestBillingPricing(m *meta.Meta, groupModel, channelModel string) (adminmodel.ResolvedModelPricing, error) {
+	if m.PersonalChannelID != "" || m.CommunityOfferID != "" || adminmodel.IsPersonalChannelCandidateID(m.ChannelId) {
+		return adminmodel.ResolveChannelModelPricing(m.ChannelProtocol, m.ChannelModelConfigs, channelModel)
 	}
-	return adminmodel.ResolveGroupModelPricingWithDB(adminmodel.DB, groupID, modelName)
+	return adminmodel.ResolveGroupModelPricingWithDB(adminmodel.DB, m.Group, groupModel)
 }
 
 func groupServiceBillingRatio() adminmodel.BillingRatioBreakdown {

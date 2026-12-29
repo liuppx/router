@@ -346,7 +346,7 @@ func RelayVideoHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 
 	billingRatio := requestServiceBillingRatio(meta.ChannelId, meta.PersonalChannelID)
 	groupRatio := billingRatio.EffectiveRatio
-	pricing, pricingErr := resolveRequestBillingPricing(meta.Group, videoRequest.Model, meta.ChannelId, meta.PersonalChannelID, meta.CommunityOfferID, meta.ChannelProtocol, meta.ChannelModelConfigs)
+	pricing, pricingErr := resolveMappedRequestBillingPricing(meta)
 	if pricingErr != nil {
 		if meta.PersonalChannelID != "" || adminmodel.IsPersonalChannelCandidateID(meta.ChannelId) {
 			pricing = adminmodel.ResolvedModelPricing{

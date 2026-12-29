@@ -658,7 +658,7 @@ func RelayImageHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 	c.Set("response_format", imageRequest.ResponseFormat)
 	billingRatio := requestServiceBillingRatio(meta.ChannelId, meta.PersonalChannelID)
 	groupRatio := billingRatio.EffectiveRatio
-	pricing, pricingErr := resolveRequestBillingPricing(meta.Group, imageModel, meta.ChannelId, meta.PersonalChannelID, meta.CommunityOfferID, meta.ChannelProtocol, meta.ChannelModelConfigs)
+	pricing, pricingErr := resolveMappedRequestBillingPricing(meta)
 	if pricingErr != nil {
 		if meta.PersonalChannelID != "" || adminmodel.IsPersonalChannelCandidateID(meta.ChannelId) {
 			pricing = adminmodel.ResolvedModelPricing{

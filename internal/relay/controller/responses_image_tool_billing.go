@@ -8,6 +8,7 @@ import (
 
 	adminmodel "github.com/yeying-community/router/internal/admin/model"
 	"github.com/yeying-community/router/internal/relay/billing"
+	"github.com/yeying-community/router/internal/relay/meta"
 	relaymodel "github.com/yeying-community/router/internal/relay/model"
 )
 
@@ -73,7 +74,7 @@ func normalizeResponsesImageToolString(value any, fallback string) string {
 	return normalized
 }
 
-func maybeApplyResponsesImageToolBilling(snapshot *billing.BillingSnapshot, usage *relaymodel.Usage, groupID string, channelID string, personalChannelID string, communityOfferID string, channelProtocol int, channelModels []adminmodel.ChannelModel, groupRatio float64, specs []responsesImageToolSpec) (responsesImageToolBillingDetail, string, error) {
+func maybeApplyResponsesImageToolBilling(snapshot *billing.BillingSnapshot, usage *relaymodel.Usage, m *meta.Meta, groupRatio float64, specs []responsesImageToolSpec) (responsesImageToolBillingDetail, string, error) {
 	if snapshot == nil || usage == nil || usage.ImageGenerationCalls <= 0 {
 		return responsesImageToolBillingDetail{}, "", nil
 	}
@@ -81,7 +82,7 @@ func maybeApplyResponsesImageToolBilling(snapshot *billing.BillingSnapshot, usag
 		return responsesImageToolBillingDetail{}, "", nil
 	}
 	spec := specs[0]
-	pricing, err := resolveRequestBillingPricing(groupID, spec.Model, channelID, personalChannelID, communityOfferID, channelProtocol, channelModels)
+	pricing, err := resolveRequestBillingPricing(m, spec.Model, spec.Model)
 	if err != nil {
 		return responsesImageToolBillingDetail{}, "", err
 	}

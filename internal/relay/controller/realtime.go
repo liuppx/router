@@ -135,7 +135,7 @@ func buildRealtimeProxyLog(relayMeta *meta.Meta, upstreamURL string, usage *rela
 	if billingModelName == "" {
 		billingModelName = modelName
 	}
-	pricing, err := resolveRequestBillingPricing(relayMeta.Group, billingModelName, relayMeta.ChannelId, relayMeta.PersonalChannelID, relayMeta.CommunityOfferID, relayMeta.ChannelProtocol, relayMeta.ChannelModelConfigs)
+	pricing, err := resolveRequestBillingPricing(relayMeta, billingModelName, billingModelName)
 	if err != nil {
 		if relayMeta.PersonalChannelID != "" || adminmodel.IsPersonalChannelCandidateID(relayMeta.ChannelId) {
 			pricing = adminmodel.ResolvedModelPricing{

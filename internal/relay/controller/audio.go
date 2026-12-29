@@ -56,7 +56,7 @@ func RelayAudioHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 
 	billingRatio := requestServiceBillingRatio(channelId, meta.PersonalChannelID)
 	groupRatio := billingRatio.EffectiveRatio
-	pricing, pricingErr := resolveRequestBillingPricing(group, audioModel, channelId, meta.PersonalChannelID, meta.CommunityOfferID, channelProtocol, meta.ChannelModelConfigs)
+	pricing, pricingErr := resolveRequestBillingPricing(meta, audioModel, audioModel)
 	if pricingErr != nil {
 		if meta.PersonalChannelID != "" || adminmodel.IsPersonalChannelCandidateID(channelId) {
 			pricing = adminmodel.ResolvedModelPricing{
