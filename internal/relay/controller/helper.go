@@ -238,7 +238,7 @@ func postConsumeQuota(ctx context.Context, usage *relaymodel.Usage, meta *meta.M
 	billingSnapshot.SetBillingRatioBreakdown(billingRatio)
 	annotateTextBillingSnapshot(&billingSnapshot, settlementPricing.Source, resolveTextEstimateSourceLabel(estimateResult), meta.UpstreamRequestPath, textRequest)
 	imageFeeNote := ""
-	_, imageFeeNote, imageFeeErr := maybeApplyResponsesImageToolBilling(&billingSnapshot, usage, meta.Group, meta.ChannelId, meta.PersonalChannelID, meta.CommunityOfferID, meta.ChannelProtocol, meta.ChannelModelConfigs, groupRatio, responsesImageTools)
+	_, imageFeeNote, imageFeeErr := maybeApplyResponsesImageToolBilling(&billingSnapshot, usage, meta, groupRatio, responsesImageTools)
 	if imageFeeErr != nil {
 		logger.Error(ctx, "calculate responses image tool billing failed: "+imageFeeErr.Error())
 	}

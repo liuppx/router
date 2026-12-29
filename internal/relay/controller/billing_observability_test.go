@@ -5,6 +5,7 @@ import (
 
 	adminmodel "github.com/yeying-community/router/internal/admin/model"
 	"github.com/yeying-community/router/internal/relay/billing"
+	"github.com/yeying-community/router/internal/relay/meta"
 	relaymodel "github.com/yeying-community/router/internal/relay/model"
 	"github.com/yeying-community/router/internal/relay/relaymode"
 	"github.com/yeying-community/router/internal/tokenestimate"
@@ -238,19 +239,14 @@ func TestResponsesImageToolBillingAnnotatesMixedSources(t *testing.T) {
 	detail, note, err := maybeApplyResponsesImageToolBilling(
 		&snapshot,
 		usage,
-		"",
-		"personal:test",
-		"personal:test",
-		"",
-		0,
-		[]adminmodel.ChannelModel{
-			{
-				Model:      "gpt-image-1",
-				Selected:   true,
-				InputPrice: &price,
-				PriceUnit:  adminmodel.ProviderPriceUnitPerImage,
-				Currency:   adminmodel.ProviderPriceCurrencyUSD,
-			},
+		&meta.Meta{
+			ChannelId:         "personal:test",
+			PersonalChannelID: "personal:test",
+			ChannelModelConfigs: []adminmodel.ChannelModel{{
+				Model: "gpt-image-1", Selected: true, InputPrice: &price,
+				PriceUnit: adminmodel.ProviderPriceUnitPerImage,
+				Currency:  adminmodel.ProviderPriceCurrencyUSD,
+			}},
 		},
 		1,
 		[]responsesImageToolSpec{{Model: "gpt-image-1", Size: "1024x1024", Quality: "high"}},
