@@ -24,6 +24,8 @@ import {
   formatTopupOrderStatusHint,
   buildTopUpOrderReturnURL,
   isNativePaymentURL,
+  canContinuePayment,
+  paymentProgress,
   useTopUpWorkspace,
   renderTopupOrderStatus,
 } from './shared.jsx';
@@ -135,8 +137,7 @@ const TopUpRecordsPage = ({ embedded = false }) => {
 
   const continuePay = useCallback(
     async (order) => {
-      const refreshedOrder = await refreshOrderStatus(order?.id);
-      const targetOrder = refreshedOrder || order;
+      const targetOrder = await refreshOrderStatus(order?.id);
       if (!targetOrder) {
         return;
       }
@@ -146,8 +147,8 @@ const TopUpRecordsPage = ({ embedded = false }) => {
         return;
       }
       const redirectURL = (targetOrder.redirect_url || '').trim();
-      if (redirectURL === '') {
-        showError(t('topup.records.redirect_missing'));
+      if (!canContinuePayment(targetOrder)) {
+        navigate(buildTopUpOrderReturnURL(targetOrder.id));
         return;
       }
       if (isNativePaymentURL(redirectURL)) {
@@ -193,7 +194,8 @@ const TopUpRecordsPage = ({ embedded = false }) => {
             item.id === normalizedOrderID ? { ...item, ...(data || {}) } : item,
           ),
         );
-        showSuccess(t('topup.records.order_canceled'));
+        if (data?.status === 'canceled') showSuccess(t('topup.records.order_canceled'));
+        else if (['paid', 'fulfilled'].includes(data?.status)) showSuccess(t('topup.records.order_paid'));
       } catch (error) {
         showError(error?.message || t('topup.external_topup.request_failed'));
       } finally {
@@ -228,6 +230,9 @@ const TopUpRecordsPage = ({ embedded = false }) => {
         className: 'router-table-col-status-compact',
         width: TOPUP_RECORD_COLUMN_WIDTHS.status,
         render: (value, order) => {
+          if (REFRESHABLE_TOPUP_ORDER_STATUSES.has(value) && !canContinuePayment(order)) {
+            return paymentProgress(order, t);
+          }
           const statusNode = renderTopupOrderStatus(value, t);
           const statusHint = order?.business_type !== 'package_purchase'
             ? formatTopupOrderStatusHint(value, t)
@@ -299,7 +304,7 @@ const TopUpRecordsPage = ({ embedded = false }) => {
                   continuePay(order);
                 }}
                 loading={refreshingOrderID === order.id}
-                disabled={refreshingOrderID === order.id}
+                disabled={refreshingOrderID === order.id || !canContinuePayment(order)}
               >
                 {t('topup.records.continue_pay')}
               </AppButton>
@@ -315,7 +320,7 @@ const TopUpRecordsPage = ({ embedded = false }) => {
                     event.stopPropagation();
                   }}
                   loading={refreshingOrderID === order.id}
-                  disabled={refreshingOrderID === order.id}
+                  disabled={refreshingOrderID === order.id || order.cancel_requested}
                 >
                   {t('topup.records.cancel_pay')}
                 </AppButton>

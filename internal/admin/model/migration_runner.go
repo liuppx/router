@@ -2640,6 +2640,11 @@ func mainVersionedMigrations() []versionedMigration {
 				return tx.Migrator().AddColumn(&RequestProcurementConsumption{}, "CountedQuantity")
 			},
 		},
+		{
+			Version:     "202612311130_node_order_recovery",
+			Description: "persist Node checkout requests and guard active purchases and transaction ownership",
+			Up:          migrateNodeOrderRecovery,
+		},
 	}
 }
 

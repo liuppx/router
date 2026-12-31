@@ -22,6 +22,24 @@ export const TopUpWorkspaceContext = createContext(null);
 export const isNativePaymentURL = (value = '') =>
   String(value || '').trim().toLowerCase().startsWith('weixin://');
 
+export const canContinuePayment = (order) =>
+  Boolean(order?.redirect_url?.trim()) &&
+  !order.cancel_requested &&
+  ['created', 'pending'].includes(order.status) &&
+  (!order.payment_expires_at || order.payment_expires_at * 1000 > Date.now());
+
+export const paymentProgress = (order, t) => {
+  if (order?.status === 'paid') {
+    return order.business_type === 'package_purchase'
+      ? t('topup.external_topup.sync.activating')
+      : t('topup.external_topup.sync.crediting');
+  }
+  if (order?.status_message === 'payment_evidence_review' || order?.cancel_requested) {
+    return t('topup.external_topup.sync.verifying');
+  }
+  return t('topup.external_topup.sync.return_confirming');
+};
+
 export const normalizeTopUpTab = (rawTab) => {
   const normalizedTab = String(rawTab || '').trim().toLowerCase();
   if (

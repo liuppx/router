@@ -101,7 +101,9 @@ func NewTopupOrder(order *model.TopupOrder) (*TopupOrder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &TopupOrder{TopupOrder: order, DisplayCreditAmount: displayCreditAmount}, nil
+	view := *order
+	view.RedirectURL = order.PaymentLink()
+	return &TopupOrder{TopupOrder: &view, DisplayCreditAmount: displayCreditAmount}, nil
 }
 
 func NewTopupOrders(orders []model.TopupOrder) ([]*TopupOrder, error) {

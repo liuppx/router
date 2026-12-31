@@ -194,6 +194,9 @@ const TopUpWorkspaceProvider = ({ children }) => {
           if (popup && !popup.closed) {
             popup.close();
           }
+          if (data?.id && ['created', 'pending'].includes(currentStatus)) {
+            return data;
+          }
           showError(t('topup.external_topup.request_failed'));
           return false;
         }

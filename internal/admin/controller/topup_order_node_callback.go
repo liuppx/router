@@ -105,8 +105,8 @@ func ProcessNodePaymentWebhook(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "invalid payment webhook signature"})
 		return
 	}
-	if payload.Type != "payment.succeeded" || payload.TradeNo == "" || payload.ExternalOrderID == "" ||
-		payload.AmountMinor == "" || payload.Currency == "" || payload.ProviderOrderID == "" || payload.PaidAt == "" {
+	if payload.Type != "payment.succeeded" || eventID != "payment.succeeded:"+payload.TradeNo || strings.TrimSpace(payload.TradeNo) == "" || payload.ExternalOrderID == "" ||
+		payload.AmountMinor == "" || payload.Currency == "" || strings.TrimSpace(payload.ProviderOrderID) == "" || payload.PaidAt == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid payment webhook fields"})
 		return
 	}
@@ -117,43 +117,27 @@ func ProcessNodePaymentWebhook(c *gin.Context) {
 	}
 	expectedAmount, err := model.TopupOrderAmountMinor(order)
 	if err != nil || order.Source != model.TopupOrderSourceTopUpAPI || !model.IsNodeTopupOrder(order) ||
-		order.ProviderOrderID != payload.TradeNo || payload.AmountMinor != expectedAmount ||
+		payload.AmountMinor != expectedAmount ||
 		!strings.EqualFold(order.Currency, payload.Currency) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "payment webhook does not match order"})
 		return
 	}
-	parsedPaidAt, parseErr := time.Parse(time.RFC3339Nano, payload.PaidAt)
+	_, parseErr := time.Parse(time.RFC3339Nano, payload.PaidAt)
 	if parseErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid paidAt"})
 		return
 	}
-	paidAt := parsedPaidAt.Unix()
-	order, err = model.ApplyTopupOrderCallbackWithDB(model.DB, model.TopupOrderCallbackInput{
-		OrderID:         order.Id,
-		TransactionID:   order.TransactionID,
-		ProviderOrderID: payload.TradeNo,
-		Status:          model.TopupOrderStatusPaid,
-		ProviderName:    model.NodePaymentProviderName(),
-		PaidAt:          paidAt,
-	})
+	order, fulfilledNow, err := model.ConfirmNodePaymentWithDB(model.DB, order, payload.TradeNo, payload.PaidAt, payload.ProviderOrderID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "payment callback processing failed"})
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "payment confirmation failed"})
 		return
 	}
-	if order.Status == model.TopupOrderStatusPaid {
-		fulfilledOrder, fulfilledNow, fulfillErr := model.FulfillTopupOrderWithDB(model.DB, order.Id)
-		if fulfillErr != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "payment fulfillment failed"})
-			return
-		}
-		order = fulfilledOrder
-		if fulfilledNow && order.BusinessType == model.TopupOrderBusinessBalance && order.Quota > 0 {
-			displayQuota, displayErr := order.DisplayCreditAmount()
-			if displayErr != nil {
-				logger.Errorf(c.Request.Context(), "normalize fulfilled Node top-up amount failed order_id=%s err=%v", order.Id, displayErr)
-			} else {
-				usersvc.RecordTopupLog(c.Request.Context(), order.UserID, "Node 支付充值 "+strconv.FormatInt(displayQuota, 10)+" 额度", displayQuota)
-			}
+	if fulfilledNow && order.BusinessType == model.TopupOrderBusinessBalance && order.Quota > 0 {
+		displayQuota, displayErr := order.DisplayCreditAmount()
+		if displayErr != nil {
+			logger.Errorf(c.Request.Context(), "normalize fulfilled Node top-up amount failed order_id=%s err=%v", order.Id, displayErr)
+		} else {
+			usersvc.RecordTopupLog(c.Request.Context(), order.UserID, "Node 支付充值 "+strconv.FormatInt(displayQuota, 10)+" 额度", displayQuota)
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"eventId": payload.EventID, "status": order.Status}})

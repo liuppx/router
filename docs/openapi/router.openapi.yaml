@@ -508,7 +508,7 @@ paths:
     get:
       tags: [Public User]
       summary: List current user payment orders
-      description: For historical orders, quota preserves the originally recorded amount and yyc_version. display_credit_amount expresses the credited amount in the current YYC unit.
+      description: Node checkout links are withheld when canceled, expired or under review. Optional payment_expires_at is Unix time in seconds. For historical orders, quota preserves the originally recorded amount and yyc_version. display_credit_amount expresses the credited amount in the current YYC unit.
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
@@ -518,6 +518,7 @@ paths:
     post:
       tags: [Public User]
       summary: Create current user payment order
+      description: Node checkouts resume the same pending purchase. A successful response can contain an empty redirect_url while confirmation is pending. Read the order by id. Only fulfilled confirms delivery.
       requestBody: { $ref: "#/components/requestBodies/JSONBody" }
       responses:
         "200": { $ref: "#/components/responses/APIResponse" }
@@ -525,7 +526,7 @@ paths:
     get:
       tags: [Public User]
       summary: Get current user payment order detail
-      description: For historical orders, quota preserves the originally recorded amount and yyc_version. display_credit_amount expresses the credited amount in the current YYC unit.
+      description: Node checkout links are withheld when canceled, expired or under review. Optional payment_expires_at is Unix time in seconds. For historical orders, quota preserves the originally recorded amount and yyc_version. display_credit_amount expresses the credited amount in the current YYC unit.
       parameters:
         - $ref: "#/components/parameters/IDPath"
       responses:
@@ -543,7 +544,7 @@ paths:
     post:
       tags: [Public User]
       summary: Cancel current user payment order
-      description: The response includes display_credit_amount in the current YYC unit while retaining quota and yyc_version as the original order record.
+      description: Check status for confirmed cancellation. A Node order may remain pending with cancel_requested while being verified, or return paid or fulfilled if payment won the race. The response includes display_credit_amount in the current YYC unit while retaining quota and yyc_version as the original order record.
       parameters:
         - $ref: "#/components/parameters/IDPath"
       responses:

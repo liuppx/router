@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/yeying-community/router/common/config"
 	"gorm.io/gorm"
@@ -34,9 +35,11 @@ func topupReconcileStatusSQL() string {
 	}
 	return `CASE WHEN o.source <> 'top_up_api' OR o.status NOT IN ('created','pending','paid') THEN ''
  WHEN TRIM(COALESCE(o.user_id,'')) = '' THEN 'review_required'
- WHEN (` + nodeProviderSQL + `) AND o.status_message = '` + TopupErrorPaymentRefundReview + `' THEN 'review_required'
+ WHEN (` + nodeProviderSQL + `) AND o.status_message IN ('` + TopupErrorPaymentRefundReview + `','` + nodeReview + `') THEN 'review_required'
  WHEN o.status = 'paid' AND NOT (` + nodeProviderSQL + `) THEN 'fulfillment_pending'
- WHEN TRIM(COALESCE(provider_order_id,'')) = '' THEN 'review_required'
+ WHEN TRIM(COALESCE(provider_order_id,'')) = '' AND NOT (
+     (` + nodeProviderSQL + `) AND o.status='created' AND o.node_request<>'' AND o.node_merchant_id<>'' AND NOT o.node_cancel_requested
+     AND o.created_at > ` + fmt.Sprint(time.Now().Unix()-topupOrderPaymentTTLSeconds) + `) THEN 'review_required'
  ` + strings.Join(clauses, " ") + `
  WHEN query_failed THEN 'query_failed'
  WHEN o.status = 'paid' THEN 'fulfillment_pending' ELSE 'payment_pending' END`
