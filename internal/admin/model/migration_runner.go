@@ -2650,6 +2650,11 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "coordinate Node payment checks and persist signed refund events",
 			Up:          migrateNodePaymentChecks,
 		},
+		{
+			Version:     "202612311400_node_fulfillment_audit",
+			Description: "record Node package grants and audit new orders against fulfillment evidence",
+			Up:          migrateNodeFulfillmentAudit,
+		},
 	}
 }
 

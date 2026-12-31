@@ -620,6 +620,14 @@ func loadBillingHealthResponse() billingHealthResponse {
 	appendProcurementCostHealthIssues(&response)
 	appendProcurementBatchHealthIssues(&response)
 	// Allow newly created orders time to receive a webhook before surfacing them on duty.
+	const auditLink = "/admin/finance?tab=records&flow=audit"
+	state, open, auditErr := model.NodeFulfillmentSummary(model.DB)
+	if auditErr != nil || state.FailedAt != 0 || response.CheckedAt-state.Through > 25*3600 {
+		appendBillingHealthIssue(&response, billingHealthIssue{Key: "payment_audit_failed", Level: "warning", Title: "履约核对未完成", Message: "请检查最近核对时间和后台任务", Link: auditLink})
+	}
+	if open > 0 {
+		appendBillingHealthIssue(&response, billingHealthIssue{Key: "payment_audit_diff", Level: "critical", Title: "支付履约存在差异", Message: fmt.Sprintf("%d 项待核查", open), Count: open, Link: auditLink})
+	}
 	if rows, err := model.ListTopupReconcileSummary(model.DB, response.CheckedAt-30*60); err != nil {
 		appendBillingHealthIssue(&response, billingHealthIssue{Key: "payment_check_failed", Level: "warning", Title: "查单状态读取失败", Message: err.Error(), Link: "/admin/entitlement/payments"})
 	} else {

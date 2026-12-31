@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import BusinessRecordsTable from '../../../components/BusinessRecordsTable';
+import FulfillmentAudit from './FulfillmentAudit';
 import { AppSegmented } from '../../../router-ui';
 
 // Unified money-records surface: the four全站-level flow endpoints (top-up
@@ -14,6 +15,7 @@ const FLOWS = [
   { key: 'topup', kind: 'topup', labelKey: 'billing.records.kinds.topup' },
   { key: 'purchase', kind: 'purchase', labelKey: 'billing.records.kinds.purchase' },
   { key: 'reconcile', kind: 'topup-reconcile', labelKey: 'billing.records.kinds.reconcile' },
+  { key: 'audit', kind: 'audit', labelKey: 'billing.records.kinds.audit' },
   { key: 'redemption', kind: 'redemption', labelKey: 'billing.records.kinds.redemption' },
 ];
 
@@ -48,15 +50,14 @@ const FinanceRecordsPage = () => {
           value={activeFlow}
           onChange={(e, { value }) => onFlowChange(value)}
         />
-        <p className='billing-finance-records-hint'>{t('billing.records.summary')}</p>
       </div>
-      <BusinessRecordsTable
+      {activeKind === 'audit' ? <FulfillmentAudit /> : <BusinessRecordsTable
         key={activeFlow}
         kind={activeKind}
         embedded
         title=''
         breadcrumbs={[]}
-      />
+      />}
     </div>
   );
 };

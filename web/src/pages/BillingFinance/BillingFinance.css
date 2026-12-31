@@ -14,10 +14,15 @@
 
 .billing-finance-records-switch {
   margin-bottom: 12px;
+  overflow-x: auto;
 }
 
-.billing-finance-records-hint {
-  margin: 8px 0 0;
+.billing-audit-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
   color: var(--router-text-muted, #6b7280);
   font-size: 13px;
 }

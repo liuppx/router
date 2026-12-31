@@ -357,6 +357,7 @@ func SetApiRouter(engine *gin.Engine) {
 		{
 			adminFlowRoute.GET("/topup-orders", flow.GetTopupOrderRecords)
 			adminFlowRoute.GET("/topup-orders/:id", flow.GetTopupOrderRecord)
+			adminFlowRoute.GET("/payment/audit", flow.GetFulfillmentAudit)
 			adminFlowRoute.GET("/topup-reconcile-records", flow.GetTopupReconcileRecords)
 			adminFlowRoute.GET("/topup-reconcile-records/:id", flow.GetTopupReconcileRecord)
 			adminFlowRoute.POST("/topup-reconcile-records/:id/refresh", flow.RefreshTopupReconcileRecord)

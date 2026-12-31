@@ -18,7 +18,7 @@ func TestPostgresConcurrentPackageRenewals(t *testing.T) {
 		}
 	}
 	check(a.AutoMigrate(&User{}, &GroupCatalog{}, &GroupModel{}, &ServicePackage{}, &ServicePackageVisibleUser{},
-		&UserPackageSubscription{}, &TopupOrder{}, &UserNotificationEvent{}))
+		&UserPackageSubscription{}, &TopupOrder{}, &UserNotificationEvent{}, &NodePackageGrant{}))
 	user, group, pkg := strings.Repeat("a", 32), strings.Repeat("b", 32), strings.Repeat("c", 32)
 	check(a.Create(&User{Id: user, Username: "buyer", Status: UserStatusEnabled}).Error)
 	check(a.Create(&GroupCatalog{Id: group, Name: "test", Enabled: true}).Error)
@@ -72,6 +72,11 @@ func TestPostgresConcurrentPackageRenewals(t *testing.T) {
 	check(a.First(&sub).Error)
 	if count != 2 || sub.ExpiresAt != before+60*86400 {
 		t.Fatalf("fulfilled=%d extended=%d days", count, (sub.ExpiresAt-before)/86400)
+	}
+	var grants []NodePackageGrant
+	check(a.Order("expires_at").Find(&grants).Error)
+	if len(grants) != 2 || grants[0].PreviousExpiresAt != before || grants[1].PreviousExpiresAt != grants[0].ExpiresAt || grants[1].ExpiresAt != sub.ExpiresAt {
+		t.Fatalf("inconsistent grant history: %+v", grants)
 	}
 	// Suppress the UPDATE to verify that a zero-row write cannot fulfill the order.
 	check(a.Exec("CREATE FUNCTION skip_renewal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$").Error)

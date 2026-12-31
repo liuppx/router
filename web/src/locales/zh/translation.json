@@ -4458,9 +4458,35 @@
       "kinds": {
         "topup": "充值单",
         "purchase": "采购",
-        "reconcile": "对账",
+        "reconcile": "支付补查",
+        "audit": "履约核对",
         "redemption": "兑换"
       }
+    },
+    "audit": {
+      "open": "待核查 ({{count}})",
+      "resolved": "已恢复",
+      "waiting": "等待首次核对",
+      "failed": "核对失败",
+      "empty": "无样本",
+      "consistent": "核对一致",
+      "diff": "存在差异",
+      "count": "{{count}} 笔订单",
+      "order": "订单号",
+      "reason": "差异原因",
+      "evidence": "核查依据",
+      "detected_at": "发现时间",
+      "resolved_at": "恢复时间",
+      "load_failed": "核对结果读取失败",
+      "balance_lot": "充值批次不符",
+      "credit_count": "入账笔数不符",
+      "credit": "入账流水不符",
+      "unexpected_credit": "异常入账",
+      "package_grant": "套餐履约不符",
+      "unexpected_grant": "异常开通套餐",
+      "refund_conflict": "退款凭据冲突",
+      "refund_amount": "退款金额不符",
+      "refund_granted": "已履约订单发生退款"
     },
     "accounting": {
       "title": "核算明细"

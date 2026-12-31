@@ -21,6 +21,8 @@ const (
 )
 
 type UserPackageSubscription struct {
+	// Populated only by a grant operation, never loaded from the current subscription.
+	previousExpiresAt          int64
 	YYCVersion                 int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	Id                         string `json:"id" gorm:"primaryKey;type:char(36)"`
 	UserID                     string `json:"user_id" gorm:"type:char(36);not null;index"`
@@ -361,6 +363,7 @@ func RenewServicePackageForUserWithDB(db *gorm.DB, packageID string, userID stri
 		if saved.RowsAffected != 1 {
 			return errors.New("续费时订阅已变化，请核查订单")
 		}
+		active.previousExpiresAt = active.ExpiresAt
 		active.ExpiresAt, active.UpdatedAt = newExpiresAt, effectiveNow
 		return syncUserFieldsForActivePackageSubscriptionWithDB(tx, normalizedUserID, active)
 	})
@@ -411,7 +414,9 @@ func UpgradeServicePackageForUserWithDB(db *gorm.DB, packageID string, userID st
 	if active.ExpiresAt > effectiveNow {
 		expiresAtOverride = active.ExpiresAt
 	}
-	return assignServicePackageToUserWithExpiresAtDB(db, normalizedPackageID, normalizedUserID, expiresAtOverride)
+	sub, err := assignServicePackageToUserWithExpiresAtDB(db, normalizedPackageID, normalizedUserID, expiresAtOverride)
+	sub.previousExpiresAt = active.ExpiresAt
+	return sub, err
 }
 
 func GetActiveYYCUserPackageSubscriptionForGroup(userID string, groupID string) (UserPackageSubscription, error) {
