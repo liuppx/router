@@ -59,10 +59,11 @@ func LoadGroupModelServiceability(db *gorm.DB, group string, names []string, pat
 		ChannelID, Endpoint             string
 		OfficialModel, OfficialProvider string
 		Tags, SupportedEndpoints        string
-		Tested                          bool
 	}
+	// A failed recovery probe can outlive a channel outage. Route by the live
+	// channel and endpoint switches, independent of the last test result.
 	q := db.Table("group_models AS gm").
-		Select(`gm.*, g.enabled AS group_enabled, cm.channel_id, ep.endpoint, ep.adapter, tr.last_supported AS tested,
+		Select(`gm.*, g.enabled AS group_enabled, cm.channel_id, ep.endpoint, ep.adapter,
  pm.provider AS official_provider, pm.model AS official_model, pm.tags, pm.supported_endpoints`).
 		Joins(`JOIN groups g ON g.id=gm."group"`).
 		Joins(`LEFT JOIN group_model_channels b ON b."group"=gm."group" AND b.model=gm.model`).
@@ -71,7 +72,6 @@ func LoadGroupModelServiceability(db *gorm.DB, group string, names []string, pat
 		Joins(`LEFT JOIN channel_models cm ON cm.channel_id=c.id AND cm.selected AND cm.publish_enabled AND COALESCE(cm.disabled_at,0)=0
  AND COALESCE(NULLIF(b.upstream_model,''),gm.model) IN (cm.model,cm.upstream_model)`).
 		Joins(`LEFT JOIN channel_model_endpoints ep ON ep.channel_id=cm.channel_id AND ep.model=cm.model AND ep.enabled AND COALESCE(ep.disabled_at,0)=0`).
-		Joins(`LEFT JOIN channel_model_endpoint_test_results tr ON tr.channel_id=ep.channel_id AND tr.model=ep.model AND tr.endpoint=ep.endpoint AND tr.last_test_status=?`, ChannelModelEndpointTestStatusSuccess).
 		Joins(`LEFT JOIN provider_models pm ON pm.provider=COALESCE(NULLIF(cm.provider,''),NULLIF(b.provider,''),gm.provider)
  AND pm.model=COALESCE(NULLIF(cm.upstream_model,''),cm.model) AND NOT pm.is_deleted AND pm.status=?`, ProviderModelStatusActive).
 		Where(`gm."group"=?`, group)
@@ -103,7 +103,7 @@ func LoadGroupModelServiceability(db *gorm.DB, group string, names []string, pat
 			s.Reason = GroupModelServiceabilityReasonNoEndpoint
 			result[row.Model] = s
 		}
-		if !row.Tested || row.OfficialModel == "" {
+		if row.Endpoint == "" || row.OfficialModel == "" {
 			continue
 		}
 		tags := splitProviderModelTags(row.Tags)

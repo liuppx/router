@@ -639,9 +639,13 @@ func TestDisableChannelModelEndpointRefreshesRequestCandidates(t *testing.T) {
 		if err := db.Create(&GroupChannel{Group: "default", ChannelId: channel.Id, Enabled: true}).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Create(&ChannelModelEndpointTestResult{ChannelId: channel.Id, Model: "gpt-5.5", Endpoint: ChannelModelEndpointResponses, LastSupported: true, LastTestStatus: ChannelModelEndpointTestStatusSuccess}).Error; err != nil {
-			t.Fatal(err)
-		}
+	}
+	// One published endpoint has no test history, the other has a stale recovery failure.
+	if err := db.Create(&ChannelModelEndpointTestResult{
+		ChannelId: "hanbbq-1", Model: "gpt-5.5", Endpoint: ChannelModelEndpointResponses,
+		LastTestStatus: ChannelModelEndpointTestStatusFailed, LastError: "HTTP 402",
+	}).Error; err != nil {
+		t.Fatal(err)
 	}
 	originalDB := DB
 	originalMemoryCacheEnabled := config.MemoryCacheEnabled
@@ -668,7 +672,7 @@ func TestDisableChannelModelEndpointRefreshesRequestCandidates(t *testing.T) {
 		"facai-01",
 		"gpt-5.5",
 		"/v1/responses",
-		"上游额度不足",
+		"上游不支持该端点",
 		"runtime",
 	)
 	if err != nil {
