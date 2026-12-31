@@ -14,6 +14,7 @@ const (
 	topupReconcileLoopIntervalSeconds = 45
 	topupReconcileCooldownSeconds     = 30
 	topupReconcileBatchSize           = 20
+	topupReconcileWarningCooldown     = 15 * time.Minute
 )
 
 var startTopupReconcileWorkerOnce sync.Once
@@ -37,6 +38,21 @@ func runTopupReconcileWorker() {
 
 func runTopupReconcileOnce() {
 	maxUpdatedAt := helper.GetTimestamp() - topupReconcileCooldownSeconds
+	summary, err := model.ListTopupReconcileSummary(model.DB, maxUpdatedAt)
+	if err != nil {
+		logger.SysWarnf("[topup.reconcile] summary failed: %v", err)
+	}
+	for _, row := range summary {
+		if row.State != "configuration_required" && row.State != "review_required" {
+			continue
+		}
+		claimed, err := model.ClaimTopupReconcileWarning(model.DB, row, helper.GetTimestamp(), int64(topupReconcileWarningCooldown/time.Second))
+		if err != nil {
+			logger.SysWarnf("[topup.reconcile] warning cooldown failed: %v", err)
+		} else if claimed {
+			logger.SysWarnf("[topup.reconcile] provider=%q reason=%s orders=%d", row.Provider, row.State, row.Count)
+		}
+	}
 	rows, err := model.ListTopupOrderReconcileCandidatesWithDB(model.DB, topupReconcileBatchSize, maxUpdatedAt)
 	if err != nil {
 		logger.SysWarnf("[topup.reconcile] list candidates failed: %s", err.Error())
@@ -49,9 +65,6 @@ func runTopupReconcileOnce() {
 	successCount := 0
 	failedCount := 0
 	for _, row := range rows {
-		if strings.TrimSpace(row.Id) == "" || strings.TrimSpace(row.UserID) == "" {
-			continue
-		}
 		if _, err := model.RefreshTopupOrderStatusWithDB(model.DB, row.Id, row.UserID); err != nil {
 			failedCount++
 			logger.SysWarnf("[topup.reconcile] refresh failed order_id=%s status=%s err=%s",
@@ -63,7 +76,5 @@ func runTopupReconcileOnce() {
 		}
 		successCount++
 	}
-	if successCount > 0 || failedCount > 0 {
-		logger.SysLogf("[topup.reconcile] batch finished success=%d failed=%d", successCount, failedCount)
-	}
+	logger.SysLogf("[topup.reconcile] batch finished success=%d failed=%d", successCount, failedCount)
 }

@@ -18,7 +18,7 @@ func openBusinessFlowYYCTestDB(t *testing.T) *gorm.DB {
 		`CREATE TABLE groups (id TEXT PRIMARY KEY, name TEXT)`,
 		`CREATE TABLE topup_orders (
 			id TEXT PRIMARY KEY, user_id TEXT, username TEXT, status TEXT, source TEXT,
-			provider_name TEXT, provider_order_id TEXT, amount REAL, currency TEXT,
+			query_failed BOOLEAN DEFAULT FALSE, provider_name TEXT, provider_order_id TEXT, amount REAL, currency TEXT,
 			quota INTEGER, yyc_version INTEGER, transaction_id TEXT, status_message TEXT,
 			paid_at INTEGER, redeemed_at INTEGER, created_at INTEGER, updated_at INTEGER
 		)`,

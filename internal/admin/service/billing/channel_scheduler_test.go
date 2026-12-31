@@ -31,8 +31,8 @@ func TestShouldAutoRefreshChannelBillingSkipsManualDisabled(t *testing.T) {
 }
 
 func TestSupportsProviderUsageSync(t *testing.T) {
-	usageAdapters := map[string]struct{}{
-		"aixhan": {},
+	usageAdapters := map[string]bool{
+		"aixhan": true,
 	}
 	for _, source := range []string{"", "manual", "unsupported", "builtin_balance"} {
 		if supportsProviderUsageSync(source, usageAdapters) {

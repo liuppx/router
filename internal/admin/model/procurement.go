@@ -104,6 +104,8 @@ func (ChannelProcurementBatch) TableName() string {
 }
 
 type RequestProcurementConsumption struct {
+	// Only one row per constraint group contributes to the metered quantity.
+	CountedQuantity     float64 `json:"-" gorm:"not null;default:0"`
 	Id                  string  `json:"id" gorm:"type:char(36);primaryKey"`
 	RequestLogId        string  `json:"request_log_id" gorm:"type:char(36);not null;index"`
 	ChannelId           string  `json:"channel_id" gorm:"type:char(36);not null;index"`
@@ -126,6 +128,7 @@ func (RequestProcurementConsumption) TableName() string {
 }
 
 type ProcurementConsumeInput struct {
+	RequestCreatedAt    int64
 	RequestLogID        string
 	ChannelID           string
 	ScopeType           string
@@ -1280,6 +1283,43 @@ func ConsumeChannelProcurementBatchesWithDB(db *gorm.DB, input ProcurementConsum
 	result := ProcurementConsumeResult{MissingQuantity: input.Quantity}
 	now := helper.GetTimestamp()
 	err := db.Transaction(func(tx *gorm.DB) error {
+		// Retries can arrive after the main DB committed but before the log DB
+		// persisted attribution. Serialize the request, including across replicas.
+		if tx.Dialector.Name() == "postgres" {
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(719883, hashtext(?))", normalizedRequestLogID).Error; err != nil {
+				return err
+			}
+		}
+		var previous []RequestProcurementConsumption
+		if err := tx.Where("request_log_id = ?", normalizedRequestLogID).Find(&previous).Error; err != nil {
+			return err
+		}
+		for _, item := range previous {
+			if item.ChannelId != normalizedChannelID {
+				return fmt.Errorf("procurement request channel mismatch")
+			}
+			// A previously chosen unit takes precedence over a new fallback unit.
+			if item.CapacityUnit != normalizedCapacityUnit {
+				return nil
+			}
+			result.Consumptions = append(result.Consumptions, item)
+			result.TotalCostAmount += item.ConsumedCostAmount
+			result.CoveredQuantity += item.CountedQuantity
+			if item.CountedQuantity > 0 {
+				if result.CostSource == "" {
+					result.CostSource = item.CostSource
+				} else if result.CostSource != item.CostSource {
+					result.CostSource = ProcurementCostSourceEstimated
+				}
+			}
+		}
+		if len(previous) > 0 && result.CoveredQuantity == 0 {
+			// Historical rows lack the count marker. Do not infer quantity or debit again.
+			return nil
+		}
+		if result.CoveredQuantity >= input.Quantity {
+			return nil
+		}
 		query := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("channel_id = ?", normalizedChannelID).
 			Where("capacity_unit = ?", normalizedCapacityUnit).
@@ -1288,12 +1328,15 @@ func ConsumeChannelProcurementBatchesWithDB(db *gorm.DB, input ProcurementConsum
 			Where("capacity_remaining > 0").
 			Where("(valid_from = 0 OR valid_from <= ?)", now).
 			Where("(expire_at = 0 OR expire_at > ?)", now)
+		if input.RequestCreatedAt > 0 {
+			query = query.Where("valid_from = 0 OR valid_from <= ?", input.RequestCreatedAt)
+		}
 		query = query.Where("(scope_type = ? OR (scope_type = ? AND scope_value = ?))", "global", normalizedScopeType, normalizedScopeValue)
 		rows := make([]ChannelProcurementBatch, 0)
 		if err := query.Order(procurementBatchConsumeOrderSQL()).Find(&rows).Error; err != nil {
 			return err
 		}
-		remaining := input.Quantity
+		remaining := input.Quantity - result.CoveredQuantity
 		for _, group := range buildProcurementConstraintGroups(rows, now) {
 			if remaining <= 0 {
 				break
@@ -1342,6 +1385,9 @@ func ConsumeChannelProcurementBatchesWithDB(db *gorm.DB, input ProcurementConsum
 					SettlementTruthMode: strings.TrimSpace(input.SettlementTruthMode),
 					CostSource:          row.CostSource,
 					CreatedAt:           now,
+				}
+				if rowIndex == group.CostRow {
+					consumption.CountedQuantity = consumeQuantity
 				}
 				if err := tx.Create(&consumption).Error; err != nil {
 					return err

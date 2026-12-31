@@ -56,7 +56,7 @@ func ResolveGroupModelPricingWithDB(db *gorm.DB, groupID string, modelName strin
 	if err := db.Where("\"group\" = ? AND model = ?", groupID, modelName).Take(&row).Error; err != nil {
 		return ResolvedModelPricing{}, err
 	}
-	if !row.PricingConfigured {
+	if ok, _ := groupModelPricingReady(row); !ok {
 		return ResolvedModelPricing{}, fmt.Errorf("group model pricing not configured for %s", modelName)
 	}
 	components, err := listGroupModelPriceComponentsWithDB(db, groupID, []string{modelName})

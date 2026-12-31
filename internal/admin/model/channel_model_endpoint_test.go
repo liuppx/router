@@ -593,7 +593,7 @@ func TestDisableChannelModelEndpointRefreshesRequestCandidates(t *testing.T) {
 		&ChannelModelEndpointPolicy{},
 		&ChannelModelEndpointTestResult{},
 		&ChannelModelPriceComponent{},
-		&GroupModelChannel{},
+		&GroupModelChannel{}, &GroupChannel{}, &GroupModel{}, &GroupCatalog{}, &ProviderModel{},
 	); err != nil {
 		t.Fatalf("auto migrate: %v", err)
 	}
@@ -606,15 +606,15 @@ func TestDisableChannelModelEndpointRefreshesRequestCandidates(t *testing.T) {
 		t.Fatalf("create channels: %v", err)
 	}
 	channelModels := []ChannelModel{
-		{ChannelId: "facai-01", Model: "gpt-5.5", UpstreamModel: "gpt-5.5", Provider: "openai", Type: ProviderModelTypeText, Selected: true},
-		{ChannelId: "hanbbq-1", Model: "gpt-5.5", UpstreamModel: "gpt-5.5", Provider: "openai", Type: ProviderModelTypeText, Selected: true},
+		{ChannelId: "facai-01", Model: "gpt-5.5", UpstreamModel: "gpt-5.5", Provider: "openai", Type: ProviderModelTypeText, Selected: true, PublishEnabled: true},
+		{ChannelId: "hanbbq-1", Model: "gpt-5.5", UpstreamModel: "gpt-5.5", Provider: "openai", Type: ProviderModelTypeText, Selected: true, PublishEnabled: true},
 	}
 	if err := db.Create(&channelModels).Error; err != nil {
 		t.Fatalf("create channel models: %v", err)
 	}
 	endpoints := []ChannelModelEndpoint{
-		{ChannelId: "facai-01", Model: "gpt-5.5", Endpoint: ChannelModelEndpointResponses, Enabled: true},
-		{ChannelId: "hanbbq-1", Model: "gpt-5.5", Endpoint: ChannelModelEndpointResponses, Enabled: true},
+		{ChannelId: "facai-01", Model: "gpt-5.5", Endpoint: ChannelModelEndpointResponses, Adapter: ChannelEndpointAdapterResponses, Enabled: true},
+		{ChannelId: "hanbbq-1", Model: "gpt-5.5", Endpoint: ChannelModelEndpointResponses, Adapter: ChannelEndpointAdapterResponses, Enabled: true},
 	}
 	if err := db.Create(&endpoints).Error; err != nil {
 		t.Fatalf("create channel model endpoints: %v", err)
@@ -626,6 +626,23 @@ func TestDisableChannelModelEndpointRefreshesRequestCandidates(t *testing.T) {
 		t.Fatalf("create group model channels: %v", err)
 	}
 
+	for _, row := range []any{
+		&ProviderModel{Provider: "openai", Model: "gpt-5.5", Tags: ProviderModelTagText, SupportedEndpoints: ChannelModelEndpointResponses},
+		&GroupCatalog{Id: "default", Name: "default", Enabled: true},
+		&GroupModel{Group: "default", Model: "gpt-5.5", Enabled: true, PricingConfigured: true, PriceUnit: ProviderPriceUnitPer1MTokens},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, channel := range channels {
+		if err := db.Create(&GroupChannel{Group: "default", ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&ChannelModelEndpointTestResult{ChannelId: channel.Id, Model: "gpt-5.5", Endpoint: ChannelModelEndpointResponses, LastSupported: true, LastTestStatus: ChannelModelEndpointTestStatusSuccess}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	originalDB := DB
 	originalMemoryCacheEnabled := config.MemoryCacheEnabled
 	DB = db

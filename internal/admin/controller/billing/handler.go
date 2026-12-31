@@ -63,6 +63,8 @@ type procurementReportResponse struct {
 }
 
 type procurementRetryItem struct {
+	TruthMode     string  `json:"truth_mode"`
+	Provider      string  `json:"provider"`
 	ID            string  `json:"id"`
 	CreatedAt     int64   `json:"created_at"`
 	UserID        string  `json:"user_id"`
@@ -272,6 +274,7 @@ func buildProcurementRetryItems(rows []model.Log) []procurementRetryItem {
 			modelName = strings.TrimSpace(row.RequestModelName)
 		}
 		items = append(items, procurementRetryItem{
+			TruthMode: row.BillingSettlementTruthMode, Provider: row.Provider,
 			ID:            strings.TrimSpace(row.Id),
 			CreatedAt:     row.CreatedAt,
 			UserID:        strings.TrimSpace(row.UserId),
@@ -616,6 +619,23 @@ func loadBillingHealthResponse() billingHealthResponse {
 	appendProviderPricingHealthIssues(&response)
 	appendProcurementCostHealthIssues(&response)
 	appendProcurementBatchHealthIssues(&response)
+	// Allow newly created orders time to receive a webhook before surfacing them on duty.
+	if rows, err := model.ListTopupReconcileSummary(model.DB, response.CheckedAt-30*60); err != nil {
+		appendBillingHealthIssue(&response, billingHealthIssue{Key: "payment_check_failed", Level: "warning", Title: "查单状态读取失败", Message: err.Error(), Link: "/admin/entitlement/payments"})
+	} else {
+		titles := map[string]string{"configuration_required": "待补查单配置", "review_required": "支付订单待人工核查", "query_failed": "查单失败", "payment_pending": "支付未完成", "fulfillment_pending": "已支付待履约"}
+		for _, row := range rows {
+			title, ok := titles[row.State]
+			if !ok {
+				continue
+			}
+			level := "warning"
+			if row.State == "payment_pending" {
+				level = "info"
+			}
+			appendBillingHealthIssue(&response, billingHealthIssue{Key: "payment_" + row.State + "_" + row.Provider, Level: level, Title: title, Message: fmt.Sprintf("%s · %d 笔", row.Provider, row.Count), Count: row.Count, Link: "/admin/entitlement/payments"})
+		}
+	}
 	appendFXSyncHealthIssues(&response)
 	if consistency, err := model.InspectFinanceConsistency(model.LOG_DB, response.WindowStartAt, response.WindowEndAt); err != nil {
 		appendBillingHealthIssue(&response, billingHealthIssue{Key: "finance_consistency_check_failed", Level: "critical", Title: "财务记录一致性检查失败", Message: err.Error(), Link: "/admin/finance/health"})
@@ -792,7 +812,7 @@ func GetProcurementRetries(c *gin.Context) {
 	query := model.LOG_DB.Table(model.EventLogsTableName+" el").
 		Joins("JOIN "+model.ProcurementAttributionsTableName+" pa ON pa.request_log_id = el.id").
 		Select("el.*").
-		Where("el.type = ? AND pa.status = ?", model.LogTypeConsume, model.ProcurementCostAttributionStatusRetry)
+		Where("el.type = ? AND pa.status IN ?", model.LogTypeConsume, model.IncompleteProcurementStatuses())
 	if startAt > 0 {
 		query = query.Where("el.created_at >= ?", startAt)
 	}
@@ -816,6 +836,10 @@ func GetProcurementRetries(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "加载采购成本重试列表失败: " + err.Error()})
 		return
 	}
+	if err := model.HydrateProcurementRetryLogs(model.LOG_DB, rows); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": err.Error()})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{"items": buildProcurementRetryItems(rows), "total": len(rows)}})
 }
 
@@ -827,8 +851,8 @@ func RetryProcurementAttribution(c *gin.Context) {
 		return
 	}
 	relaybilling.RetryProcurementCostAttribution(context.WithoutCancel(c.Request.Context()), row)
-	refreshed, err := model.GetLogByID(logID)
-	if err != nil {
+	refreshed := []model.Log{*row}
+	if err := model.HydrateProcurementRetryLogs(model.LOG_DB, refreshed); err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "重试完成，但重新加载日志失败: " + err.Error()})
 		return
 	}
@@ -836,7 +860,7 @@ func RetryProcurementAttribution(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"item": buildProcurementRetryItems([]model.Log{*refreshed})[0],
+			"item": buildProcurementRetryItems(refreshed)[0],
 		},
 	})
 }

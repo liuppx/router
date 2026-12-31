@@ -18,6 +18,8 @@ const (
 	TopupErrorPaymentCancelFailed         = "payment_cancel_failed"
 	TopupErrorPaymentCancelHTTPFailed     = "payment_cancel_http_failed"
 	TopupErrorPaymentCancelUpstreamFailed = "payment_cancel_upstream_failed"
+	TopupErrorPaymentRefundPending        = "payment_refund_pending"
+	TopupErrorPaymentRefundReview         = "payment_refund_review"
 	TopupErrorPaymentResponseInvalid      = "payment_response_invalid"
 	TopupErrorPaymentCallbackInvalid      = "payment_callback_invalid"
 )

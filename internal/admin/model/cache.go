@@ -394,6 +394,13 @@ type ChannelCandidateFilter struct {
 }
 
 func CacheListSatisfiedChannelsForRequestWithStats(group string, model string, requestPath string) ([]*ChannelCandidate, ChannelCandidateStats, error) {
+	state, err := EvaluateGroupModelServiceabilityWithDB(DB, group, model, requestPath)
+	if err != nil {
+		return nil, ChannelCandidateStats{}, err
+	}
+	if !state.PricingReady || state.Reason == GroupModelServiceabilityReasonGroupDisabled || state.Reason == GroupModelServiceabilityReasonGroupModelDisabled {
+		return nil, ChannelCandidateStats{}, ErrNoChannelCandidate
+	}
 	channels, managedErr := CacheListSatisfiedChannels(group, model)
 	if managedErr != nil && !errors.Is(managedErr, ErrNoChannelCandidate) {
 		return nil, ChannelCandidateStats{}, managedErr
@@ -405,6 +412,13 @@ func CacheListSatisfiedChannelsForRequestWithStats(group string, model string, r
 	if err != nil {
 		return nil, ChannelCandidateStats{}, err
 	}
+	eligibleManaged := filtered[:0]
+	for _, channel := range filtered {
+		if channel != nil && len(state.Channels[channel.Id]) > 0 {
+			eligibleManaged = append(eligibleManaged, channel)
+		}
+	}
+	filtered = eligibleManaged
 	supplyChannels, supplyErr := ListGroupSupplyChannelsForRequest(group, model, requestPath)
 	if supplyErr != nil {
 		return nil, ChannelCandidateStats{}, supplyErr

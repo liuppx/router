@@ -334,6 +334,12 @@ func listEntitlementGroupModelProviders(db *gorm.DB, groupID string, models []st
 }
 
 func BuildUserEntitlementModelsWithDB(ctx context.Context, db *gorm.DB, userID string) (UserEntitlementModelsPayload, error) {
+	return buildEntitlementModels(ctx, db, userID, false)
+}
+func BuildUserCallableModels(ctx context.Context, userID string) (UserEntitlementModelsPayload, error) {
+	return buildEntitlementModels(ctx, DB, userID, true)
+}
+func buildEntitlementModels(ctx context.Context, db *gorm.DB, userID string, callableOnly bool) (UserEntitlementModelsPayload, error) {
 	sources, err := listUserEntitlementSourcesWithDB(db, userID, helper.GetTimestamp())
 	if err != nil {
 		return UserEntitlementModelsPayload{}, err
@@ -343,8 +349,24 @@ func BuildUserEntitlementModelsWithDB(ctx context.Context, db *gorm.DB, userID s
 	providerByModelSource := make(map[string]map[string]string)
 	modelSet := make(map[string]struct{})
 	enrichedSources := make([]UserEntitlementSource, 0, len(sources))
+	byGroup := make(map[string][]string)
 	for _, source := range sources {
-		models, err := listEntitlementGroupModels(ctx, db, source.GroupID)
+		models, loaded := byGroup[source.GroupID]
+		if !loaded {
+			if callableOnly {
+				var states map[string]GroupModelServiceability
+				states, err = LoadGroupModelServiceability(db.WithContext(ctx), source.GroupID, nil, "")
+				for name, state := range states {
+					if state.Available {
+						models = append(models, name)
+					}
+				}
+				sort.Strings(models)
+			} else {
+				models, err = listEntitlementGroupModels(ctx, db, source.GroupID)
+			}
+			byGroup[source.GroupID] = models
+		}
 		if err != nil {
 			return UserEntitlementModelsPayload{}, err
 		}

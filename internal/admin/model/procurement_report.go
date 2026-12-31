@@ -122,6 +122,10 @@ type ProcurementTrendQuery struct {
 	Model     string
 }
 
+// Unknown legacy truth modes retain their recorded attribution. Explicitly
+// unmetered or pending requests must never dilute the formal margin.
+const formalCostSQL = "COALESCE(bs.settlement_truth_mode,'') NOT IN ('unmetered_proxy','pending')"
+
 func ListProcurementTrendWithDB(db *gorm.DB, query ProcurementTrendQuery) ([]ProcurementTrendItem, error) {
 	if db == nil {
 		return nil, fmt.Errorf("database handle is nil")
@@ -132,7 +136,7 @@ func ListProcurementTrendWithDB(db *gorm.DB, query ProcurementTrendQuery) ([]Pro
 	dbQuery := db.Table(EventLogsTableName+" el").Joins("LEFT JOIN "+BillingSettlementsTableName+" bs ON bs.request_log_id = el.id").Joins("LEFT JOIN "+ProcurementAttributionsTableName+" pa ON pa.request_log_id = el.id").Select(`
 		TO_CHAR(TO_TIMESTAMP(el.created_at), 'YYYY-MM-DD') AS day,
 		COUNT(1) AS request_count,
-		COALESCE(SUM(CASE WHEN pa.status IN ? THEN 1 ELSE 0 END), 0) AS configured_cost_request_count,
+		COALESCE(SUM(CASE WHEN pa.status IN ? AND `+formalCostSQL+` THEN 1 ELSE 0 END), 0) AS configured_cost_request_count,
 		COALESCE(SUM(CASE WHEN `+unconfiguredCondition+` THEN 1 ELSE 0 END), 0) AS unconfigured_cost_request_count,
 		COALESCE(SUM(bs.input_quantity), 0) AS input_quantity,
 		COALESCE(SUM(bs.output_quantity), 0) AS output_quantity,
@@ -140,8 +144,8 @@ func ListProcurementTrendWithDB(db *gorm.DB, query ProcurementTrendQuery) ([]Pro
 		COALESCE(SUM(bs.cache_write_quantity), 0) AS cache_write_quantity,
 		COALESCE(SUM(`+yycAmountSQL("bs.charge_amount", "bs.yyc_version")+`), 0) AS router_consumed_yyc,
 		COALESCE(SUM(bs.sell_base_amount), 0) AS sell_base_amount,
-		COALESCE(SUM(CASE WHEN pa.status IN ? THEN pa.cost_base_amount ELSE 0 END), 0) AS procurement_cost_base_amount,
-		COALESCE(SUM(CASE WHEN pa.status IN ? THEN pa.gross_profit_base_amount ELSE 0 END), 0) AS gross_profit_base_amount,
+		COALESCE(SUM(CASE WHEN pa.status IN ? AND `+formalCostSQL+` THEN pa.cost_base_amount ELSE 0 END), 0) AS procurement_cost_base_amount,
+		COALESCE(SUM(CASE WHEN pa.status IN ? AND `+formalCostSQL+` THEN pa.gross_profit_base_amount ELSE 0 END), 0) AS gross_profit_base_amount,
 		COALESCE(SUM(CASE WHEN bs.cost_floor_triggered = TRUE THEN 1 ELSE 0 END), 0) AS cost_floor_triggered_count,
 		COALESCE(SUM(CASE WHEN bs.cost_floor_triggered = TRUE THEN bs.cost_floor_base_amount ELSE 0 END), 0) AS cost_floor_triggered_amount
 	`, configuredStatuses, configuredStatuses, configuredStatuses).Where("el.type = ? AND el.created_at BETWEEN ? AND ?", LogTypeConsume, query.StartAt, query.EndAt)
@@ -245,7 +249,7 @@ func ListProcurementReportWithDB(db *gorm.DB, query ProcurementReportQuery) (Pro
 		Select(`
 			`+dimensionExpr+` AS dimension_key,
 			COUNT(1) AS request_count,
-			COALESCE(SUM(CASE WHEN pa.status IN ? THEN 1 ELSE 0 END), 0) AS configured_cost_request_count,
+			COALESCE(SUM(CASE WHEN pa.status IN ? AND `+formalCostSQL+` THEN 1 ELSE 0 END), 0) AS configured_cost_request_count,
 			COALESCE(SUM(CASE WHEN `+unconfiguredCondition+` THEN 1 ELSE 0 END), 0) AS unconfigured_cost_request_count,
 			COALESCE(SUM(CASE WHEN pa.status = ? THEN 1 ELSE 0 END), 0) AS estimated_cost_request_count,
 			COALESCE(SUM(CASE WHEN pa.status = ? THEN 1 ELSE 0 END), 0) AS pending_cost_request_count,
@@ -256,12 +260,12 @@ func ListProcurementReportWithDB(db *gorm.DB, query ProcurementReportQuery) (Pro
 			COALESCE(SUM(bs.cache_write_quantity), 0) AS cache_write_quantity,
 			COALESCE(SUM(`+yycAmountSQL("bs.charge_amount", "bs.yyc_version")+`), 0) AS router_consumed_yyc,
 			COALESCE(SUM(bs.sell_base_amount), 0) AS sell_base_amount,
-			COALESCE(SUM(CASE WHEN pa.status IN ? THEN bs.sell_base_amount ELSE 0 END), 0) AS configured_sell_base_amount,
+			COALESCE(SUM(CASE WHEN pa.status IN ? AND `+formalCostSQL+` THEN bs.sell_base_amount ELSE 0 END), 0) AS configured_sell_base_amount,
 			COALESCE(SUM(CASE WHEN `+unconfiguredCondition+` THEN bs.sell_base_amount ELSE 0 END), 0) AS unconfigured_sell_base_amount,
-			COALESCE(SUM(CASE WHEN pa.status IN ? THEN pa.cost_base_amount ELSE 0 END), 0) AS procurement_cost_base_amount,
-			COALESCE(SUM(CASE WHEN pa.status IN ? THEN pa.gross_profit_base_amount ELSE 0 END), 0) AS gross_profit_base_amount,
-			COALESCE(SUM(CASE WHEN pa.status = ? THEN pa.cost_base_amount ELSE 0 END), 0) AS actual_cost_base_amount,
-			COALESCE(SUM(CASE WHEN pa.status = ? THEN pa.cost_base_amount ELSE 0 END), 0) AS estimated_cost_base_amount,
+			COALESCE(SUM(CASE WHEN pa.status IN ? AND `+formalCostSQL+` THEN pa.cost_base_amount ELSE 0 END), 0) AS procurement_cost_base_amount,
+			COALESCE(SUM(CASE WHEN pa.status IN ? AND `+formalCostSQL+` THEN pa.gross_profit_base_amount ELSE 0 END), 0) AS gross_profit_base_amount,
+			COALESCE(SUM(CASE WHEN pa.status = ? AND `+formalCostSQL+` THEN pa.cost_base_amount ELSE 0 END), 0) AS actual_cost_base_amount,
+			COALESCE(SUM(CASE WHEN pa.status = ? AND `+formalCostSQL+` THEN pa.cost_base_amount ELSE 0 END), 0) AS estimated_cost_base_amount,
 			COALESCE(SUM(CASE WHEN bs.cost_floor_triggered = TRUE THEN 1 ELSE 0 END), 0) AS cost_floor_triggered_count,
 			COALESCE(SUM(CASE WHEN bs.cost_floor_triggered = TRUE THEN bs.cost_floor_base_amount ELSE 0 END), 0) AS cost_floor_triggered_amount,
 			COALESCE(SUM(CASE WHEN pa.status = ? THEN 1 ELSE 0 END), 0) AS zero_cost_request_count,

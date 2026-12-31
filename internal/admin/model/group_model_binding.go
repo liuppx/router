@@ -52,6 +52,7 @@ type GroupModelViewChannel struct {
 }
 
 type GroupModelViewItem struct {
+	Serviceability    GroupModelServiceability            `json:"serviceability"`
 	Model             string                              `json:"model"`
 	Provider          string                              `json:"provider,omitempty"`
 	Enabled           bool                                `json:"enabled"`
@@ -78,6 +79,10 @@ func ListGroupModelsPayload(groupID string) (GroupModelsPayload, error) {
 		return GroupModelsPayload{}, err
 	}
 	groupModels, err := listGroupModelRowsWithDB(DB, groupCatalog.Id, false)
+	if err != nil {
+		return GroupModelsPayload{}, err
+	}
+	states, err := LoadGroupModelServiceability(DB, groupCatalog.Id, nil, "")
 	if err != nil {
 		return GroupModelsPayload{}, err
 	}
@@ -150,6 +155,7 @@ func ListGroupModelsPayload(groupID string) (GroupModelsPayload, error) {
 			return left.ChannelId < right.ChannelId
 		})
 		items = append(items, GroupModelViewItem{
+			Serviceability:    states[modelName],
 			Model:             modelName,
 			Provider:          NormalizeGroupModelChannelProvider(row.Provider),
 			Enabled:           row.Enabled,

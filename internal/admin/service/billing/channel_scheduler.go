@@ -3,7 +3,9 @@ package billing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"gorm.io/gorm"
 	"strings"
 	"sync"
 	"time"
@@ -104,7 +106,7 @@ func runChannelBillingAutoRefreshOnce() {
 
 func runChannelProviderUsageSyncScheduling(channels []*model.PlatformChannel) {
 	submitted, reused, failed := 0, 0, 0
-	usageAdapters, err := channelcontroller.ListBillingServiceAdaptersSupportingUsage(context.Background())
+	usageAdapters, err := channelcontroller.BillingUsageCapabilities(context.Background())
 	if err != nil {
 		logger.SysWarnf("[billing.channel] list usage-capable billing adapters failed: %s", err.Error())
 		return
@@ -114,7 +116,26 @@ func runChannelProviderUsageSyncScheduling(channels []*model.PlatformChannel) {
 			continue
 		}
 		profile, err := model.GetChannelBillingProfileByChannelIDWithDB(model.DB, channel.Id)
-		if err != nil || !supportsProviderUsageSync(profile.BillingSource, usageAdapters) {
+		if err != nil {
+			continue
+		}
+		adapter := strings.ToLower(strings.TrimSpace(profile.BillingSource))
+		capable, known := usageAdapters[adapter]
+		if !known {
+			continue
+		}
+		state, stateErr := model.GetChannelProviderUsageSyncStateWithDB(model.DB, channel.Id, adapter)
+		if stateErr != nil && !errors.Is(stateErr, gorm.ErrRecordNotFound) {
+			logger.SysWarnf("[billing.channel] read usage state: %v", stateErr)
+			continue
+		}
+		if !capable {
+			if err := channelcontroller.MarkUsageUnsupported(channel.Id, adapter, state); err != nil {
+				logger.SysWarnf("[billing.channel] save usage state: %v", err)
+			}
+			continue
+		}
+		if !supportsProviderUsageSync(adapter, usageAdapters) || channelcontroller.IsChannelProviderUsageUnsupportedState(state, time.Now()) {
 			continue
 		}
 		_, wasReused, err := channelcontroller.CreateChannelProviderUsageSyncTask(channel.Id, "billing_scheduler", "")
@@ -134,13 +155,12 @@ func runChannelProviderUsageSyncScheduling(channels []*model.PlatformChannel) {
 	}
 }
 
-func supportsProviderUsageSync(source string, usageAdapters map[string]struct{}) bool {
+func supportsProviderUsageSync(source string, usageAdapters map[string]bool) bool {
 	normalized := strings.ToLower(strings.TrimSpace(source))
 	if normalized == "" || normalized == model.ChannelBillingSourceManual || normalized == "unsupported" || strings.HasPrefix(normalized, "builtin_") {
 		return false
 	}
-	_, supported := usageAdapters[normalized]
-	return supported
+	return usageAdapters[normalized]
 }
 
 func marshalChannelBillingSchedulerPayload(value any) string {

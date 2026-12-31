@@ -83,12 +83,12 @@ func TestNodePaymentCreateQueryAndCancelRequests(t *testing.T) {
 			if body["tradeNo"] != "PAY1" {
 				t.Errorf("query body = %#v", body)
 			}
-			_, _ = w.Write([]byte(`{"code":0,"data":{"tradeNo":"PAY1","status":"paid"}}`))
+			_, _ = w.Write([]byte(`{"code":0,"data":{"tradeNo":"PAY1","merchantId":"pm_test","externalOrderId":"order-1","amountMinor":"1250","currency":"CNY","status":"paid"}}`))
 		case nodePaymentCancelPath:
 			if body["tradeNo"] != "PAY1" {
 				t.Errorf("cancel body = %#v", body)
 			}
-			_, _ = w.Write([]byte(`{"code":0,"data":{"tradeNo":"PAY1","status":"canceled"}}`))
+			_, _ = w.Write([]byte(`{"code":0,"data":{"tradeNo":"PAY1","merchantId":"pm_test","externalOrderId":"order-1","amountMinor":"1250","currency":"CNY","status":"canceled"}}`))
 		default:
 			t.Errorf("unexpected path %q", r.URL.Path)
 			http.NotFound(w, r)
@@ -147,5 +147,59 @@ func TestNodePaymentHTTPErrorUsesOperationSpecificCode(t *testing.T) {
 	err := doNodePaymentRequest(nodePaymentQueryPath, map[string]any{"tradeNo": "PAY1"}, &nodePaymentQueryResponse{}, "query")
 	if TopupErrorCode(err) != TopupErrorPaymentQueryHTTPFailed {
 		t.Fatalf("error code = %q, want %q", TopupErrorCode(err), TopupErrorPaymentQueryHTTPFailed)
+	}
+}
+
+func TestNodeOrderEvidenceAndRefundGuard(t *testing.T) {
+	order := TopupOrder{Id: "ord", Amount: 1, Currency: "CNY", ProviderOrderID: "PAY"}
+	data := map[string]string{"merchantId": "pm_test", "tradeNo": "PAY", "externalOrderId": "ord", "amountMinor": "100", "currency": "CNY", "status": "paid"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": data})
+	}))
+	defer server.Close()
+	setNodePaymentTestConfig(t, server.URL)
+	for _, field := range []string{"merchantId", "tradeNo", "externalOrderId", "amountMinor", "currency"} {
+		prev := data[field]
+		data[field] = "wrong"
+		if _, err := queryTopupOrderByNode(order); err == nil {
+			t.Errorf("accepted wrong %s", field)
+		}
+		data[field] = prev
+	}
+	for _, state := range []string{"refunded", "partially_refunded", "refund_pending", "unknown"} {
+		data["status"] = state
+		if _, err := queryTopupOrderByNode(order); err == nil {
+			t.Errorf("accepted %s", state)
+		}
+	}
+	data["status"] = "paid"
+	if err := cancelTopupOrderByNode(order); err == nil {
+		t.Fatal("reported cancellation despite confirmed payment")
+	}
+}
+
+func TestNodeObservedRefundBlocksStalePaidNotificationAndManualFulfillment(t *testing.T) {
+	db := newTopupOrderTestDB(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"code":0,"data":{"merchantId":"pm_test","tradeNo":"PAY","externalOrderId":"ord","currency":"CNY","amountMinor":"100","status":"refunded"}}`))
+	}))
+	defer server.Close()
+	setNodePaymentTestConfig(t, server.URL)
+	order := TopupOrder{Id: "ord", TransactionID: "txn", UserID: "usr", Status: TopupOrderStatusPaid, Amount: 1, Currency: "CNY", ProviderOrderID: "PAY", ProviderName: nodePaymentProviderName, Source: TopupOrderSourceTopUpAPI}
+	if err := db.Create(&order).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RefreshTopupOrderStatusWithDB(db, "ord", "usr"); TopupErrorCode(err) != TopupErrorPaymentRefundReview {
+		t.Fatal(err)
+	}
+	if _, err := ApplyTopupOrderCallbackWithDB(db, TopupOrderCallbackInput{OrderID: "ord", Status: TopupOrderStatusPaid}); TopupErrorCode(err) != TopupErrorPaymentRefundReview {
+		t.Fatalf("late webhook: %v", err)
+	}
+	if _, _, err := FulfillTopupOrderWithDB(db, "ord"); TopupErrorCode(err) != TopupErrorPaymentRefundReview {
+		t.Fatalf("manual retry: %v", err)
+	}
+	stored, err := GetTopupOrderByIDWithDB(db, "ord", "usr")
+	if err != nil || stored.Status != TopupOrderStatusPaid || stored.RedeemedAt != 0 {
+		t.Fatalf("unexpected state %s, err=%v", stored.Status, err)
 	}
 }

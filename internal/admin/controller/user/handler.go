@@ -38,7 +38,7 @@ var (
 )
 
 func buildUserOnboardingAvailableModels(ctx context.Context, userID string) (bool, error) {
-	payload, err := model.BuildUserEntitlementModels(ctx, userID)
+	payload, err := model.BuildUserCallableModels(ctx, userID)
 	if err != nil {
 		return false, err
 	}

@@ -100,6 +100,11 @@ const formatTopupBusinessType = (type, t) => {
 };
 
 const renderReconcileStage = (row, t) => {
+  if (row.reconcile_status) {
+    const color = row.reconcile_status === 'query_failed' ? 'red'
+      : row.reconcile_status === 'payment_pending' ? 'blue' : 'orange';
+    return <AppTag color={color} className='router-tag'>{t(`readiness.${row.reconcile_status}`)}</AppTag>;
+  }
   const status = normalizeTopupStatus(row?.status);
   switch (status) {
     case 'created':
@@ -318,7 +323,7 @@ const BusinessRecordsTable = ({
             label: t('topup.external_topup_orders.columns.status'),
             width: BUSINESS_FLOW_COLUMN_WIDTHS.status,
             cellClassName: 'router-table-col-status-compact',
-            render: (row) => renderTopupStatus(row.status, t),
+            render: (row) => row.reconcile_status ? renderReconcileStage(row, t) : renderTopupStatus(row.status, t),
           },
           {
             key: 'source',

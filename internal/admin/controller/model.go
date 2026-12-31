@@ -184,7 +184,7 @@ var loadProviderModelTagsFn = model.LoadProviderModelTagMapByModelsWithDB
 var loadProviderModelSpecificationsFn = model.LoadProviderModelSpecificationMapByModelsWithDB
 var loadProviderProtocolModelsFn = loadDashboardProtocolModels
 var loadSatisfiedChannelsFn = model.CacheListSatisfiedChannels
-var buildRequestUserEntitlementModelsFn = model.BuildUserEntitlementModels
+var buildRequestUserEntitlementModelsFn = model.BuildUserCallableModels
 
 func openRouterPricing(detail model.ProviderModelDetail) *OpenRouterModelPricing {
 	input, output := detail.InputPrice, detail.OutputPrice
@@ -246,6 +246,7 @@ func openRouterCapabilities(spec *model.ProviderModelSpecification) (*OpenRouter
 }
 
 type requestAvailableModels struct {
+	States                   map[string]map[string]model.GroupModelServiceability
 	ModelNames               []string
 	PrimaryGroup             string
 	ProviderByModel          map[string]string
@@ -312,59 +313,22 @@ func sortModelEndpoints(endpoints []string) []string {
 }
 
 func listGroupModelSupportedEndpoints(groupID string, modelNames []string) (map[string][]string, error) {
-	normalizedGroupID := strings.TrimSpace(groupID)
-	result := make(map[string][]string)
-	if normalizedGroupID == "" {
-		return result, nil
+	if groupID == "" || len(modelNames) == 0 {
+		return map[string][]string{}, nil
 	}
-	normalizedModels := model.NormalizeChannelModelIDsPreserveOrder(modelNames)
-	for _, modelName := range normalizedModels {
-		if strings.TrimSpace(modelName) == "" {
-			continue
-		}
-		channels, err := model.CacheListSatisfiedChannels(normalizedGroupID, modelName)
-		if err != nil {
-			// Keep provider mapping strict, but endpoint metadata should not block /v1/models.
-			continue
-		}
-		endpointSet := make(map[string]struct{})
-		for _, channel := range channels {
-			if channel == nil {
-				continue
-			}
-			channelID := strings.TrimSpace(channel.Id)
-			if channelID == "" {
-				continue
-			}
-			modelCandidates := model.NormalizeProviderLookupCandidates(modelName)
-			if mapping := model.CacheGetGroupModelMapping(normalizedGroupID, modelName, channelID); len(mapping) > 0 {
-				if upstream := strings.TrimSpace(mapping[modelName]); upstream != "" {
-					modelCandidates = model.NormalizeProviderLookupCandidates(upstream)
-				}
-			}
-			enabledMap := model.CacheGetChannelModelEndpointSupport(channel.Id, modelCandidates...)
-			if len(enabledMap) == 0 {
-				continue
-			}
-			for endpoint, enabled := range enabledMap {
-				if !enabled {
-					continue
-				}
-				normalizedEndpoint := model.NormalizeRequestedChannelModelEndpoint(endpoint)
-				if normalizedEndpoint == "" {
-					continue
-				}
-				endpointSet[normalizedEndpoint] = struct{}{}
+	states, err := model.LoadGroupModelServiceability(model.DB, groupID, modelNames, "")
+	if err != nil {
+		return nil, err
+	}
+	result := map[string][]string{}
+	for name, state := range states {
+		var endpoints []string
+		for _, enabled := range state.Channels {
+			for endpoint := range enabled {
+				endpoints = append(endpoints, endpoint)
 			}
 		}
-		if len(endpointSet) == 0 {
-			continue
-		}
-		endpoints := make([]string, 0, len(endpointSet))
-		for endpoint := range endpointSet {
-			endpoints = append(endpoints, endpoint)
-		}
-		result[modelName] = sortModelEndpoints(endpoints)
+		result[name] = sortModelEndpoints(model.NormalizeChannelModelIDsPreserveOrder(endpoints))
 	}
 	return result, nil
 }
@@ -612,21 +576,16 @@ func buildPublishedModelStatusAvailableModels(ctx context.Context) (requestAvail
 		Find(&groupRows).Error; err != nil {
 		return requestAvailableModels{}, err
 	}
-	enabledGroups := make(map[string]struct{}, len(groupRows))
-	for _, group := range groupRows {
-		groupID := strings.TrimSpace(group.Id)
-		if groupID != "" {
-			enabledGroups[groupID] = struct{}{}
+	resolved.States = map[string]map[string]model.GroupModelServiceability{}
+	for _, g := range groupRows {
+		states, err := model.LoadGroupModelServiceability(model.DB.WithContext(ctx), g.Id, nil, "")
+		if err != nil {
+			return requestAvailableModels{}, err
 		}
+		resolved.States[g.Id] = states
 	}
-	if len(enabledGroups) == 0 {
-		return resolved, nil
-	}
-
-	rows := make([]model.GroupModelChannel, 0)
-	if err := model.DB.WithContext(ctx).
-		Order(`"group" asc, model asc, channel_id asc`).
-		Find(&rows).Error; err != nil {
+	rows := []model.GroupModel{}
+	if err := model.DB.WithContext(ctx).Order(`"group",model`).Find(&rows).Error; err != nil {
 		return requestAvailableModels{}, err
 	}
 	seenModels := make(map[string]struct{})
@@ -637,7 +596,7 @@ func buildPublishedModelStatusAvailableModels(ctx context.Context) (requestAvail
 		if groupID == "" || modelName == "" {
 			continue
 		}
-		if _, ok := enabledGroups[groupID]; !ok {
+		if !resolved.States[groupID][modelName].Available {
 			continue
 		}
 		if _, ok := seenModels[modelName]; !ok {
@@ -868,58 +827,31 @@ func sourceGroupsForModel(resolved requestAvailableModels, modelName string) []s
 }
 
 func loadRequestSupportedEndpoints(resolved requestAvailableModels) (map[string][]string, error) {
-	hasSourceGroups := false
-	hasPersonalEndpoints := false
+	result := make(map[string][]string, len(resolved.ModelNames))
+	groups := map[string][]string{}
 	for _, name := range resolved.ModelNames {
-		if len(resolved.SourceGroupsByModel[name]) > 0 {
-			hasSourceGroups = true
+		result[name] = append([]string{}, resolved.PersonalEndpointsByModel[name]...)
+		ids := resolved.SourceGroupsByModel[name]
+		if len(ids) == 0 && len(result[name]) == 0 {
+			ids = []string{resolved.PrimaryGroup}
 		}
-		if len(resolved.PersonalEndpointsByModel[name]) > 0 {
-			hasPersonalEndpoints = true
+		for _, id := range ids {
+			groups[id] = append(groups[id], name)
 		}
 	}
-	if !hasSourceGroups && !hasPersonalEndpoints {
-		return loadGroupModelSupportedEndpointsFn(resolved.PrimaryGroup, resolved.ModelNames)
+	for id, names := range groups {
+		endpoints, err := loadGroupModelSupportedEndpointsFn(id, names)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			result[name] = append(result[name], endpoints[name]...)
+		}
 	}
-
-	endpointsByModel := make(map[string][]string, len(resolved.ModelNames))
-	for _, modelName := range resolved.ModelNames {
-		groupIDs := model.NormalizeChannelModelIDsPreserveOrder(resolved.SourceGroupsByModel[modelName])
-		if len(groupIDs) == 0 {
-			if len(resolved.PersonalEndpointsByModel[modelName]) > 0 {
-				endpointsByModel[modelName] = sortModelEndpoints(resolved.PersonalEndpointsByModel[modelName])
-				continue
-			}
-			if groupID := strings.TrimSpace(resolved.PrimaryGroup); groupID != "" {
-				next, err := loadGroupModelSupportedEndpointsFn(groupID, []string{modelName})
-				if err != nil {
-					return nil, err
-				}
-				endpointsByModel[modelName] = sortModelEndpoints(next[modelName])
-				continue
-			}
-			endpointsByModel[modelName] = []string{}
-			continue
-		}
-		endpointSet := make(map[string]struct{})
-		for _, groupID := range groupIDs {
-			next, err := loadGroupModelSupportedEndpointsFn(groupID, []string{modelName})
-			if err != nil {
-				return nil, err
-			}
-			for _, endpoint := range next[modelName] {
-				if normalized := model.NormalizeRequestedChannelModelEndpoint(endpoint); normalized != "" {
-					endpointSet[normalized] = struct{}{}
-				}
-			}
-		}
-		endpoints := make([]string, 0, len(endpointSet))
-		for endpoint := range endpointSet {
-			endpoints = append(endpoints, endpoint)
-		}
-		endpointsByModel[modelName] = sortModelEndpoints(endpoints)
+	for name, endpoints := range result {
+		result[name] = sortModelEndpoints(model.NormalizeChannelModelIDsPreserveOrder(endpoints))
 	}
-	return endpointsByModel, nil
+	return result, nil
 }
 
 // Personal connections do not have a community group. Build their catalog
@@ -1286,7 +1218,7 @@ func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error)
 					continue
 				}
 				channelID := strings.TrimSpace(channel.Id)
-				if channelID == "" {
+				if channelID == "" || len(resolved.States[userGroup][modelName].Channels[channelID]) == 0 {
 					continue
 				}
 				channelIDsByModel[modelName] = append(channelIDsByModel[modelName], channelID)
@@ -1718,7 +1650,7 @@ func RetrieveModel(c *gin.Context) {
 func GetUserAvailableModels(c *gin.Context) {
 	ctx := c.Request.Context()
 	id := c.GetString(ctxkey.Id)
-	payload, err := model.BuildUserEntitlementModels(ctx, id)
+	payload, err := model.BuildUserCallableModels(ctx, id)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,

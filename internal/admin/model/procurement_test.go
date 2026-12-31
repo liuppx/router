@@ -69,6 +69,10 @@ func TestConsumeChannelProcurementBatchesWithDB(t *testing.T) {
 		t.Fatalf("TotalCostAmount=%v, want 4", result.TotalCostAmount)
 	}
 
+	replay, err := ConsumeChannelProcurementBatchesWithDB(db, ProcurementConsumeInput{RequestLogID: "log-1", ChannelID: "channel-1", ScopeType: "model", ScopeValue: "gpt-5", CapacityUnit: "token", Quantity: 40})
+	if err != nil || len(replay.Consumptions) != 1 || replay.TotalCostAmount != 4 || replay.MissingQuantity != 0 {
+		t.Fatalf("duplicate consumption: %+v %v", replay, err)
+	}
 	var updated ChannelProcurementBatch
 	if err := db.Where("id = ?", batch.Id).Take(&updated).Error; err != nil {
 		t.Fatalf("load updated batch: %v", err)
