@@ -8,6 +8,7 @@ import (
 	"github.com/yeying-community/router/common/helper"
 	"github.com/yeying-community/router/common/random"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const UserPackageSubscriptionsTableName = "user_package_subscriptions"
@@ -341,22 +342,26 @@ func RenewServicePackageForUserWithDB(db *gorm.DB, packageID string, userID stri
 	if active.ExpiresAt <= 0 {
 		return UserPackageSubscription{}, fmt.Errorf("同槽位生效套餐无到期时间，无法续费")
 	}
-	durationDays := normalizeServicePackageDurationDays(servicePackage.DurationDays)
-	newExpiresAt := effectiveNow + int64(durationDays)*86400
-	if active.ExpiresAt > effectiveNow {
-		newExpiresAt = active.ExpiresAt + int64(durationDays)*86400
-	}
-	active.ExpiresAt = newExpiresAt
-	active.UpdatedAt = effectiveNow
 	err = db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&UserPackageSubscription{}).
-			Where("id = ? AND status = ?", strings.TrimSpace(active.Id), UserPackageSubscriptionStatusActive).
-			Updates(map[string]any{
-				"expires_at": newExpiresAt,
-				"updated_at": effectiveNow,
-			}).Error; err != nil {
+		// Different paid orders hold different order locks. Re-read this exact
+		// subscription under its own lock before computing the next expiry.
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND user_id = ? AND package_id = ? AND status = ? AND expires_at > ?",
+				active.Id, normalizedUserID, normalizedPackageID, UserPackageSubscriptionStatusActive, effectiveNow).
+			Take(&active).Error; err != nil {
 			return err
 		}
+		newExpiresAt := active.ExpiresAt + int64(normalizeServicePackageDurationDays(servicePackage.DurationDays))*86400
+		saved := tx.Model(&UserPackageSubscription{}).
+			Where("id = ? AND status = ? AND expires_at = ?", active.Id, UserPackageSubscriptionStatusActive, active.ExpiresAt).
+			Updates(map[string]any{"expires_at": newExpiresAt, "updated_at": effectiveNow})
+		if saved.Error != nil {
+			return saved.Error
+		}
+		if saved.RowsAffected != 1 {
+			return errors.New("续费时订阅已变化，请核查订单")
+		}
+		active.ExpiresAt, active.UpdatedAt = newExpiresAt, effectiveNow
 		return syncUserFieldsForActivePackageSubscriptionWithDB(tx, normalizedUserID, active)
 	})
 	if err != nil {
