@@ -271,19 +271,24 @@ func TestOrderedPersonalGroupUsesLiveOwnerAndTokenSelection(t *testing.T) {
 
 func TestMixedGroupFallbackUsesServingOwnerAndEntitlement(t *testing.T) {
 	db := newPersonalProviderRoutingTestDB(t)
-	if err := db.AutoMigrate(&model.UserPackageSubscription{}, &model.GroupCatalog{}, &model.UserBalanceLot{}, &model.Redemption{}, &model.TopupOrder{}, &model.GroupModel{}, &model.GroupModelChannel{}, &model.PlatformChannel{}, &model.ChannelModel{}, &model.ChannelModelEndpoint{}, &model.ChannelModelEndpointTestResult{}, &model.ChannelModelPriceComponent{}); err != nil {
+	if err := db.AutoMigrate(&model.UserPackageSubscription{}, &model.GroupCatalog{}, &model.UserBalanceLot{}, &model.Redemption{}, &model.TopupOrder{}, &model.GroupModel{}, &model.GroupModelChannel{}, &model.GroupChannel{}, &model.ProviderModel{}, &model.PlatformChannel{}, &model.ChannelModel{}, &model.ChannelModelEndpoint{}, &model.ChannelModelEndpointTestResult{}, &model.ChannelModelPriceComponent{}); err != nil {
 		t.Fatal(err)
 	}
 	const name = "gpt-4o"
+	if err := db.Create(&model.ProviderModel{Provider: "openai", Model: name, Tags: model.ProviderModelTagText, SupportedEndpoints: model.ChannelModelEndpointResponses}).Error; err != nil {
+		t.Fatal(err)
+	}
 	for _, id := range []string{"a", "b"} {
 		for _, row := range []any{
 			&model.GroupCatalog{Id: id, Name: id, Enabled: true},
 			&model.UserPackageSubscription{Id: "sub-" + id, UserID: "user-a", GroupID: id, PackageID: "package-" + id},
-			&model.GroupModel{Group: id, Model: name, Enabled: true, Provider: "openai"},
+			&model.GroupModel{Group: id, Model: name, Enabled: true, Provider: "openai", PricingConfigured: true, InputPrice: 1, OutputPrice: 1, PriceUnit: model.ProviderPriceUnitPer1MTokens, Currency: model.BillingCurrencyCodeYYC},
 			&model.GroupModelChannel{Group: id, Model: name, ChannelId: "platform-" + id, UpstreamModel: name},
+			&model.GroupChannel{Group: id, ChannelId: "platform-" + id, Enabled: true},
+			&model.ChannelModelEndpointTestResult{ChannelId: "platform-" + id, Model: name, Endpoint: model.ChannelModelEndpointResponses, LastSupported: true, LastTestStatus: model.ChannelModelEndpointTestStatusSuccess},
 			&model.PlatformChannel{Id: "platform-" + id, Name: id, Status: model.ChannelStatusEnabled, Protocol: "openai"},
 			&model.ChannelModel{ChannelId: "platform-" + id, Model: name, Endpoint: model.ChannelModelEndpointResponses, Selected: true, PublishEnabled: true},
-			&model.ChannelModelEndpoint{ChannelId: "platform-" + id, Model: name, Endpoint: model.ChannelModelEndpointResponses, Enabled: true},
+			&model.ChannelModelEndpoint{ChannelId: "platform-" + id, Model: name, Endpoint: model.ChannelModelEndpointResponses, Adapter: model.ChannelEndpointAdapterResponses, Enabled: true},
 		} {
 			if err := db.Create(row).Error; err != nil {
 				t.Fatal(err)

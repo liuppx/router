@@ -115,7 +115,7 @@ func buildExternalPayQueryURL() (string, error) {
 	if err != nil {
 		return "", NewTopupFlowError(TopupErrorPaymentConfigInvalid, "支付状态查询 API 地址配置无效", err)
 	}
-	if parsed.Scheme == "" || parsed.Host == "" {
+	if (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" {
 		return "", NewTopupFlowError(TopupErrorPaymentConfigInvalid, "支付状态查询 API 地址配置无效", nil)
 	}
 	query := parsed.Query()
@@ -475,6 +475,10 @@ func RefreshTopupOrderStatusWithDB(db *gorm.DB, orderID string, userID string) (
 	if order.Status == TopupOrderStatusFulfilled || order.Status == TopupOrderStatusCanceled {
 		return order, nil
 	}
+	if order.Status == TopupOrderStatusPaid {
+		fulfilled, _, err := FulfillTopupOrderWithDB(db, order.Id)
+		return fulfilled, err
+	}
 	if strings.TrimSpace(order.ProviderOrderID) == "" {
 		return order, nil
 	}
@@ -484,6 +488,9 @@ func RefreshTopupOrderStatusWithDB(db *gorm.DB, orderID string, userID string) (
 		queryResult, err = queryTopupOrderByNode(order)
 	} else {
 		queryResult, err = queryTopupOrderByExternalPayAPI(order)
+	}
+	if updateErr := db.Model(&TopupOrder{}).Where("id = ? AND status IN ?", order.Id, []string{TopupOrderStatusCreated, TopupOrderStatusPending}).UpdateColumns(map[string]any{"last_query_at": time.Now().Unix(), "query_failed": err != nil}).Error; updateErr != nil {
+		return TopupOrder{}, fmt.Errorf("record payment query outcome: %w", updateErr)
 	}
 	if err != nil {
 		return TopupOrder{}, err

@@ -1,4 +1,30 @@
 {
+  "readiness": {
+    "configuration_required": "Query setup required",
+    "query_failed": "Query failed",
+    "review_required": "Review needed",
+    "payment_pending": "Awaiting payment",
+    "fulfillment_pending": "Paid, awaiting fulfillment",
+    "no_channel": "No channel",
+    "no_channel_hint": "Check group bindings, channel status and model publication",
+    "no_endpoint": "No endpoint",
+    "no_endpoint_hint": "Enable and test a supported provider endpoint",
+    "group_disabled": "Group disabled",
+    "group_disabled_hint": "Enable the group and check again",
+    "group_model_disabled": "Model disabled",
+    "group_model_disabled_hint": "Enable the model in this group",
+    "pricing_invalid": "Invalid price",
+    "pricing_invalid_hint": "Check YYC prices and units",
+    "cost_status": "Cost status",
+    "pending": "Pending",
+    "unmetered_proxy": "Unmetered",
+    "retry": "Retry needed",
+    "unconfigured": "Cost missing",
+    "incomplete": "Cost still pending. Check procurement batches.",
+    "usage_unsupported": "Usage unavailable",
+    "failed": "Usage sync failed",
+    "unknown": "Usage unknown"
+  },
   "pricing_unit": {
     "per_1m_tokens": "1M tokens",
     "per_1k_tokens": "1K tokens",
@@ -4761,7 +4787,7 @@
         }
       },
       "retry": {
-        "title": "Procurement Retry",
+        "title": "Unresolved procurement costs",
         "empty": "No procurement cost records need retry",
         "retry_now": "Retry now",
         "retry_confirm": "Re-run procurement cost attribution for this record?",

@@ -9,6 +9,7 @@ import (
 )
 
 type AdminTopupOrderRecord struct {
+	ReconcileStatus     string  `json:"reconcile_status,omitempty"`
 	ID                  string  `json:"id"`
 	UserID              string  `json:"user_id"`
 	Username            string  `json:"username"`
@@ -67,6 +68,7 @@ type AdminRedemptionRecord struct {
 }
 
 type AdminTopupReconcileRecord struct {
+	ReconcileStatus string  `json:"reconcile_status,omitempty"`
 	ID              string  `json:"id"`
 	UserID          string  `json:"user_id"`
 	Username        string  `json:"username"`
@@ -230,7 +232,7 @@ func ListAdminTopupOrderRecordsPageWithDB(db *gorm.DB, page int, pageSize int, k
 			o.paid_at,
 			o.redeemed_at,
 			o.created_at,
-			o.updated_at`).
+			o.updated_at, ` + topupReconcileStatusSQL() + " AS reconcile_status").
 		Order("o.created_at desc, o.id desc").
 		Limit(pageSize).
 		Offset((page - 1) * pageSize).
@@ -276,7 +278,7 @@ func GetAdminTopupOrderRecordByIDWithDB(db *gorm.DB, id string) (AdminTopupOrder
 			o.paid_at,
 			o.redeemed_at,
 			o.created_at,
-			o.updated_at`).
+			o.updated_at, ` + topupReconcileStatusSQL() + " AS reconcile_status").
 		Take(&row).Error
 	if err != nil {
 		return AdminTopupOrderRecord{}, err
@@ -441,7 +443,7 @@ func ListAdminTopupReconcileRecordsPageWithDB(db *gorm.DB, page int, pageSize in
 			o.paid_at,
 			o.redeemed_at,
 			o.created_at,
-			o.updated_at`).
+			o.updated_at, ` + topupReconcileStatusSQL() + " AS reconcile_status").
 		Order("o.updated_at desc, o.created_at desc, o.id desc").
 		Limit(pageSize).
 		Offset((page - 1) * pageSize).

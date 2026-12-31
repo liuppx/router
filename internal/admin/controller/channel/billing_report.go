@@ -130,15 +130,15 @@ func sameStringValues(left, right []string) bool {
 func syncChannelProviderUsageReport(ctx context.Context, channelID, reportType string, requestedStart, requestedEnd int64, bucketWidth string, groupBy []string) (map[string]any, error) {
 	channel, err := channelsvc.GetByID(channelID)
 	if err != nil {
-		return nil, channelProviderUsageError(http.StatusNotFound, err)
+		return nil, channelProviderUsageError(http.StatusNotFound, "billing_report_error", err)
 	}
 	profile, err := model.GetChannelBillingProfileByChannelIDWithDB(model.DB, channel.Id)
 	if err != nil {
-		return nil, channelProviderUsageError(http.StatusBadRequest, err)
+		return nil, channelProviderUsageError(http.StatusBadRequest, "billing_report_error", err)
 	}
 	query, err := buildBillingServiceQuery(ctx, channel, profile)
 	if err != nil {
-		return nil, channelProviderUsageError(http.StatusBadRequest, err)
+		return nil, channelProviderUsageError(http.StatusBadRequest, "billing_report_error", err)
 	}
 	var result map[string]any
 	var syncErr error
@@ -148,7 +148,7 @@ func syncChannelProviderUsageReport(ctx context.Context, channelID, reportType s
 			return err
 		}
 		if !acquired {
-			return channelProviderUsageError(http.StatusConflict, fmt.Errorf("当前渠道报表正在同步，请稍后重试"))
+			return channelProviderUsageError(http.StatusConflict, "billing_report_error", fmt.Errorf("当前渠道报表正在同步，请稍后重试"))
 		}
 		result, syncErr = syncChannelProviderReportPage(ctx, tx, query, reportType, requestedStart, requestedEnd, bucketWidth, groupBy)
 		var upstreamErr *channelProviderUsageSyncError
@@ -166,11 +166,11 @@ func syncChannelProviderUsageReport(ctx context.Context, channelID, reportType s
 func syncChannelProviderReportPage(ctx context.Context, db *gorm.DB, query billingServiceQueryRequest, reportType string, requestedStart, requestedEnd int64, bucketWidth string, groupBy []string) (map[string]any, error) {
 	state, stateErr := model.GetChannelProviderUsageReportSyncStateWithDB(db, query.ChannelID, query.Adapter, reportType)
 	if stateErr != nil && !errors.Is(stateErr, gorm.ErrRecordNotFound) {
-		return nil, channelProviderUsageError(http.StatusInternalServerError, stateErr)
+		return nil, channelProviderUsageError(http.StatusInternalServerError, "billing_report_error", stateErr)
 	}
 	if state.Cursor != "" {
 		if requestedStart > 0 && requestedStart != state.WindowStartAt || requestedEnd > 0 && requestedEnd != state.WindowEndAt || bucketWidth != "" && bucketWidth != state.BucketWidth {
-			return nil, channelProviderUsageError(http.StatusConflict, fmt.Errorf("当前报表窗口还有未完成分页，请使用原时间范围继续"))
+			return nil, channelProviderUsageError(http.StatusConflict, "billing_report_error", fmt.Errorf("当前报表窗口还有未完成分页，请使用原时间范围继续"))
 		}
 		requestedStart, requestedEnd, bucketWidth = state.WindowStartAt, state.WindowEndAt, state.BucketWidth
 		storedGroupBy := []string{}
@@ -178,15 +178,15 @@ func syncChannelProviderReportPage(ctx context.Context, db *gorm.DB, query billi
 			_ = json.Unmarshal([]byte(state.GroupBy), &storedGroupBy)
 		}
 		if len(groupBy) > 0 && !sameStringValues(groupBy, storedGroupBy) {
-			return nil, channelProviderUsageError(http.StatusConflict, fmt.Errorf("当前报表窗口还有未完成分页，请使用原分组维度继续"))
+			return nil, channelProviderUsageError(http.StatusConflict, "billing_report_error", fmt.Errorf("当前报表窗口还有未完成分页，请使用原分组维度继续"))
 		}
 		groupBy = storedGroupBy
 	} else {
 		if reportType != "usage" && reportType != "cost" {
-			return nil, channelProviderUsageError(http.StatusBadRequest, fmt.Errorf("report_type 必须是 usage 或 cost"))
+			return nil, channelProviderUsageError(http.StatusBadRequest, "billing_report_error", fmt.Errorf("report_type 必须是 usage 或 cost"))
 		}
 		if requestedStart <= 0 || requestedEnd <= requestedStart {
-			return nil, channelProviderUsageError(http.StatusBadRequest, fmt.Errorf("start_at 和 end_at 必须是有效的 Unix 时间窗口"))
+			return nil, channelProviderUsageError(http.StatusBadRequest, "billing_report_error", fmt.Errorf("start_at 和 end_at 必须是有效的 Unix 时间窗口"))
 		}
 		if bucketWidth == "" {
 			bucketWidth = "1h"
@@ -209,9 +209,9 @@ func syncChannelProviderReportPage(ctx context.Context, db *gorm.DB, query billi
 		state.ConsecutiveFailures++
 		state.UpdatedAt = time.Now().Unix()
 		if saveErr := model.SaveChannelProviderUsageReportSyncStateWithDB(db, state); saveErr != nil {
-			return nil, channelProviderUsageError(http.StatusInternalServerError, saveErr)
+			return nil, channelProviderUsageError(http.StatusInternalServerError, "billing_report_error", saveErr)
 		}
-		return nil, channelProviderUsageError(http.StatusBadGateway, err)
+		return nil, channelProviderUsageError(http.StatusBadGateway, "billing_report_error", err)
 	}
 	now := time.Now().Unix()
 	for _, item := range page.Buckets {
@@ -225,7 +225,7 @@ func syncChannelProviderReportPage(ctx context.Context, db *gorm.DB, query billi
 			Currency: item.Currency, Metadata: string(metadata), FetchedAt: now, UpdatedAt: now,
 		})
 		if err != nil {
-			return nil, channelProviderUsageError(http.StatusInternalServerError, err)
+			return nil, channelProviderUsageError(http.StatusInternalServerError, "billing_report_error", err)
 		}
 	}
 	state.Cursor = page.NextCursor
@@ -237,7 +237,7 @@ func syncChannelProviderReportPage(ctx context.Context, db *gorm.DB, query billi
 		state.Cursor = ""
 	}
 	if err := model.SaveChannelProviderUsageReportSyncStateWithDB(db, state); err != nil {
-		return nil, channelProviderUsageError(http.StatusInternalServerError, err)
+		return nil, channelProviderUsageError(http.StatusInternalServerError, "billing_report_error", err)
 	}
 	return map[string]any{"channel_id": query.ChannelID, "adapter": query.Adapter, "report_type": reportType, "fetched": len(page.Buckets), "window_start_at": requestedStart, "window_end_at": requestedEnd, "has_more": page.HasMore}, nil
 }

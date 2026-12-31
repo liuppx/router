@@ -82,6 +82,10 @@ func RecordProcurementConsumptionObservation(ctx context.Context, logRow *model.
 	if strings.TrimSpace(logRow.Id) == "" || strings.TrimSpace(logRow.ChannelId) == "" {
 		return
 	}
+	if logRow.BillingSettlementTruthMode == SettlementTruthModeUnmeteredProxy {
+		markProcurementCostAttributionStatus(ctx, logRow, model.ProcurementCostAttributionStatusPending)
+		return
+	}
 	candidates := procurementConsumptionCandidates(logRow)
 	if len(candidates) == 0 {
 		markProcurementCostAttributionStatus(ctx, logRow, model.ProcurementCostAttributionStatusUnconfigured)
@@ -89,7 +93,7 @@ func RecordProcurementConsumptionObservation(ctx context.Context, logRow *model.
 	}
 	for _, candidate := range candidates {
 		result, err := model.ConsumeChannelProcurementBatches(model.ProcurementConsumeInput{
-			RequestLogID:        logRow.Id,
+			RequestLogID: logRow.Id, RequestCreatedAt: logRow.CreatedAt,
 			ChannelID:           logRow.ChannelId,
 			ScopeType:           procurementScopeType(logRow),
 			ScopeValue:          strings.TrimSpace(logRow.ModelName),
@@ -105,30 +109,32 @@ func RecordProcurementConsumptionObservation(ctx context.Context, logRow *model.
 		if len(result.Consumptions) == 0 {
 			continue
 		}
+		if result.MissingQuantity > 0 {
+			markProcurementCostAttributionStatus(ctx, logRow, model.ProcurementCostAttributionStatusUnconfigured)
+			return
+		}
 		if err := model.UpdateProcurementCostObservation(logRow.Id, result.TotalCostAmount, result.CostSource, logRow.BillingSellBaseAmount); err != nil {
+			markProcurementCostAttributionRetryFailure(ctx, logRow, err.Error())
 			logger.Errorf(ctx, "procurement cost log update failed log_id=%s channel_id=%s model=%s err=%q", strings.TrimSpace(logRow.Id), strings.TrimSpace(logRow.ChannelId), strings.TrimSpace(logRow.ModelName), err.Error())
+			return
 		} else if err := model.ClearProcurementRetryFailure(logRow.Id); err != nil {
 			logger.Errorf(ctx, "procurement retry metadata clear failed log_id=%s err=%q", strings.TrimSpace(logRow.Id), err.Error())
 		}
-		attributionStatus := procurementCostAttributionStatus(result)
-		if attributionStatus == model.ProcurementCostAttributionStatusUnconfigured {
-			markProcurementCostAttributionStatus(ctx, logRow, attributionStatus)
-		} else {
-			logRow.BillingProcurementCostStatus = attributionStatus
-		}
+		logRow.BillingProcurementCostStatus = procurementCostAttributionStatus(result)
 		return
 	}
 	markProcurementCostAttributionStatus(ctx, logRow, model.ProcurementCostAttributionStatusUnconfigured)
 }
 
-// RetryProcurementCostAttribution retries only an attribution whose previous
-// consumption transaction failed. The transaction is rolled back on failure,
-// so re-running this operation cannot duplicate a prior consumption.
+// A manual retry may also resume an attribution after a batch was added.
 func RetryProcurementCostAttribution(ctx context.Context, logRow *model.Log) {
-	if logRow == nil || strings.TrimSpace(logRow.BillingProcurementCostStatus) != model.ProcurementCostAttributionStatusRetry {
+	if logRow == nil {
 		return
 	}
-	RecordProcurementConsumptionObservation(ctx, logRow)
+	switch logRow.BillingProcurementCostStatus {
+	case model.ProcurementCostAttributionStatusPending, model.ProcurementCostAttributionStatusUnconfigured, model.ProcurementCostAttributionStatusRetry:
+		RecordProcurementConsumptionObservation(ctx, logRow)
+	}
 }
 
 func procurementCostAttributionStatus(result model.ProcurementConsumeResult) string {

@@ -55,6 +55,7 @@ type billingServiceUsageResponse struct {
 
 type channelProviderUsageSyncError struct {
 	status int
+	code   string
 	err    error
 }
 
@@ -72,11 +73,51 @@ func (e *channelProviderUsageSyncError) Unwrap() error {
 	return e.err
 }
 
-func channelProviderUsageError(status int, err error) error {
+func channelProviderUsageError(status int, code string, err error) error {
 	if err == nil {
 		return nil
 	}
-	return &channelProviderUsageSyncError{status: status, err: err}
+	return &channelProviderUsageSyncError{status: status, code: strings.TrimSpace(code), err: err}
+}
+
+const billingUsageUnsupportedCode = "usage_unsupported"
+const billingUsageUnsupportedRetryInterval = 6 * time.Hour
+
+func channelProviderUsageErrorCode(err error) string {
+	var typed *channelProviderUsageSyncError
+	if errors.As(err, &typed) {
+		return strings.TrimSpace(typed.code)
+	}
+	return ""
+}
+
+func isBillingUsageUnsupportedError(err error) bool {
+	return strings.EqualFold(channelProviderUsageErrorCode(err), billingUsageUnsupportedCode)
+}
+
+func formatChannelProviderUsageSyncError(err error) string {
+	code := channelProviderUsageErrorCode(err)
+	message := strings.TrimSpace(err.Error())
+	if code == "" {
+		return message
+	}
+	return code + ": " + message
+}
+
+// IsChannelProviderUsageUnsupportedState suppresses scheduler hot-retries for
+// a stable adapter capability gap. It naturally becomes eligible again after a
+// bounded interval so a Billing upgrade can recover without a Router restart.
+func IsChannelProviderUsageUnsupportedState(state model.ChannelProviderUsageSyncState, now time.Time) bool {
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(state.LastError)), billingUsageUnsupportedCode+":") {
+		return false
+	}
+	if state.UpdatedAt <= 0 {
+		return false
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return now.Unix()-state.UpdatedAt < int64(billingUsageUnsupportedRetryInterval/time.Second)
 }
 
 func fetchBillingUsage(ctx context.Context, req billingServiceUsageRequest) (billingServiceUsagePage, error) {
@@ -103,47 +144,97 @@ func fetchBillingUsage(ctx context.Context, req billingServiceUsageRequest) (bil
 	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
 		return billingServiceUsagePage{}, err
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		if decoded.Error != nil {
-			return billingServiceUsagePage{}, fmt.Errorf("Billing 服务返回 %s: %s", decoded.Error.Code, decoded.Error.Message)
+	if decoded.Error != nil {
+		code := strings.TrimSpace(decoded.Error.Code)
+		errCode := code
+		status := resp.StatusCode
+		if strings.EqualFold(code, "BILLING_USAGE_UNSUPPORTED") {
+			errCode = billingUsageUnsupportedCode
+			status = http.StatusNotImplemented
 		}
-		return billingServiceUsagePage{}, fmt.Errorf("Billing 服务返回 HTTP %d", resp.StatusCode)
+		return billingServiceUsagePage{}, channelProviderUsageError(status, errCode, fmt.Errorf("Billing 服务返回 %s: %s", code, decoded.Error.Message))
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return billingServiceUsagePage{}, channelProviderUsageError(resp.StatusCode, "billing_http_error", fmt.Errorf("Billing 服务返回 HTTP %d", resp.StatusCode))
 	}
 	return decoded.Data, nil
 }
 
-func recordChannelProviderUsageSyncFailure(channelID, adapter string, state model.ChannelProviderUsageSyncState, err error) {
+func recordChannelProviderUsageSyncFailure(channelID, adapter string, state model.ChannelProviderUsageSyncState, err error) error {
 	now := time.Now().Unix()
 	state.ChannelId = channelID
 	state.Adapter = adapter
-	state.LastError = strings.TrimSpace(err.Error())
-	state.ConsecutiveFailures++
+	state.LastError = formatChannelProviderUsageSyncError(err)
+	if isBillingUsageUnsupportedError(err) {
+		// Unsupported is a stable capability conclusion, rather than a transient
+		// failure. It remains visible to operations without driving hot retries.
+		state.ConsecutiveFailures = 0
+	} else {
+		state.ConsecutiveFailures++
+	}
 	state.UpdatedAt = now
-	_ = model.SaveChannelProviderUsageSyncStateWithDB(model.DB, state)
+	return model.SaveChannelProviderUsageSyncStateWithDB(model.DB, state)
 }
 
 func syncChannelProviderUsage(ctx context.Context, channelID string) (map[string]any, error) {
 	channel, err := channelsvc.GetByID(channelID)
 	if err != nil {
-		return nil, channelProviderUsageError(http.StatusNotFound, err)
+		return nil, channelProviderUsageError(http.StatusNotFound, "channel_not_found", err)
 	}
 	profile, err := model.GetChannelBillingProfileByChannelIDWithDB(model.DB, channel.Id)
 	if err != nil {
-		return nil, channelProviderUsageError(http.StatusBadRequest, err)
+		return nil, channelProviderUsageError(http.StatusBadRequest, "billing_profile_invalid", err)
 	}
 	adapter := resolveBillingServiceAdapter(profile)
 	if adapter == "" {
-		return nil, channelProviderUsageError(http.StatusBadRequest, fmt.Errorf("当前渠道未配置 Billing adapter"))
+		return nil, channelProviderUsageError(http.StatusBadRequest, "adapter_not_configured", fmt.Errorf("当前渠道未配置 Billing adapter"))
 	}
-	query, err := buildBillingServiceQuery(ctx, channel, profile)
-	if err != nil {
-		return nil, channelProviderUsageError(http.StatusBadRequest, err)
+	state, err := model.GetChannelProviderUsageSyncStateWithDB(model.DB, channel.Id, adapter)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
 	}
-	state, _ := model.GetChannelProviderUsageSyncStateWithDB(model.DB, channel.Id, adapter)
-	page, err := fetchBillingUsage(ctx, billingServiceUsageRequest{ChannelID: query.ChannelID, Adapter: query.Adapter, Credentials: query.Credentials, Cursor: state.Cursor, Limit: 100})
+	info, exists, err := findBillingServiceAdapter(ctx, adapter)
 	if err != nil {
-		recordChannelProviderUsageSyncFailure(channel.Id, adapter, state, err)
-		return nil, channelProviderUsageError(http.StatusBadGateway, err)
+		return nil, channelProviderUsageError(http.StatusBadGateway, "billing_unavailable", err)
+	}
+	if !exists {
+		return nil, channelProviderUsageError(http.StatusBadRequest, "adapter_not_found", fmt.Errorf("Billing adapter 无效"))
+	}
+	if !hasBillingServiceCapability(info.Capabilities, billingServiceCapabilityUsage) {
+		if err := MarkUsageUnsupported(channel.Id, adapter, state); err != nil {
+			return nil, err
+		}
+		return unsupportedUsageResult(channel.Id, adapter), nil
+	}
+	query, err := billingQueryForAdapter(channel, profile, info)
+	if err != nil {
+		return nil, channelProviderUsageError(http.StatusBadRequest, "billing_query_invalid", err)
+	}
+	return syncUsagePage(ctx, query, state)
+}
+
+func MarkUsageUnsupported(id, adapter string, state model.ChannelProviderUsageSyncState) error {
+	if IsChannelProviderUsageUnsupportedState(state, time.Now()) {
+		return nil
+	}
+	return recordChannelProviderUsageSyncFailure(id, adapter, state, channelProviderUsageError(http.StatusNotImplemented, billingUsageUnsupportedCode, fmt.Errorf("供应商不支持用量查询")))
+}
+
+func unsupportedUsageResult(id, adapter string) map[string]any {
+	return map[string]any{"channel_id": id, "adapter": adapter, "status": billingUsageUnsupportedCode, "fetched": 0}
+}
+
+func syncUsagePage(ctx context.Context, query billingServiceQueryRequest, state model.ChannelProviderUsageSyncState) (map[string]any, error) {
+	adapter := query.Adapter
+	page, err := fetchBillingUsage(ctx, billingServiceUsageRequest{ChannelID: query.ChannelID, Adapter: adapter, Credentials: query.Credentials, Cursor: state.Cursor, Limit: 100})
+	if err != nil {
+		if saveErr := recordChannelProviderUsageSyncFailure(query.ChannelID, adapter, state, err); saveErr != nil {
+			return nil, saveErr
+		}
+		if isBillingUsageUnsupportedError(err) {
+			return unsupportedUsageResult(query.ChannelID, adapter), nil
+		}
+		return nil, channelProviderUsageError(http.StatusBadGateway, channelProviderUsageErrorCode(err), err)
 	}
 	now := time.Now().Unix()
 	count := 0
@@ -153,18 +244,25 @@ func syncChannelProviderUsage(ctx context.Context, channelID string) (map[string
 			occurred = item.OccurredAt.Unix()
 		}
 		metadata, _ := json.Marshal(item.Metadata)
-		_, err = model.UpsertChannelProviderUsageRecordWithDB(model.DB, model.ChannelProviderUsageRecord{ChannelId: channel.Id, Adapter: adapter, UpstreamRecordId: item.RecordID, OccurredAt: occurred, Model: item.Model, InputTokens: item.InputTokens, OutputTokens: item.OutputTokens, CacheReadTokens: item.CacheReadTokens, CacheWriteTokens: item.CacheWriteTokens, CostAmount: item.Cost, Currency: item.Currency, StatusCode: item.StatusCode, DurationMs: item.DurationMS, TTFBMs: item.TTFBMS, Metadata: string(metadata), FetchedAt: now})
+		_, err = model.UpsertChannelProviderUsageRecordWithDB(model.DB, model.ChannelProviderUsageRecord{ChannelId: query.ChannelID, Adapter: adapter, UpstreamRecordId: item.RecordID, OccurredAt: occurred, Model: item.Model, InputTokens: item.InputTokens, OutputTokens: item.OutputTokens, CacheReadTokens: item.CacheReadTokens, CacheWriteTokens: item.CacheWriteTokens, CostAmount: item.Cost, Currency: item.Currency, StatusCode: item.StatusCode, DurationMs: item.DurationMS, TTFBMs: item.TTFBMS, Metadata: string(metadata), FetchedAt: now})
 		if err != nil {
-			recordChannelProviderUsageSyncFailure(channel.Id, adapter, state, err)
-			return nil, channelProviderUsageError(http.StatusInternalServerError, err)
+			if saveErr := recordChannelProviderUsageSyncFailure(query.ChannelID, adapter, state, err); saveErr != nil {
+				return nil, saveErr
+			}
+			return nil, channelProviderUsageError(http.StatusInternalServerError, "usage_record_persist_failed", err)
 		}
 		count++
 	}
-	state.ChannelId, state.Adapter, state.Cursor, state.LastSuccessAt, state.LastError, state.ConsecutiveFailures, state.UpdatedAt = channel.Id, adapter, page.NextCursor, now, "", 0, now
-	if err := model.SaveChannelProviderUsageSyncStateWithDB(model.DB, state); err != nil {
-		return nil, channelProviderUsageError(http.StatusInternalServerError, err)
+	if usageSyncStatus(state) == billingUsageUnsupportedCode && model.LOG_DB != nil {
+		if err := model.ResumeChannelProcurement(model.LOG_DB, query.ChannelID, state.LastSuccessAt); err != nil {
+			return nil, channelProviderUsageError(http.StatusInternalServerError, "procurement_resume_failed", err)
+		}
 	}
-	return map[string]any{"channel_id": channel.Id, "adapter": adapter, "fetched": count, "has_more": page.HasMore, "next_cursor": page.NextCursor}, nil
+	state.ChannelId, state.Adapter, state.Cursor, state.LastSuccessAt, state.LastError, state.ConsecutiveFailures, state.UpdatedAt = query.ChannelID, adapter, page.NextCursor, now, "", 0, now
+	if err := model.SaveChannelProviderUsageSyncStateWithDB(model.DB, state); err != nil {
+		return nil, channelProviderUsageError(http.StatusInternalServerError, "usage_state_persist_failed", err)
+	}
+	return map[string]any{"channel_id": query.ChannelID, "adapter": adapter, "status": "ok", "fetched": count, "has_more": page.HasMore, "next_cursor": page.NextCursor}, nil
 }
 
 func SyncChannelProviderUsageTask(ctx context.Context, channelID string) (string, error) {
@@ -224,11 +322,31 @@ func GetChannelProviderUsageSyncState(c *gin.Context) {
 	state, err := model.GetChannelProviderUsageSyncStateWithDB(model.DB, channelID, adapter)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"channel_id": channelID, "adapter": adapter, "cursor_present": false, "last_success_at": 0, "last_error": "", "consecutive_failures": 0, "updated_at": 0}})
+			c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"channel_id": channelID, "adapter": adapter, "status": "unknown", "error_code": "", "cursor_present": false, "last_success_at": 0, "last_error": "", "consecutive_failures": 0, "updated_at": 0}})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"channel_id": state.ChannelId, "adapter": state.Adapter, "cursor_present": strings.TrimSpace(state.Cursor) != "", "last_success_at": state.LastSuccessAt, "last_error": state.LastError, "consecutive_failures": state.ConsecutiveFailures, "updated_at": state.UpdatedAt}})
+	status := usageSyncStatus(state)
+	errorCode := ""
+	if status == "failed" || status == billingUsageUnsupportedCode {
+		if code, _, ok := strings.Cut(state.LastError, ":"); ok {
+			errorCode = code
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"channel_id": state.ChannelId, "adapter": state.Adapter, "status": status, "error_code": errorCode, "cursor_present": strings.TrimSpace(state.Cursor) != "", "last_success_at": state.LastSuccessAt, "last_error": state.LastError, "consecutive_failures": state.ConsecutiveFailures, "updated_at": state.UpdatedAt}})
+}
+
+func usageSyncStatus(state model.ChannelProviderUsageSyncState) string {
+	if strings.HasPrefix(state.LastError, billingUsageUnsupportedCode+":") {
+		return billingUsageUnsupportedCode
+	}
+	if state.LastError != "" {
+		return "failed"
+	}
+	if state.LastSuccessAt == 0 {
+		return "not_synced"
+	}
+	return "ok"
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -583,6 +584,47 @@ func TestListModelsScopesPersonalConnectionsToTheTokenOwner(t *testing.T) {
 	}
 }
 
+func seedPublishedRoutes(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	if err := db.AutoMigrate(&model.GroupCatalog{}, &model.GroupModel{}, &model.ChannelModel{}, &model.GroupChannel{}, &model.PlatformChannel{}, &model.ChannelModelEndpoint{}, &model.ChannelModelEndpointTestResult{}, &model.ProviderModel{}); err != nil {
+		t.Fatal(err)
+	}
+	var routes []model.GroupModelChannel
+	if err := db.Find(&routes).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range routes {
+		upstream := r.UpstreamModel
+		if upstream == "" {
+			upstream = r.Model
+		}
+		endpoints := []string{model.ChannelModelEndpointChat, model.ChannelModelEndpointResponses}
+		if r.Provider == "anthropic" {
+			endpoints = []string{model.ChannelModelEndpointMessages}
+		}
+		for _, row := range []any{
+			&model.GroupCatalog{Id: r.Group, Name: r.Group, Enabled: true},
+			&model.GroupModel{Group: r.Group, Model: r.Model, Provider: r.Provider, Enabled: true, PricingConfigured: true, Currency: model.BillingCurrencyCodeYYC, PriceUnit: model.ProviderPriceUnitPer1MTokens},
+			&model.GroupChannel{Group: r.Group, ChannelId: r.ChannelId, Enabled: true},
+			&model.PlatformChannel{Id: r.ChannelId, Name: r.ChannelId, Status: model.ChannelStatusEnabled},
+			&model.ChannelModel{ChannelId: r.ChannelId, Model: upstream, Selected: true, PublishEnabled: true, Provider: r.Provider},
+			&model.ProviderModel{Provider: r.Provider, Model: upstream, Status: model.ProviderModelStatusActive, Tags: model.ProviderModelTagText, SupportedEndpoints: strings.Join(endpoints, ",")},
+		} {
+			if err := db.Save(row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, ep := range endpoints {
+			if err := db.Save(&model.ChannelModelEndpoint{ChannelId: r.ChannelId, Model: upstream, Endpoint: ep, Adapter: map[string]string{model.ChannelModelEndpointChat: model.ChannelEndpointAdapterChatCompletions, model.ChannelModelEndpointResponses: model.ChannelEndpointAdapterResponses, model.ChannelModelEndpointMessages: model.ChannelEndpointAdapterMessages}[ep], Enabled: true}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(&model.ChannelModelEndpointTestResult{ChannelId: r.ChannelId, Model: upstream, Endpoint: ep, LastTestStatus: model.ChannelModelEndpointTestStatusSuccess, LastSupported: true}).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 func TestListGroupModelSupportedEndpointsUsesUpstreamModelMapping(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
 	if err != nil {
@@ -645,6 +687,7 @@ func TestListGroupModelSupportedEndpointsUsesUpstreamModelMapping(t *testing.T) 
 		t.Fatalf("create channel endpoints: %v", err)
 	}
 
+	seedPublishedRoutes(t, db)
 	originalDB := model.DB
 	originalMemoryCacheEnabled := config.MemoryCacheEnabled
 	model.DB = db
@@ -874,6 +917,7 @@ func TestBuildUserModelStatusPayloadAggregatesGroupModels(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("create group model channels: %v", err)
 	}
+	seedPublishedRoutes(t, db)
 	if err := db.Create(&[]model.ChannelProbeObservation{
 		{ID: "probe-1", ChannelID: "channel-1", BucketStart: now, Source: model.ChannelProbeSourceAutomatic, State: model.ChannelProbeObservationSuccess, Model: "gpt-5.4", Endpoint: model.ChannelModelEndpointChat, StartedAt: now, CompletedAt: now + 1},
 		{ID: "probe-2", ChannelID: "channel-2", BucketStart: now, Source: model.ChannelProbeSourceAutomatic, State: model.ChannelProbeObservationFailure, Model: "other-model", Endpoint: model.ChannelModelEndpointResponses, StartedAt: now, CompletedAt: now + 2},

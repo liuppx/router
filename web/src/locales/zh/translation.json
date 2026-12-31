@@ -1,4 +1,30 @@
 {
+  "readiness": {
+    "configuration_required": "待补查单配置",
+    "query_failed": "查单失败",
+    "review_required": "待人工核查",
+    "payment_pending": "支付未完成",
+    "fulfillment_pending": "已支付待履约",
+    "no_channel": "无可用渠道",
+    "no_channel_hint": "检查分组绑定、渠道状态和模型发布状态",
+    "no_endpoint": "无可用端点",
+    "no_endpoint_hint": "启用并测试供应商支持的端点",
+    "group_disabled": "分组已停用",
+    "group_disabled_hint": "启用分组后重新检查",
+    "group_model_disabled": "模型已停用",
+    "group_model_disabled_hint": "启用分组模型后重新检查",
+    "pricing_invalid": "售价无效",
+    "pricing_invalid_hint": "检查夜莺币售价和计价单位",
+    "cost_status": "成本状态",
+    "pending": "待核对",
+    "unmetered_proxy": "未计量",
+    "retry": "待重试",
+    "unconfigured": "待补成本",
+    "incomplete": "成本仍未确认，请核对采购批次",
+    "usage_unsupported": "不支持用量查询",
+    "failed": "用量同步失败",
+    "unknown": "用量状态未知"
+  },
   "pricing_unit": {
     "per_1m_tokens": "百万词元",
     "per_1k_tokens": "千词元",
@@ -4761,7 +4787,7 @@
         }
       },
       "retry": {
-        "title": "采购重试",
+        "title": "待核对采购成本",
         "empty": "暂无需要重试的采购成本记录",
         "retry_now": "立即重试",
         "retry_confirm": "确认重新执行该采购成本归因？",

@@ -188,13 +188,13 @@ func ListProcurementRetryLogs(db *gorm.DB, limit int, maxCreatedAt int64) ([]Log
 	if err := query.Order("pa.last_retry_at ASC, pa.created_at ASC, pa.request_log_id ASC").Limit(limit).Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	if err := hydrateProcurementRetryLogs(db, rows); err != nil {
+	if err := HydrateProcurementRetryLogs(db, rows); err != nil {
 		return nil, err
 	}
 	return rows, nil
 }
 
-func hydrateProcurementRetryLogs(db *gorm.DB, rows []Log) error {
+func HydrateProcurementRetryLogs(db *gorm.DB, rows []Log) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -233,6 +233,11 @@ func hydrateProcurementRetryLogs(db *gorm.DB, rows []Log) error {
 		if row == nil {
 			continue
 		}
+		row.BillingAmount = settlement.Amount
+		row.BillingInputQuantity = settlement.InputQuantity
+		row.BillingOutputQuantity = settlement.OutputQuantity
+		row.BillingCacheReadQuantity = settlement.CacheReadQuantity
+		row.BillingCacheWriteQuantity = settlement.CacheWriteQuantity
 		row.BillingSellBaseAmount = settlement.SellBaseAmount
 		row.BillingSettlementTruthMode = settlement.SettlementTruthMode
 	}
@@ -247,13 +252,24 @@ func GetProcurementRetryLog(db *gorm.DB, logID string) (*Log, error) {
 	if id == "" {
 		return nil, fmt.Errorf("log id is required")
 	}
-	row := &Log{}
-	err := db.Table(EventLogsTableName+" el").
-		Select("el.*").
-		Joins("JOIN "+ProcurementAttributionsTableName+" pa ON pa.request_log_id = el.id").
-		Where("el.id = ? AND el.type = ? AND pa.status = ?", id, LogTypeConsume, ProcurementCostAttributionStatusRetry).
-		First(row).Error
-	return row, err
+	var rows []Log
+	err := db.Table(EventLogsTableName+" el").Select("el.*").
+		Joins("JOIN "+ProcurementAttributionsTableName+" pa ON pa.request_log_id=el.id").
+		Where("el.id=? AND el.type=? AND pa.status IN ?", id, LogTypeConsume, IncompleteProcurementStatuses()).Limit(1).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	if err := HydrateProcurementRetryLogs(db, rows); err != nil {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
+func IncompleteProcurementStatuses() []string {
+	return []string{ProcurementCostAttributionStatusRetry, ProcurementCostAttributionStatusPending, ProcurementCostAttributionStatusUnconfigured}
 }
 
 func updateProcurementAttribution(db *gorm.DB, logID string, updates map[string]any) error {
@@ -534,4 +550,13 @@ func DropObsoleteEventLogFinanceColumnsWithDB(db *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+// Queue only requests with a local, metered settlement. Usage synchronisation
+// never distributes an aggregate provider bill over individual requests.
+func ResumeChannelProcurement(db *gorm.DB, channelID string, priorSuccess int64) error {
+	ids := db.Table(BillingSettlementsTableName+" bs").Select("bs.request_log_id").
+		Joins("JOIN "+EventLogsTableName+" el ON el.id=bs.request_log_id").
+		Where("el.type=? AND el.channel_id=? AND el.created_at>=? AND bs.settlement_truth_mode IN ?", LogTypeConsume, channelID, priorSuccess, []string{"returned_usage_final", "hybrid_usage_final", "local_estimate_final", "unit_based_final"})
+	return db.Model(&ProcurementAttribution{}).Where("request_log_id IN (?) AND status IN ?", ids, []string{ProcurementCostAttributionStatusPending, ProcurementCostAttributionStatusUnconfigured}).Update("status", ProcurementCostAttributionStatusRetry).Error
 }

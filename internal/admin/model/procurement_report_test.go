@@ -54,3 +54,18 @@ func TestProcurementReportMixedYYC(t *testing.T) {
 		t.Fatalf("mixed-version report: %+v", report)
 	}
 }
+
+func TestFormalProfitExcludesPendingAndUnmeteredRequests(t *testing.T) {
+	db := newProcurementTestDB(t)
+	createProcurementTestLogs(t, db,
+		&Log{Id: "confirmed", Type: LogTypeConsume, CreatedAt: 101, YYCVersion: 2, BillingSettlementTruthMode: "returned_usage_final", BillingProcurementCostStatus: "actual", BillingSellBaseAmount: 10, BillingProcurementCostBaseAmount: 4, BillingGrossProfitBaseAmount: 6},
+		&Log{Id: "unmetered", Type: LogTypeConsume, CreatedAt: 102, YYCVersion: 2, BillingSettlementTruthMode: "unmetered_proxy", BillingProcurementCostStatus: "actual", BillingSellBaseAmount: 100, BillingProcurementCostBaseAmount: 1, BillingGrossProfitBaseAmount: 99},
+		&Log{Id: "pending", Type: LogTypeConsume, CreatedAt: 103, YYCVersion: 2, BillingProcurementCostStatus: "pending", BillingSellBaseAmount: 200})
+	report, err := ListProcurementReportWithDB(db, ProcurementReportQuery{StartAt: 100, EndAt: 110})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.ConfiguredSellBaseAmount != 10 || report.GrossProfitBaseAmount != 6 || report.GrossMargin != 0.6 || report.SellBaseAmount != 310 {
+		t.Fatalf("report=%+v", report)
+	}
+}

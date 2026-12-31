@@ -170,6 +170,7 @@ const toDetailModelEntries = (items) =>
     return {
       model: item?.model || '',
       provider: item?.provider || '',
+      serviceability: item?.serviceability,
       pricing_configured: item?.pricing_configured === true,
       input_price: Number(item?.input_price || 0),
       output_price: Number(item?.output_price || 0),
@@ -1783,6 +1784,13 @@ const GroupsManager = ({ detailGroupId = '' }) => {
               render: (value, entry) => (
                 <div className='router-cell-truncate' title={value || '-'}>
                   <span>{value || '-'}</span>
+                  {entry.serviceReason && entry.serviceReason !== 'pricing_not_configured' ? (
+                    <AppTooltip title={t(`readiness.${entry.serviceReason}_hint`)}>
+                      <AppTag className='router-tag' color='orange'>
+                        {t(`readiness.${entry.serviceReason}`)}
+                      </AppTag>
+                    </AppTooltip>
+                  ) : null}
                 </div>
               ),
             },
@@ -2042,6 +2050,7 @@ const GroupsManager = ({ detailGroupId = '' }) => {
           model,
           rows,
           allEnabled: entry?.allEnabled !== false,
+          serviceReason: entry?.serviceability?.reason,
           pricingConfigured: entry?.pricing_configured === true,
           inputPrice: Number(entry?.input_price || 0),
           outputPrice: Number(entry?.output_price || 0),

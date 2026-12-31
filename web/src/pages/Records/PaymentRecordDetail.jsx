@@ -396,6 +396,11 @@ const PaymentRecordDetail = () => {
                     <div className='router-detail-label'>{t('flow.topup_reconcile.detail.fields.status')}</div>
                     <div className='router-detail-value router-action-group-tight'>
                       {renderTopupStatus(order?.status, t)}
+                      {order?.reconcile_status ? (
+                        <AppTag color='orange' className='router-tag'>
+                          {t(`readiness.${order.reconcile_status}`)}
+                        </AppTag>
+                      ) : null}
                       {canSyncPaymentStatus ? (
                         <AppButton className='router-inline-button' onClick={handleRefresh} loading={refreshing} disabled={refreshing}>
                           {t('flow.topup_reconcile.actions.refresh')}

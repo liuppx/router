@@ -2616,6 +2616,30 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "rename billing cost quote sync settings and preserve their values",
 			Up:          migrateBillingCostQuoteSettingKeysWithDB,
 		},
+		{
+			Version:     "202612311000_topup_reconcile_state",
+			Description: "track payment query attempts independently of payment status",
+			Up: func(tx *gorm.DB) error {
+				for _, field := range []string{"LastQueryAt", "QueryFailed"} {
+					if !tx.Migrator().HasColumn(&TopupOrder{}, field) {
+						if err := tx.Migrator().AddColumn(&TopupOrder{}, field); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			},
+		},
+		{
+			Version:     "202612311010_procurement_counted_quantity",
+			Description: "distinguish cost rows from parallel quota constraints on procurement replay",
+			Up: func(tx *gorm.DB) error {
+				if tx.Migrator().HasColumn(&RequestProcurementConsumption{}, "CountedQuantity") {
+					return nil
+				}
+				return tx.Migrator().AddColumn(&RequestProcurementConsumption{}, "CountedQuantity")
+			},
+		},
 	}
 }
 

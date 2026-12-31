@@ -203,18 +203,15 @@ func listBillingServiceAdapters(ctx context.Context) ([]billingServiceAdapterInf
 	return items, nil
 }
 
-// ListBillingServiceAdaptersSupportingUsage returns adapter names that advertise
-// the provider usage capability in Billing.
-func ListBillingServiceAdaptersSupportingUsage(ctx context.Context) (map[string]struct{}, error) {
+// A missing adapter and an adapter without usage are distinct states.
+func BillingUsageCapabilities(ctx context.Context) (map[string]bool, error) {
 	items, err := listBillingServiceAdapters(ctx)
 	if err != nil {
 		return nil, err
 	}
-	result := make(map[string]struct{})
+	result := make(map[string]bool, len(items))
 	for _, item := range items {
-		if hasBillingServiceCapability(item.Capabilities, billingServiceCapabilityUsage) {
-			result[item.Name] = struct{}{}
-		}
+		result[item.Name] = hasBillingServiceCapability(item.Capabilities, billingServiceCapabilityUsage)
 	}
 	return result, nil
 }
@@ -299,6 +296,11 @@ func buildBillingServiceQuery(ctx context.Context, channel *model.PlatformChanne
 	if !exists {
 		return billingServiceQueryRequest{}, fmt.Errorf("Billing adapter 无效")
 	}
+	return billingQueryForAdapter(channel, profile, adapterInfo)
+}
+
+func billingQueryForAdapter(channel *model.PlatformChannel, profile model.ChannelBillingProfile, adapterInfo billingServiceAdapterInfo) (billingServiceQueryRequest, error) {
+	adapter := adapterInfo.Name
 	credentials := resolveChannelBillingCredentials(profile, adapter, adapterInfo.CredentialFields)
 	if missingField := missingRequiredBillingCredentialField(adapterInfo.CredentialFields, credentials); missingField != "" {
 		return billingServiceQueryRequest{}, fmt.Errorf("账务凭据 %s 未配置", missingField)

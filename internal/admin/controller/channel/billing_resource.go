@@ -18,6 +18,7 @@ import (
 )
 
 type channelBillingSummaryData struct {
+	UsageStatus           string                             `json:"usage_status,omitempty"`
 	ChannelID             string                             `json:"channel_id"`
 	BillingSource         string                             `json:"billing_source"`
 	ActionCapabilities    []string                           `json:"action_capabilities"`
@@ -317,10 +318,18 @@ func GetChannelBilling(c *gin.Context) {
 			return
 		}
 	}
+	summary := buildChannelBillingSummary(channelRow, profile, latestSnapshot)
+	if adapter := resolveBillingServiceAdapter(profile); adapter != "" {
+		if state, err := model.GetChannelProviderUsageSyncStateWithDB(model.DB, channelID, adapter); err == nil {
+			summary.UsageStatus = usageSyncStatus(state)
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			summary.UsageStatus = "unknown"
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    buildChannelBillingSummary(channelRow, profile, latestSnapshot),
+		"data":    summary,
 	})
 }
 

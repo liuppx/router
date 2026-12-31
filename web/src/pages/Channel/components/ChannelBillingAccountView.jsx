@@ -1,5 +1,5 @@
 import React from 'react';
-import { AppButton, AppDetailSection } from '../../../router-ui';
+import { AppTag, AppButton, AppDetailSection } from '../../../router-ui';
 import QuotaTable from './QuotaTable';
 
 // Account quota view for the channel overview tab: shows the channel's effective
@@ -26,6 +26,11 @@ const ChannelBillingAccountView = ({
         titleTag='span'
         headerEnd={
           <div className='router-billing-quota-status-actions'>
+            {['usage_unsupported', 'failed', 'unknown'].includes(billingSummary?.usage_status) ? (
+              <AppTag color={billingSummary.usage_status === 'usage_unsupported' ? 'grey' : 'orange'}>
+                {t(`readiness.${billingSummary.usage_status}`)}
+              </AppTag>
+            ) : null}
             {typeof onViewProcurement === 'function' ? (
               <AppButton
                 type='button'

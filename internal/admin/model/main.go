@@ -92,6 +92,7 @@ func InitDB() {
 				return
 			}
 		}
+		checkGroupServiceability(DB)
 		if err = SyncModelPricingCatalogWithDB(DB); err != nil {
 			logger.SysError("failed to sync model pricing catalog: " + err.Error())
 		}
@@ -111,6 +112,7 @@ func InitDB() {
 	if err = SyncModelPricingCatalogWithDB(DB); err != nil {
 		logger.SysError("failed to sync model pricing catalog: " + err.Error())
 	}
+	checkGroupServiceability(DB)
 	rowsAffected, cleanupErr := CleanupDanglingGroupModelChannels()
 	if cleanupErr != nil {
 		logger.SysError("failed to cleanup dangling group model channels: " + cleanupErr.Error())

@@ -292,7 +292,11 @@ function BillingProcurementReport({ embedded = false }) {
       const response = await API.post(`/api/v1/admin/billing/procurement/retries/${encodeURIComponent(id)}/retry`);
       if (!response.data?.success) throw new Error(response.data?.message);
       await Promise.all([loadRetries(), loadReport()]);
-      showSuccess(t('billing.procurement_report.retry.retry_success'));
+      if (['pending', 'retry', 'unconfigured'].includes(response.data?.data?.item?.cost_status)) {
+        showError(t('readiness.incomplete'));
+      } else {
+        showSuccess(t('billing.procurement_report.retry.retry_success'));
+      }
     } catch (error) {
       showError(error?.message || t('billing.procurement_report.retry.retry_failed'));
       await loadRetries();
@@ -729,6 +733,16 @@ function BillingProcurementReport({ embedded = false }) {
   ];
 
   const retryColumns = [
+    {
+      title: t('readiness.cost_status'),
+      dataIndex: 'cost_status',
+      width: 120,
+      render: (value, row) => (
+        <AppTag color='orange'>
+          {t(`readiness.${row.truth_mode === 'unmetered_proxy' ? row.truth_mode : value}`)}
+        </AppTag>
+      ),
+    },
     {
       title: t('billing.procurement_report.retry.columns.created_at'),
       dataIndex: 'created_at',
