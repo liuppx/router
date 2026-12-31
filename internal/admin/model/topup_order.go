@@ -106,7 +106,15 @@ type TopupOrder struct {
 	LastQueryAt              int64   `json:"-" gorm:"not null;default:0"`
 	QueryFailed              bool    `json:"-" gorm:"not null;default:false"`
 	ProviderName             string  `json:"provider_name" gorm:"type:varchar(128);default:''"`
-	ProviderOrderID          string  `json:"provider_order_id" gorm:"type:varchar(255);default:'';index"`
+	ProviderOrderID          string  `json:"provider_order_id" gorm:"type:varchar(255);default:'';index;uniqueIndex:uidx_topup_node_trade,where:node_merchant_id <> '' AND provider_order_id <> ''"`
+	NodeMerchantID           string  `json:"-" gorm:"type:varchar(128);not null;default:'';uniqueIndex:uidx_topup_node_trade,where:node_merchant_id <> '' AND provider_order_id <> ''"`
+	NodeGateway              string  `json:"-" gorm:"type:text;not null;default:''"`
+	NodeRequest              string  `json:"-" gorm:"type:text;not null;default:''"`
+	NodeIntent               string  `json:"-" gorm:"type:varchar(64);not null;default:'';uniqueIndex:uidx_topup_node_intent,where:node_intent <> ''"`
+	NodeCreateUntil          int64   `json:"-" gorm:"not null;default:0"`
+	NodeCancelRequested      bool    `json:"cancel_requested,omitempty" gorm:"not null;default:false"`
+	NodeExpiresAt            int64   `json:"payment_expires_at,omitempty" gorm:"not null;default:0"`
+	NodeUpstreamID           string  `json:"-" gorm:"type:varchar(255);not null;default:''"`
 	TransactionID            string  `json:"transaction_id" gorm:"type:varchar(64);uniqueIndex"`
 	BusinessType             string  `json:"business_type" gorm:"type:varchar(32);default:'balance_topup';index"`
 	OperationType            string  `json:"operation_type" gorm:"type:varchar(32);default:'';index"`
@@ -154,15 +162,14 @@ type CreateTopupOrderInput struct {
 }
 
 type TopupOrderCallbackInput struct {
-	confirmedByNodeQuery bool
-	OrderID              string
-	TransactionID        string
-	ProviderOrderID      string
-	Status               string
-	ProviderName         string
-	StatusMessage        string
-	PaidAt               int64
-	RedeemedAt           int64
+	OrderID         string
+	TransactionID   string
+	ProviderOrderID string
+	Status          string
+	ProviderName    string
+	StatusMessage   string
+	PaidAt          int64
+	RedeemedAt      int64
 }
 
 type PackagePurchasePreview struct {
@@ -946,6 +953,9 @@ func CreateTopupOrderWithDB(db *gorm.DB, userID string, username string, input C
 	order.UpdatedAt = now
 	normalizeTopupOrderRow(&order)
 
+	if isNodeTopupOrder(order) {
+		return createOrResumeNodeOrder(db, order)
+	}
 	if reusedOrder, reused, err := findReusableTopupOrderWithDB(db, order); err != nil {
 		return TopupOrder{}, err
 	} else if reused {
@@ -958,12 +968,7 @@ func CreateTopupOrderWithDB(db *gorm.DB, userID string, username string, input C
 			return TopupOrder{}, err
 		}
 		logTopupOrderLifecycle("created", order, "", "created local order before calling external payment api")
-		var createResult topupExternalPayCreateResult
-		if config.EffectiveTopUpMode() == config.TopUpModeNode {
-			createResult, err = createTopupOrderByNode(order, input.ClientType)
-		} else {
-			createResult, err = createTopupOrderByExternalPayAPI(order, input.ClientType)
-		}
+		createResult, err := createTopupOrderByExternalPayAPI(order, input.ClientType)
 		if err != nil {
 			updateTime := helper.GetTimestamp()
 			updateErr := db.Model(&TopupOrder{}).
@@ -1073,17 +1078,12 @@ func findReusableTopupOrderWithDB(db *gorm.DB, order TopupOrder) (TopupOrder, bo
 					return refreshedOrder, true, nil
 				}
 				candidate = refreshedOrder
-			} else if isNodeTopupOrder(candidate) {
-				return TopupOrder{}, false, err
 			}
 		}
 		switch candidate.Status {
 		case TopupOrderStatusCreated, TopupOrderStatusPending:
 			return candidate, true, nil
 		case TopupOrderStatusPaid:
-			if isNodeTopupOrder(candidate) {
-				return TopupOrder{}, false, NewTopupFlowError(TopupErrorPaymentResponseInvalid, "Node 订单缺少已确认的支付结果", nil)
-			}
 			fulfilledOrder, _, err := FulfillTopupOrderWithDB(db, candidate.Id)
 			if err != nil {
 				return TopupOrder{}, false, err
@@ -1095,10 +1095,13 @@ func findReusableTopupOrderWithDB(db *gorm.DB, order TopupOrder) (TopupOrder, bo
 }
 
 func isExpiredNodeTopupOrder(order TopupOrder, now int64) bool {
-	if !isNodeTopupOrder(order) || order.CreatedAt <= 0 || now <= order.CreatedAt {
+	if !isNodeTopupOrder(order) {
 		return false
 	}
-	return now-order.CreatedAt >= topupOrderPaymentTTLSeconds
+	if order.NodeExpiresAt > 0 {
+		return now >= order.NodeExpiresAt
+	}
+	return order.CreatedAt > 0 && now-order.CreatedAt >= topupOrderPaymentTTLSeconds
 }
 
 func GetTopupOrderByIDWithDB(db *gorm.DB, orderID string, userID string) (TopupOrder, error) {
@@ -1254,10 +1257,12 @@ func ApplyTopupOrderCallbackWithDB(db *gorm.DB, input TopupOrderCallbackInput) (
 			result = order
 			return nil
 		}
-		// A delayed success notification cannot override an observed refund.
-		if isNodeTopupOrder(order) && (order.StatusMessage == TopupErrorPaymentRefundReview ||
-			(order.StatusMessage == TopupErrorPaymentRefundPending && !input.confirmedByNodeQuery)) {
-			return NewTopupFlowError(TopupErrorPaymentRefundReview, "订单涉及退款，暂停履约", nil)
+		// Only the signed Node webhook and verified Node responses may update a Node order.
+		if isNodeTopupOrder(order) || strings.EqualFold(normalizedProviderName, nodePaymentProviderName) {
+			if nodeRefundBlocked(order) {
+				return nodeRefundError(order)
+			}
+			return NewTopupFlowError(TopupErrorPaymentCallbackInvalid, "Node 订单必须通过商户签名核实", nil)
 		}
 		if order.Status == TopupOrderStatusCanceled &&
 			effectiveStatus != TopupOrderStatusPaid {
@@ -1338,7 +1343,10 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 			result = order
 			return nil
 		}
-		if isNodeTopupOrder(order) && (order.StatusMessage == TopupErrorPaymentRefundReview || order.StatusMessage == TopupErrorPaymentRefundPending) {
+		if isNodeTopupOrder(order) && order.StatusMessage == nodeReview {
+			return nodeEvidenceError()
+		}
+		if isNodeTopupOrder(order) && nodeRefundBlocked(order) {
 			return NewTopupFlowError(TopupErrorPaymentRefundReview, "订单涉及退款，暂停履约", nil)
 		}
 		if order.Status != TopupOrderStatusPaid {
@@ -1402,6 +1410,7 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 		}
 		now := helper.GetTimestamp()
 		order.Status = TopupOrderStatusFulfilled
+		order.NodeIntent = ""
 		if order.PaidAt == 0 {
 			order.PaidAt = now
 		}
@@ -1414,6 +1423,13 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 			return err
 		}
 		result = order
+		if isNodeTopupOrder(order) {
+			if err := tx.Transaction(func(savepoint *gorm.DB) error {
+				return CreateUserOrderNotificationEventWithDB(savepoint, order)
+			}); err != nil {
+				logger.SysWarnf("create payment notification failed order_id=%s err=%s", order.Id, err)
+			}
+		}
 		fulfilledNow = true
 		return nil
 	})

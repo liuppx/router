@@ -16,6 +16,8 @@ import {
   formatTopupBusinessType,
   formatTopupOrderStatusHint,
   isNativePaymentURL,
+  canContinuePayment,
+  paymentProgress,
   renderTopupOrderStatus,
   useTopUpWorkspace,
 } from './shared.jsx';
@@ -180,8 +182,7 @@ const TopUpOrderDetailInner = () => {
   }, [refreshOrderStatus]);
 
   const continuePay = useCallback(async () => {
-    const refreshed = await refreshOrderStatus();
-    const targetOrder = refreshed || order;
+    const targetOrder = await refreshOrderStatus();
     if (!targetOrder) {
       return;
     }
@@ -190,8 +191,8 @@ const TopUpOrderDetailInner = () => {
       return;
     }
     const redirectURL = String(targetOrder.redirect_url || '').trim();
-    if (redirectURL === '') {
-      showError(t('topup.records.redirect_missing'));
+    if (!canContinuePayment(targetOrder)) {
+      navigate(buildTopUpOrderReturnURL(targetOrder.id));
       return;
     }
     if (isNativePaymentURL(redirectURL)) {
@@ -202,7 +203,7 @@ const TopUpOrderDetailInner = () => {
     if (!popup) {
       showError(t('topup.external_topup.popup_blocked'));
     }
-  }, [order, refreshOrderStatus, t]);
+  }, [navigate, refreshOrderStatus, t]);
 
   const cancelPay = useCallback(async () => {
     const normalizedOrderID = String(order?.id || '').trim();
@@ -220,7 +221,8 @@ const TopUpOrderDetailInner = () => {
         return;
       }
       setOrder(data || null);
-      showSuccess(t('topup.records.order_canceled'));
+      if (data?.status === 'canceled') showSuccess(t('topup.records.order_canceled'));
+      else if (['paid', 'fulfilled'].includes(data?.status)) showSuccess(t('topup.records.order_paid'));
     } catch (error) {
       showError(error?.message || t('topup.external_topup.request_failed'));
     } finally {
@@ -355,7 +357,9 @@ const TopUpOrderDetailInner = () => {
       {
         key: 'status_message',
         label: t('topup.external_topup_orders.fields.status_message'),
-        value: order?.status_message || '-',
+        value: (order?.status === 'paid' ||
+          (['created', 'pending'].includes(order?.status) && !canContinuePayment(order)))
+          ? paymentProgress(order, t) : order?.status_message || '-',
       },
       {
         key: 'amount',
@@ -441,7 +445,7 @@ const TopUpOrderDetailInner = () => {
                 className='router-section-button'
                 onClick={continuePay}
                 loading={refreshing}
-                disabled={!order}
+                disabled={!canContinuePayment(order)}
               >
                 {t('topup.records.continue_pay')}
               </AppButton>
@@ -449,7 +453,7 @@ const TopUpOrderDetailInner = () => {
                 className='router-section-button'
                 onClick={cancelPay}
                 loading={canceling}
-                disabled={!order}
+                disabled={order.cancel_requested}
               >
                 {t('topup.records.cancel_pay')}
               </AppButton>

@@ -17,9 +17,9 @@ import {
   AppSection,
 } from '../../router-ui';
 import { formatCreditAmount } from '../../helpers/render';
-import { isNativePaymentURL } from './shared.jsx';
+import { canContinuePayment, isNativePaymentURL, paymentProgress } from './shared.jsx';
 
-const TERMINAL_STATUSES = new Set(['paid', 'fulfilled', 'failed', 'canceled']);
+const TERMINAL_STATUSES = new Set(['fulfilled', 'failed', 'canceled']);
 const POLL_INTERVAL_MS = 4000;
 const POLL_TIMEOUT_MS = 120000;
 
@@ -30,6 +30,14 @@ const TopUpOrderReturn = () => {
   const orderID = String(searchParams.get('order') || '').trim();
 
   const [order, setOrder] = useState(null);
+  const [, setExpired] = useState(0);
+  useEffect(() => {
+    if (!order?.payment_expires_at) return;
+    const delay = order.payment_expires_at * 1000 - Date.now();
+    if (delay <= 0) return;
+    const timer = setTimeout(() => setExpired(Date.now()), delay + 1);
+    return () => clearTimeout(timer);
+  }, [order?.payment_expires_at]);
   const [phase, setPhase] = useState('pending'); // pending | success | failed | missing
   const [loading, setLoading] = useState(false);
   const deadlineRef = useRef(0);
@@ -60,7 +68,7 @@ const TopUpOrderReturn = () => {
       if (data) {
         setOrder(data);
         const status = String(data.status || '').trim();
-        if (status === 'paid' || status === 'fulfilled') {
+        if (status === 'fulfilled') {
           setPhase('success');
           showSuccess(t('topup.external_topup.sync.return_success'));
         } else if (status === 'failed' || status === 'canceled') {
@@ -91,7 +99,7 @@ const TopUpOrderReturn = () => {
       if (data) {
         setOrder(data);
         const status = String(data.status || '').trim();
-        if (status === 'paid' || status === 'fulfilled') {
+        if (status === 'fulfilled') {
           setPhase('success');
         } else if (status === 'failed' || status === 'canceled') {
           setPhase('failed');
@@ -111,7 +119,7 @@ const TopUpOrderReturn = () => {
     const initialize = async () => {
       const initialOrder = await loadOrder();
       const status = String(initialOrder?.status || '').trim();
-      if (initialOrder && !TERMINAL_STATUSES.has(status)) {
+      if (initialOrder && status !== 'paid' && !TERMINAL_STATUSES.has(status)) {
         await refreshOrder();
       }
     };
@@ -225,7 +233,7 @@ const TopUpOrderReturn = () => {
     }
     return (
       <AppSection>
-        {isNativePaymentURL(order?.redirect_url) ? (
+        {canContinuePayment(order) && isNativePaymentURL(order.redirect_url) ? (
           <div className='router-topup-payment-qr'>
             <AppQRCode value={order.redirect_url} size={240} />
             <div className='router-topup-payment-qr-title'>
@@ -236,8 +244,14 @@ const TopUpOrderReturn = () => {
             </div>
           </div>
         ) : (
-          <div className='router-empty-cell'>
-            {t('topup.external_topup.sync.return_confirming')}
+          <div className='router-topup-payment-qr' role='status'>
+            {canContinuePayment(order) ? (
+              <AppButton color='blue' onClick={() => window.location.assign(order.redirect_url)}>
+                {t('topup.records.continue_pay')}
+              </AppButton>
+            ) : (
+              <span className='router-topup-payment-qr-title'>{paymentProgress(order, t)}</span>
+            )}
           </div>
         )}
       </AppSection>

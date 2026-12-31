@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/yeying-community/router/common/config"
 )
@@ -78,7 +80,7 @@ func TestNodePaymentCreateQueryAndCancelRequests(t *testing.T) {
 			if body["externalOrderId"] != "order-1" || body["amountMinor"] != "1250" || body["clientType"] != "h5" || body["returnUrl"] != "https://router.example/return" {
 				t.Errorf("unexpected create body: %#v", body)
 			}
-			_, _ = w.Write([]byte(`{"code":0,"data":{"tradeNo":"PAY1","paymentUrl":"https://node.example/pay"}}`))
+			_, _ = w.Write([]byte(`{"code":0,"data":{"tradeNo":"PAY1","merchantId":"pm_test","externalOrderId":"order-1","amountMinor":"1250","currency":"CNY","status":"pending","paymentUrl":"https://node.example/pay"}}`))
 		case nodePaymentQueryPath:
 			if body["tradeNo"] != "PAY1" {
 				t.Errorf("query body = %#v", body)
@@ -98,22 +100,23 @@ func TestNodePaymentCreateQueryAndCancelRequests(t *testing.T) {
 	setNodePaymentTestConfig(t, server.URL)
 
 	order := TopupOrder{Id: "order-1", Amount: 12.5, Currency: "CNY", Title: "Top up", TransactionID: "txn-1", ReturnURL: "https://router.example/return", ProviderOrderID: "PAY1"}
-	created, err := createTopupOrderByNode(order, topupOrderClientTypeMobile)
-	if err != nil {
-		t.Fatal(err)
+	db := newTopupOrderTestDB(t)
+	order.UserID = "buyer"
+	order.Source = TopupOrderSourceTopUpAPI
+	order.ProviderName = nodePaymentProviderName
+	order.ClientType = topupOrderClientTypeMobile
+	order.ProviderOrderID = ""
+	order.Status = TopupOrderStatusCreated
+	created, err := createOrResumeNodeOrder(db, order)
+	if err != nil || created.ProviderOrderID != "PAY1" || created.RedirectURL != "https://node.example/pay" {
+		t.Fatalf("create result=%+v err=%v", created, err)
 	}
-	if created.ProviderName != nodePaymentProviderName || created.ProviderOrderID != "PAY1" || created.RedirectURL != "https://node.example/pay" {
-		t.Fatalf("create result = %#v", created)
+	if _, _, err := queryNodeTrade(db, created, "PAY1", nodePaymentQueryPath, ""); TopupErrorCode(err) != TopupErrorPaymentResponseInvalid {
+		t.Fatalf("expected rejection of missing paidAt, got %v", err)
 	}
-	queried, err := queryTopupOrderByNode(order)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if queried.Status != 2 || queried.ProviderName != nodePaymentProviderName {
-		t.Fatalf("query result = %#v", queried)
-	}
-	if err := cancelTopupOrderByNode(order); err != nil {
-		t.Fatal(err)
+	canceled, _, err := queryNodeTrade(db, created, "PAY1", nodePaymentCancelPath, "")
+	if err != nil || canceled.Status != TopupOrderStatusCanceled {
+		t.Fatal(canceled, err)
 	}
 }
 
@@ -129,7 +132,11 @@ func TestNodePaymentCreateOmitsReturnURLForNativeAndErrorIsSanitized(t *testing.
 	defer server.Close()
 	setNodePaymentTestConfig(t, server.URL)
 	order := TopupOrder{Id: "order-2", Amount: 1, Currency: "CNY", TransactionID: "txn-2", ReturnURL: "https://router.example/return"}
-	_, err := createTopupOrderByNode(order, "pc")
+	body, err := buildNodePaymentCreateBody(order, "pc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = doNodePaymentRequest(nodePaymentCreatePath, body, &nodePaymentQueryResponse{}, "create")
 	if nativeReturnURL != nil {
 		t.Fatalf("native returnUrl = %#v, want omitted", nativeReturnURL)
 	}
@@ -158,22 +165,34 @@ func TestNodeOrderEvidenceAndRefundGuard(t *testing.T) {
 	}))
 	defer server.Close()
 	setNodePaymentTestConfig(t, server.URL)
+	order.UserID = "user"
+	order.Source = TopupOrderSourceTopUpAPI
+	order.ProviderName = nodePaymentProviderName
+	order.Status = TopupOrderStatusPending
+	check := func(path string) error {
+		db := newTopupOrderTestDB(t)
+		if err := db.Create(&order).Error; err != nil {
+			t.Fatal(err)
+		}
+		_, _, err := queryNodeTrade(db, order, "PAY", path, "")
+		return err
+	}
 	for _, field := range []string{"merchantId", "tradeNo", "externalOrderId", "amountMinor", "currency"} {
 		prev := data[field]
 		data[field] = "wrong"
-		if _, err := queryTopupOrderByNode(order); err == nil {
+		if err := check(nodePaymentQueryPath); err == nil {
 			t.Errorf("accepted wrong %s", field)
 		}
 		data[field] = prev
 	}
 	for _, state := range []string{"refunded", "partially_refunded", "refund_pending", "unknown"} {
 		data["status"] = state
-		if _, err := queryTopupOrderByNode(order); err == nil {
+		if err := check(nodePaymentQueryPath); err == nil {
 			t.Errorf("accepted %s", state)
 		}
 	}
 	data["status"] = "paid"
-	if err := cancelTopupOrderByNode(order); err == nil {
+	if err := check(nodePaymentCancelPath); err == nil {
 		t.Fatal("reported cancellation despite confirmed payment")
 	}
 }
@@ -201,5 +220,61 @@ func TestNodeObservedRefundBlocksStalePaidNotificationAndManualFulfillment(t *te
 	stored, err := GetTopupOrderByIDWithDB(db, "ord", "usr")
 	if err != nil || stored.Status != TopupOrderStatusPaid || stored.RedeemedAt != 0 {
 		t.Fatalf("unexpected state %s, err=%v", stored.Status, err)
+	}
+}
+
+func TestNodePaymentReconciliationOnlyReplaysActiveSnapshot(t *testing.T) {
+	db := newTopupOrderTestDB(t)
+	previous := config.TopUpMode
+	config.TopUpMode = config.TopUpModeNode
+	t.Cleanup(func() { config.TopUpMode = previous })
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count := calls.Add(1)
+		if count == 1 {
+			http.Error(w, "uncertain", 503)
+			return
+		}
+		if count == 2 {
+			w.Write([]byte(`{"code":0,"data":{"tradeNo":"PAY","merchantId":"pm_test","externalOrderId":"ord","amountMinor":"100","currency":"CNY","status":"pending","paymentUrl":"https://node.example/pay"}}`))
+			return
+		}
+		t.Errorf("unexpected payment request %d", count)
+	}))
+	defer server.Close()
+	setNodePaymentTestConfig(t, server.URL)
+	order := TopupOrder{Id: "ord", UserID: "usr", TransactionID: "transaction", Amount: 1, Currency: "CNY", Status: "created", Source: TopupOrderSourceTopUpAPI, ProviderName: nodePaymentProviderName, CreatedAt: time.Now().Unix(), BusinessType: TopupOrderBusinessBalance}
+	o, err := createOrResumeNodeOrder(db, order)
+	if err != nil || o.Status != "created" || !o.QueryFailed {
+		t.Fatal("lost pending checkout", err)
+	}
+	for _, id := range []string{"missing", "expired", "canceling"} {
+		copy := o
+		copy.Id, copy.TransactionID, copy.NodeIntent = id, id, id
+		switch id {
+		case "expired":
+			copy.CreatedAt -= topupOrderPaymentTTLSeconds
+		case "canceling":
+			copy.NodeCancelRequested = true
+		case "missing":
+			copy.NodeRequest = ""
+		}
+		if err = db.Create(&copy).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := ListTopupOrderReconcileCandidatesWithDB(db, 20, time.Now().Unix())
+	if err != nil || len(rows) != 1 || rows[0].Id != o.Id {
+		t.Fatalf("eligible orders=%d err=%v", len(rows), err)
+	}
+	recovered, err := RefreshTopupOrderStatusWithDB(db, o.Id, o.UserID)
+	if err != nil || recovered.PaymentLink() == "" || recovered.ProviderOrderID != "PAY" || recovered.QueryFailed {
+		t.Fatal("failed to resume checkout", err)
+	}
+	if _, err := ApplyTopupOrderCallbackWithDB(db, TopupOrderCallbackInput{OrderID: o.Id, Status: "paid"}); err == nil {
+		t.Fatal("accepted unsigned payment update")
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("calls=%d", calls.Load())
 	}
 }

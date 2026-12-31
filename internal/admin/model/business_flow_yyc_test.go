@@ -38,6 +38,9 @@ func openBusinessFlowYYCTestDB(t *testing.T) *gorm.DB {
 			t.Fatalf("setup sqlite: %v\n%s", err, statement)
 		}
 	}
+	if err := migrateNodeOrderRecovery(db); err != nil {
+		t.Fatal(err)
+	}
 	return db
 }
 

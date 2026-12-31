@@ -30,15 +30,10 @@ const (
 
 func NodePaymentProviderName() string { return nodePaymentProviderName }
 
-type nodePaymentCreateResponse struct {
-	TradeNo         string `json:"tradeNo"`
-	ExternalOrderID string `json:"externalOrderId"`
-	Status          string `json:"status"`
+type nodePaymentQueryResponse struct {
 	PaymentURL      string `json:"paymentUrl"`
 	ExpiresAt       string `json:"expiresAt"`
-}
-
-type nodePaymentQueryResponse struct {
+	PaidAt          string `json:"paidAt"`
 	TradeNo         string `json:"tradeNo"`
 	MerchantID      string `json:"merchantId"`
 	ExternalOrderID string `json:"externalOrderId"`
@@ -50,7 +45,8 @@ type nodePaymentQueryResponse struct {
 func (result nodePaymentQueryResponse) validateOrder(order TopupOrder) error {
 	expected, err := TopupOrderAmountMinor(order)
 	if err != nil || result.MerchantID == "" || result.MerchantID != strings.TrimSpace(config.TopUpNodeMerchantID) ||
-		result.TradeNo == "" || result.TradeNo != strings.TrimSpace(order.ProviderOrderID) ||
+		strings.TrimSpace(result.TradeNo) == "" || strings.TrimSpace(result.TradeNo) != result.TradeNo ||
+		(order.ProviderOrderID != "" && result.TradeNo != order.ProviderOrderID) ||
 		result.ExternalOrderID == "" || result.ExternalOrderID != strings.TrimSpace(order.Id) ||
 		result.AmountMinor != expected || result.Currency == "" || !strings.EqualFold(result.Currency, order.Currency) {
 		return NewTopupFlowError(TopupErrorPaymentResponseInvalid, "Node 返回的商户、交易号、业务订单、金额或币种不匹配", nil)
@@ -252,6 +248,19 @@ func doNodePaymentRequest(path string, body map[string]any, result any, errorPre
 		return NewTopupFlowError(TopupErrorPaymentResponseInvalid, "Node 支付响应过大", nil)
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		if path == nodePaymentCreatePath {
+			// Only explicit request validation failures prove that Node rejected this attempt before creating a trade.
+			var rejected nodePaymentEnvelope
+			if response.StatusCode == 409 {
+				return NewTopupFlowError(nodeReview, "Node 交易幂等参数冲突", nil)
+			}
+			if response.StatusCode == 400 && json.Unmarshal(responseBody, &rejected) == nil {
+				switch rejected.Message {
+				case "PAYMENT_CURRENCY_UNSUPPORTED", "PAYMENT_AMOUNT_INVALID", "PAYMENT_EXTERNAL_ORDER_ID_INVALID", "PAYMENT_DESCRIPTION_INVALID", "PAYMENT_CLIENT_TYPE_INVALID", "PAYMENT_RETURN_URL_REQUIRED", "PAYMENT_CALLBACK_URL_INVALID", "PAYMENT_IDEMPOTENCY_KEY_INVALID":
+					return NewTopupFlowError(TopupErrorPaymentRequestBuildFailed, "Node 拒绝支付参数", nil)
+				}
+			}
+		}
 		return NewTopupFlowError(nodePaymentHTTPErrorCode(errorPrefix), fmt.Sprintf("Node 支付接口返回 HTTP %d", response.StatusCode), nil)
 	}
 	envelope := nodePaymentEnvelope{}
@@ -323,84 +332,8 @@ func buildNodePaymentCreateBody(order TopupOrder, clientType string) (map[string
 	return body, nil
 }
 
-func createTopupOrderByNode(order TopupOrder, clientType string) (topupExternalPayCreateResult, error) {
-	body, err := buildNodePaymentCreateBody(order, clientType)
-	if err != nil {
-		return topupExternalPayCreateResult{}, err
-	}
-	result := nodePaymentCreateResponse{}
-	if err := doNodePaymentRequest(nodePaymentCreatePath, body, &result, "create"); err != nil {
-		return topupExternalPayCreateResult{}, err
-	}
-	if strings.TrimSpace(result.TradeNo) == "" || strings.TrimSpace(result.PaymentURL) == "" {
-		return topupExternalPayCreateResult{}, NewTopupFlowError(TopupErrorPaymentResponseInvalid, "Node 支付响应缺少 tradeNo 或 paymentUrl", nil)
-	}
-	return topupExternalPayCreateResult{
-		RedirectURL:     strings.TrimSpace(result.PaymentURL),
-		ProviderOrderID: strings.TrimSpace(result.TradeNo),
-		ProviderName:    nodePaymentProviderName,
-	}, nil
-}
-
-func queryTopupOrderByNode(order TopupOrder) (topupExternalPayQueryResult, error) {
-	body := map[string]any{"tradeNo": strings.TrimSpace(order.ProviderOrderID)}
-	result := nodePaymentQueryResponse{}
-	if err := doNodePaymentRequest(nodePaymentQueryPath, body, &result, "query"); err != nil {
-		return topupExternalPayQueryResult{}, err
-	}
-	if err := result.validateOrder(order); err != nil {
-		return topupExternalPayQueryResult{}, err
-	}
-	switch strings.ToLower(strings.TrimSpace(result.Status)) {
-	case "refund_pending":
-		return topupExternalPayQueryResult{}, NewTopupFlowError(TopupErrorPaymentRefundPending, "Node 退款处理中，暂停履约", nil)
-	case "partially_refunded", "refunded":
-		return topupExternalPayQueryResult{}, NewTopupFlowError(TopupErrorPaymentRefundReview, "Node 订单涉及退款，暂停履约并核对退款结果", nil)
-	}
-	status := mapNodePaymentStatus(result.Status)
-	if status < 0 {
-		return topupExternalPayQueryResult{}, NewTopupFlowError(TopupErrorPaymentResponseInvalid, "Node 返回未知支付状态", nil)
-	}
-	return topupExternalPayQueryResult{
-		TradeNo:         strings.TrimSpace(result.TradeNo),
-		Status:          status,
-		ProviderName:    nodePaymentProviderName,
-		ProviderOrderID: strings.TrimSpace(result.TradeNo),
-	}, nil
-}
-
-func cancelTopupOrderByNode(order TopupOrder) error {
-	body := map[string]any{"tradeNo": strings.TrimSpace(order.ProviderOrderID)}
-	result := nodePaymentQueryResponse{}
-	if err := doNodePaymentRequest(nodePaymentCancelPath, body, &result, "cancel"); err != nil {
-		return err
-	}
-	if err := result.validateOrder(order); err != nil {
-		return err
-	}
-	if mapNodePaymentStatus(result.Status) != 3 {
-		return NewTopupFlowError(TopupErrorPaymentCancelFailed, "Node 未确认订单已取消", nil)
-	}
-	return nil
-}
-
 func TopupOrderAmountMinor(order TopupOrder) (string, error) {
 	return nodePaymentAmountMinor(order.Amount)
-}
-
-func mapNodePaymentStatus(value string) int {
-	switch strings.TrimSpace(strings.ToLower(value)) {
-	case "creating", "pending":
-		return 1
-	case "paid":
-		return 2
-	case "canceled", "cancelled":
-		return 3
-	case "failed":
-		return 4
-	default:
-		return -1
-	}
 }
 
 func isNodeTopupOrder(order TopupOrder) bool {

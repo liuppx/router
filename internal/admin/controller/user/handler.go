@@ -3573,7 +3573,7 @@ func CreateTopUpOrder(c *gin.Context) {
 			ID:            order.Id,
 			TransactionID: order.TransactionID,
 			Status:        order.Status,
-			RedirectURL:   order.RedirectURL,
+			RedirectURL:   order.PaymentLink(),
 			CreatedAt:     order.CreatedAt,
 		},
 	})
