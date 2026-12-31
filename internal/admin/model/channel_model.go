@@ -1857,13 +1857,13 @@ func ResolveChannelModelPublishStatus(row ChannelModel, state channelModelEndpoi
 	if !hasEnabledEndpoint {
 		return ChannelModelPublishStatusPendingConfig
 	}
+	if row.PublishEnabled {
+		return ChannelModelPublishStatusPublished
+	}
 	if !hasSupportedEndpoint {
 		return ChannelModelPublishStatusPendingTest
 	}
-	if !row.PublishEnabled {
-		return ChannelModelPublishStatusPendingPublish
-	}
-	return ChannelModelPublishStatusPublished
+	return ChannelModelPublishStatusPendingPublish
 }
 
 func IsChannelModelPublished(row ChannelModel) bool {

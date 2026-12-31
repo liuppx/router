@@ -92,6 +92,47 @@ func TestEvaluateGroupModelServiceabilityRequiresEnabledEndpoint(t *testing.T) {
 	}
 }
 
+func TestGroupModelServiceabilityFollowsChannelRecoveryDespiteFailedProbe(t *testing.T) {
+	db := newGroupModelServiceabilityTestDB(t)
+	seedServiceableGroupModel(t, db)
+	if err := db.Model(&ChannelModelEndpointTestResult{}).Where("channel_id = ?", "channel-1").
+		Updates(map[string]any{"last_test_status": ChannelModelEndpointTestStatusFailed, "last_supported": false, "last_error": "HTTP 402"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []int{ChannelStatusAutoDisabled, ChannelStatusEnabled} {
+		if err := db.Model(&PlatformChannel{}).Where("id = ?", "channel-1").Update("status", status).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"", ChannelModelEndpointResponses} {
+			state, err := EvaluateGroupModelServiceabilityWithDB(db, "group-1", "gpt-serviceable", path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := status == ChannelStatusEnabled
+			if state.Available != want || state.Channels["channel-1"][ChannelModelEndpointResponses] != want {
+				t.Fatalf("channel status=%d path=%q state=%+v, want available=%t", status, path, state, want)
+			}
+		}
+	}
+}
+
+func TestFailedProbeOnlyBlocksNewPublication(t *testing.T) {
+	row := ChannelModel{Selected: true, PublishEnabled: true}
+	state := channelModelEndpointState{Enabled: map[string]bool{ChannelModelEndpointResponses: true}}
+	for _, support := range []map[string]bool{nil, {ChannelModelEndpointResponses: false}} {
+		if got := ResolveChannelModelPublishStatus(row, state, support); got != ChannelModelPublishStatusPublished {
+			t.Errorf("published model with probe=%v returned %q", support, got)
+		}
+		unpublished := ChannelModel{Selected: true}
+		if got := ResolveChannelModelPublishStatus(unpublished, state, support); got != ChannelModelPublishStatusPendingTest {
+			t.Errorf("unpublished model with probe=%v returned %q", support, got)
+		}
+	}
+	if got := ResolveChannelModelPublishStatus(row, channelModelEndpointState{}, nil); got != ChannelModelPublishStatusPendingConfig {
+		t.Errorf("model with no enabled endpoint returned %q", got)
+	}
+}
+
 func TestEvaluateGroupModelServiceabilityChecksRequestedEndpoint(t *testing.T) {
 	db := newGroupModelServiceabilityTestDB(t)
 	seedServiceableGroupModel(t, db)
