@@ -29,7 +29,7 @@ func TestNodeReconcileOnlyQueriesEligibleOrders(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		fmt.Fprint(w, `{"code":0,"data":{"tradeNo":"node","status":"pending"}}`)
+		fmt.Fprint(w, `{"code":0,"data":{"tradeNo":"order-21","merchantId":"merchant","externalOrderId":"order-21","amountMinor":"100","currency":"CNY","status":"pending"}}`)
 	}))
 	defer server.Close()
 	model.DB, config.TopUpNodeURL, config.TopUpNodeMerchantID, config.TopUpNodeMerchantSecret, config.TopUpMode = db, server.URL, "merchant", "secret", config.TopUpModeNode
@@ -39,7 +39,13 @@ func TestNodeReconcileOnlyQueriesEligibleOrders(t *testing.T) {
 		if i == 21 {
 			trade = key
 		}
-		if err = db.Create(&model.TopupOrder{Id: key, TransactionID: key, ProviderName: model.NodePaymentProviderName(), ProviderOrderID: trade, UserID: "user", Source: model.TopupOrderSourceTopUpAPI, Status: model.TopupOrderStatusPending, CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
+		if err = db.Create(&model.TopupOrder{Id: key, Amount: 1, Currency: "CNY", TransactionID: key, ProviderName: model.NodePaymentProviderName(), ProviderOrderID: trade, UserID: "user", Source: model.TopupOrderSourceTopUpAPI, Status: model.TopupOrderStatusPending, CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 21; i++ {
+		key := fmt.Sprintf("legacy-%02d", i)
+		if err = db.Create(&model.TopupOrder{Id: key, TransactionID: key, ProviderName: "old", ProviderOrderID: key, UserID: "user", Source: model.TopupOrderSourceTopUpAPI, Status: model.TopupOrderStatusPending, CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

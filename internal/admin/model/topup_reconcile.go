@@ -23,7 +23,7 @@ func activePaymentProviderSQL() string {
 }
 
 // Keep the payment state separate from the last query outcome. In particular,
-// a paid order can be fulfilled without contacting the payment provider again.
+// only legacy paid orders bypass provider verification during a retry.
 func topupReconcileStatusSQL() string {
 	var clauses []string
 	if _, err := nodePaymentURL(nodePaymentQueryPath); err != nil {
@@ -34,10 +34,12 @@ func topupReconcileStatusSQL() string {
 	}
 	return `CASE WHEN o.source <> 'top_up_api' OR o.status NOT IN ('created','pending','paid') THEN ''
  WHEN TRIM(COALESCE(o.user_id,'')) = '' THEN 'review_required'
- WHEN o.status = 'paid' THEN 'fulfillment_pending'
+ WHEN (` + nodeProviderSQL + `) AND o.status_message = '` + TopupErrorPaymentRefundReview + `' THEN 'review_required'
+ WHEN o.status = 'paid' AND NOT (` + nodeProviderSQL + `) THEN 'fulfillment_pending'
  WHEN TRIM(COALESCE(provider_order_id,'')) = '' THEN 'review_required'
  ` + strings.Join(clauses, " ") + `
- WHEN query_failed THEN 'query_failed' ELSE 'payment_pending' END`
+ WHEN query_failed THEN 'query_failed'
+ WHEN o.status = 'paid' THEN 'fulfillment_pending' ELSE 'payment_pending' END`
 }
 
 type TopupReconcileSummary struct {

@@ -154,14 +154,15 @@ type CreateTopupOrderInput struct {
 }
 
 type TopupOrderCallbackInput struct {
-	OrderID         string
-	TransactionID   string
-	ProviderOrderID string
-	Status          string
-	ProviderName    string
-	StatusMessage   string
-	PaidAt          int64
-	RedeemedAt      int64
+	confirmedByNodeQuery bool
+	OrderID              string
+	TransactionID        string
+	ProviderOrderID      string
+	Status               string
+	ProviderName         string
+	StatusMessage        string
+	PaidAt               int64
+	RedeemedAt           int64
 }
 
 type PackagePurchasePreview struct {
@@ -1068,13 +1069,21 @@ func findReusableTopupOrderWithDB(db *gorm.DB, order TopupOrder) (TopupOrder, bo
 				candidate.Status == TopupOrderStatusPaid) {
 			refreshedOrder, err := RefreshTopupOrderStatusWithDB(db, candidate.Id, candidate.UserID)
 			if err == nil {
+				if refreshedOrder.Status == TopupOrderStatusFulfilled {
+					return refreshedOrder, true, nil
+				}
 				candidate = refreshedOrder
+			} else if isNodeTopupOrder(candidate) {
+				return TopupOrder{}, false, err
 			}
 		}
 		switch candidate.Status {
 		case TopupOrderStatusCreated, TopupOrderStatusPending:
 			return candidate, true, nil
 		case TopupOrderStatusPaid:
+			if isNodeTopupOrder(candidate) {
+				return TopupOrder{}, false, NewTopupFlowError(TopupErrorPaymentResponseInvalid, "Node 订单缺少已确认的支付结果", nil)
+			}
 			fulfilledOrder, _, err := FulfillTopupOrderWithDB(db, candidate.Id)
 			if err != nil {
 				return TopupOrder{}, false, err
@@ -1245,6 +1254,11 @@ func ApplyTopupOrderCallbackWithDB(db *gorm.DB, input TopupOrderCallbackInput) (
 			result = order
 			return nil
 		}
+		// A delayed success notification cannot override an observed refund.
+		if isNodeTopupOrder(order) && (order.StatusMessage == TopupErrorPaymentRefundReview ||
+			(order.StatusMessage == TopupErrorPaymentRefundPending && !input.confirmedByNodeQuery)) {
+			return NewTopupFlowError(TopupErrorPaymentRefundReview, "订单涉及退款，暂停履约", nil)
+		}
 		if order.Status == TopupOrderStatusCanceled &&
 			effectiveStatus != TopupOrderStatusPaid {
 			result = order
@@ -1323,6 +1337,9 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 			}
 			result = order
 			return nil
+		}
+		if isNodeTopupOrder(order) && (order.StatusMessage == TopupErrorPaymentRefundReview || order.StatusMessage == TopupErrorPaymentRefundPending) {
+			return NewTopupFlowError(TopupErrorPaymentRefundReview, "订单涉及退款，暂停履约", nil)
 		}
 		if order.Status != TopupOrderStatusPaid {
 			return fmt.Errorf("订单未支付")

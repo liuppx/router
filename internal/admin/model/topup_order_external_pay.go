@@ -475,7 +475,7 @@ func RefreshTopupOrderStatusWithDB(db *gorm.DB, orderID string, userID string) (
 	if order.Status == TopupOrderStatusFulfilled || order.Status == TopupOrderStatusCanceled {
 		return order, nil
 	}
-	if order.Status == TopupOrderStatusPaid {
+	if order.Status == TopupOrderStatusPaid && !isNodeTopupOrder(order) {
 		fulfilled, _, err := FulfillTopupOrderWithDB(db, order.Id)
 		return fulfilled, err
 	}
@@ -489,7 +489,14 @@ func RefreshTopupOrderStatusWithDB(db *gorm.DB, orderID string, userID string) (
 	} else {
 		queryResult, err = queryTopupOrderByExternalPayAPI(order)
 	}
-	if updateErr := db.Model(&TopupOrder{}).Where("id = ? AND status IN ?", order.Id, []string{TopupOrderStatusCreated, TopupOrderStatusPending}).UpdateColumns(map[string]any{"last_query_at": time.Now().Unix(), "query_failed": err != nil}).Error; updateErr != nil {
+	if err == nil && order.Status == TopupOrderStatusPaid && mapExternalPayTradeStatus(queryResult.Status) != TopupOrderStatusPaid {
+		err = NewTopupFlowError(TopupErrorPaymentResponseInvalid, "Node 支付状态与待履约订单不一致", nil)
+	}
+	updates := map[string]any{"last_query_at": time.Now().Unix(), "query_failed": err != nil}
+	if code := TopupErrorCode(err); code == TopupErrorPaymentRefundReview || code == TopupErrorPaymentRefundPending {
+		updates["status_message"] = code
+	}
+	if updateErr := db.Model(&TopupOrder{}).Where("id = ? AND status = ?", order.Id, order.Status).UpdateColumns(updates).Error; updateErr != nil {
 		return TopupOrder{}, fmt.Errorf("record payment query outcome: %w", updateErr)
 	}
 	if err != nil {
@@ -502,13 +509,14 @@ func RefreshTopupOrderStatusWithDB(db *gorm.DB, orderID string, userID string) (
 
 	if nextStatus == TopupOrderStatusPaid || nextStatus == TopupOrderStatusFulfilled {
 		order, err = ApplyTopupOrderCallbackWithDB(db, TopupOrderCallbackInput{
-			OrderID:         order.Id,
-			TransactionID:   order.TransactionID,
-			ProviderOrderID: order.ProviderOrderID,
-			Status:          TopupOrderStatusPaid,
-			ProviderName:    firstNonEmptyString(queryResult.ProviderName, order.ProviderName),
-			StatusMessage:   "reconciled from external payment query",
-			PaidAt:          queryResult.PayTime,
+			OrderID:              order.Id,
+			TransactionID:        order.TransactionID,
+			ProviderOrderID:      order.ProviderOrderID,
+			Status:               TopupOrderStatusPaid,
+			ProviderName:         firstNonEmptyString(queryResult.ProviderName, order.ProviderName),
+			StatusMessage:        "reconciled from external payment query",
+			confirmedByNodeQuery: isNodeTopupOrder(order),
+			PaidAt:               queryResult.PayTime,
 		})
 		if err != nil {
 			return TopupOrder{}, err
@@ -558,6 +566,8 @@ func CancelTopupOrderWithDB(db *gorm.DB, orderID string, userID string) (TopupOr
 		strings.TrimSpace(order.ProviderOrderID) != "" {
 		if refreshedOrder, refreshErr := RefreshTopupOrderStatusWithDB(db, normalizedOrderID, normalizedUserID); refreshErr == nil {
 			order = refreshedOrder
+		} else if isNodeTopupOrder(order) {
+			return TopupOrder{}, refreshErr
 		}
 	}
 

@@ -157,6 +157,15 @@ func FulfillTopupReconcileRecord(c *gin.Context) {
 		writeFlowError(c, fmt.Errorf("该订单不属于支付记录"))
 		return
 	}
+	// An operator retry may be much later than the original payment notification.
+	if model.IsNodeTopupOrder(order) && order.Status == model.TopupOrderStatusPaid {
+		if strings.TrimSpace(order.ProviderOrderID) == "" {
+			writeFlowError(c, fmt.Errorf("Node 交易号缺失，需人工核查"))
+			return
+		}
+		RefreshTopupReconcileRecord(c)
+		return
+	}
 	fulfilledOrder, fulfilledNow, err := model.FulfillTopupOrderWithDB(model.DB, order.Id)
 	if err != nil {
 		writeFlowError(c, err)
