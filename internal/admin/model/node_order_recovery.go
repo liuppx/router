@@ -41,7 +41,7 @@ func nodeEvidenceError() error {
 }
 
 func nodeRefundBlocked(o TopupOrder) bool {
-	return o.StatusMessage == TopupErrorPaymentRefundPending || o.StatusMessage == TopupErrorPaymentRefundReview
+	return o.NodeRefundState != "" || o.StatusMessage == TopupErrorPaymentRefundPending || o.StatusMessage == TopupErrorPaymentRefundReview
 }
 
 func nodeRefundError(o TopupOrder) error {
@@ -288,6 +288,11 @@ func applyNodeResult(db *gorm.DB, original TopupOrder, r nodePaymentQueryRespons
 	var current TopupOrder
 	var outcome error
 	err := db.Transaction(func(tx *gorm.DB) error {
+		if original.ProviderOrderID == "" {
+			if err := lockNodeTrade(tx, original.NodeMerchantID, r.TradeNo); err != nil {
+				return err
+			}
+		}
 		o, err := selectTopupOrderForCallbackWithDB(tx, original.Id, "", "")
 		if err != nil {
 			return err
@@ -307,8 +312,24 @@ func applyNodeResult(db *gorm.DB, original TopupOrder, r nodePaymentQueryRespons
 			}
 			return nil
 		}
-		if o.StatusMessage == TopupErrorPaymentRefundReview {
+		if o.StatusMessage == TopupErrorPaymentRefundReview || o.NodeRefundState != "" {
 			return nodeRefundError(o)
+		}
+		if o.ProviderOrderID == "" && o.NodeMerchantID != "" {
+			var count int64
+			if err := tx.Model(&NodeRefundEvent{}).Where("merchant_id=? AND trade_no=?", o.NodeMerchantID, r.TradeNo).Count(&count).Error; err != nil {
+				return err
+			}
+			if count > 0 {
+				o.ProviderOrderID = r.TradeNo
+				o.NodeRefundState = "refund_verifying"
+				o.StatusMessage = TopupErrorPaymentRefundReview
+				o.RedirectURL = ""
+				o.NodeCreateUntil = 0
+				current = o
+				outcome = nodeRefundError(o)
+				return tx.Save(&o).Error
+			}
 		}
 		if o.StatusMessage == TopupErrorPaymentRefundPending && r.Status != "refunded" && r.Status != "partially_refunded" &&
 			!(path == nodePaymentQueryPath && r.Status == "paid" && original.StatusMessage == TopupErrorPaymentRefundPending) {

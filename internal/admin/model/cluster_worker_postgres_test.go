@@ -15,7 +15,8 @@ import (
 
 // Set ROUTER_TEST_POSTGRES_URL to a test database. Each run gets an empty,
 // private schema and two independent pools, including when run concurrently.
-func TestPostgresWorkerOwnership(t *testing.T) {
+func postgresTestPools(t *testing.T) (*gorm.DB, *gorm.DB) {
+	t.Helper()
 	raw := os.Getenv("ROUTER_TEST_POSTGRES_URL")
 	if raw == "" {
 		t.Skip("set ROUTER_TEST_POSTGRES_URL for PostgreSQL concurrency tests")
@@ -50,7 +51,11 @@ func TestPostgresWorkerOwnership(t *testing.T) {
 	query := u.Query()
 	query.Set("search_path", schema)
 	u.RawQuery = query.Encode()
-	a, b := open(), open()
+	return open(), open()
+}
+
+func TestPostgresWorkerOwnership(t *testing.T) {
+	a, b := postgresTestPools(t)
 	if err := a.AutoMigrate(&AsyncTask{}, &PeriodicJob{}); err != nil {
 		t.Fatal(err)
 	}

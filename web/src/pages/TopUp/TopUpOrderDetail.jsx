@@ -64,28 +64,30 @@ const TopUpOrderDetailInner = () => {
   const pollTimerRef = useRef(null);
   const pollDeadlineRef = useRef(0);
   const orderRef = useRef(null);
-  const refreshOrderStatusRef = useRef(null);
+  const requestVersion = useRef(0);
 
-  const loadDetail = useCallback(async () => {
+  const loadDetail = useCallback(async (silent = false) => {
     const normalizedOrderID = String(id || '').trim();
     if (normalizedOrderID === '') {
       return;
     }
-    setLoading(true);
+    const version = ++requestVersion.current;
+    if (!silent) setLoading(true);
     try {
       const res = await API.get(
         `/api/v1/public/user/topup/orders/${encodeURIComponent(normalizedOrderID)}`,
       );
+      if (version !== requestVersion.current) return;
       const { success, message, data } = res?.data || {};
       if (!success) {
-        showError(message || t('topup.external_topup.request_failed'));
+        if (!silent) showError(message || t('topup.external_topup.request_failed'));
         return;
       }
       setOrder(data || null);
     } catch (error) {
-      showError(error?.message || t('topup.external_topup.request_failed'));
+      if (!silent) showError(error?.message || t('topup.external_topup.request_failed'));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [id, t]);
 
@@ -114,7 +116,7 @@ const TopUpOrderDetailInner = () => {
       if (Date.now() > pollDeadlineRef.current) {
         return;
       }
-      refreshOrderStatusRef.current?.();
+      void loadDetail(true);
     };
 
     pollTimerRef.current = window.setInterval(tick, TOPUP_ORDER_POLL_INTERVAL_MS);
@@ -122,7 +124,7 @@ const TopUpOrderDetailInner = () => {
     const onFocus = () => {
       const current = String(orderRef.current?.status || '').trim();
       if (SYNCABLE_TOPUP_ORDER_STATUSES.has(current)) {
-        refreshOrderStatusRef.current?.();
+        void loadDetail(true);
       }
     };
     window.addEventListener('focus', onFocus);
@@ -134,7 +136,7 @@ const TopUpOrderDetailInner = () => {
       }
       window.removeEventListener('focus', onFocus);
     };
-  }, [order?.id, order?.status]);
+  }, [order?.id, order?.status, loadDetail]);
 
   const recordKey = useMemo(() => {
     const stateRecordKey = normalizeRecordKey(location.state?.recordKey || '');
@@ -167,6 +169,7 @@ const TopUpOrderDetailInner = () => {
         showError(message || t('topup.external_topup.request_failed'));
         return null;
       }
+      ++requestVersion.current;
       setOrder(data || null);
       return data || null;
     } catch (error) {
@@ -176,10 +179,6 @@ const TopUpOrderDetailInner = () => {
       setRefreshing(false);
     }
   }, [order?.id, t]);
-
-  useEffect(() => {
-    refreshOrderStatusRef.current = refreshOrderStatus;
-  }, [refreshOrderStatus]);
 
   const continuePay = useCallback(async () => {
     const targetOrder = await refreshOrderStatus();
@@ -220,6 +219,7 @@ const TopUpOrderDetailInner = () => {
         showError(message || t('topup.external_topup.request_failed'));
         return;
       }
+      ++requestVersion.current;
       setOrder(data || null);
       if (data?.status === 'canceled') showSuccess(t('topup.records.order_canceled'));
       else if (['paid', 'fulfilled'].includes(data?.status)) showSuccess(t('topup.records.order_paid'));

@@ -17,7 +17,7 @@ func newTopupOrderTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&TopupOrder{}); err != nil {
+	if err := db.AutoMigrate(&TopupOrder{}, &NodeRefundEvent{}); err != nil {
 		t.Fatalf("AutoMigrate: %v", err)
 	}
 	return db

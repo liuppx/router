@@ -2645,6 +2645,11 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "persist Node checkout requests and guard active purchases and transaction ownership",
 			Up:          migrateNodeOrderRecovery,
 		},
+		{
+			Version:     "202612311230_node_payment_checks",
+			Description: "coordinate Node payment checks and persist signed refund events",
+			Up:          migrateNodePaymentChecks,
+		},
 	}
 }
 
