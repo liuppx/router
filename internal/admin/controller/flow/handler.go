@@ -89,6 +89,36 @@ func GetTopupOrderRecord(c *gin.Context) {
 	})
 }
 
+func GetFulfillmentAudit(c *gin.Context) {
+	page, pageSize, _, status, _ := parseFlowPageParams(c)
+	state, open, err := model.NodeFulfillmentSummary(model.DB)
+	if err != nil {
+		writeFlowError(c, err)
+		return
+	}
+	query := model.DB.Model(&model.NodeAuditIssue{}).Where("resolved_at = 0")
+	total := open
+	if status == "resolved" {
+		query = model.DB.Model(&model.NodeAuditIssue{}).Where("resolved_at > 0")
+		if err := query.Count(&total).Error; err != nil {
+			writeFlowError(c, err)
+			return
+		}
+	}
+	rows := []model.NodeAuditIssue{}
+	if err := query.Order("resolved_at DESC, detected_at DESC, order_id, reason").
+		Offset((page - 1) * pageSize).Limit(pageSize).Find(&rows).Error; err != nil {
+		writeFlowError(c, err)
+		return
+	}
+	for i := range rows {
+		rows[i].OrderID = strings.TrimSpace(rows[i].OrderID)
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
+		"summary": state, "open": open, "items": rows, "total": total,
+	}})
+}
+
 func GetTopupReconcileRecords(c *gin.Context) {
 	page, pageSize, keyword, status, userID := parseFlowPageParams(c)
 	rows, total, err := model.ListAdminTopupReconcileRecordsPageWithDB(model.DB, page, pageSize, keyword, status, userID)

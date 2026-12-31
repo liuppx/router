@@ -4458,9 +4458,35 @@
       "kinds": {
         "topup": "Top-ups",
         "purchase": "Purchases",
-        "reconcile": "Reconcile",
+        "reconcile": "Payment checks",
+        "audit": "Fulfillment",
         "redemption": "Redemptions"
       }
+    },
+    "audit": {
+      "open": "Open ({{count}})",
+      "resolved": "Resolved",
+      "waiting": "Awaiting first audit",
+      "failed": "Audit failed",
+      "empty": "No samples",
+      "consistent": "Matched",
+      "diff": "Discrepancies",
+      "count": "{{count}} orders",
+      "order": "Order ID",
+      "reason": "Discrepancy",
+      "evidence": "Evidence",
+      "detected_at": "Detected",
+      "resolved_at": "Resolved",
+      "load_failed": "Could not load audit results",
+      "balance_lot": "Credit lot mismatch",
+      "credit_count": "Credit count mismatch",
+      "credit": "Credit entry mismatch",
+      "unexpected_credit": "Unexpected credit",
+      "package_grant": "Subscription mismatch",
+      "unexpected_grant": "Unexpected subscription",
+      "refund_conflict": "Refund conflict",
+      "refund_amount": "Refund amount mismatch",
+      "refund_granted": "Refund on fulfilled order"
     },
     "accounting": {
       "title": "Accounting Details"

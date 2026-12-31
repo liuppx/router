@@ -22,7 +22,22 @@ var startTopupReconcileWorkerOnce sync.Once
 func StartTopupReconcileWorker() {
 	startTopupReconcileWorkerOnce.Do(func() {
 		go runTopupReconcileWorker()
+		go runFulfillmentAuditWorker()
 	})
+}
+
+func runFulfillmentAuditWorker() {
+	const interval = 5 * time.Minute
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		model.RunPeriodicJob("node_fulfillment_audit", interval, func() {
+			if err := model.RunNodeFulfillmentAudit(model.DB, time.Now().Unix()); err != nil {
+				logger.SysWarnf("[topup.audit] failed: %v", err)
+			}
+		})
+		<-ticker.C
+	}
 }
 
 func runTopupReconcileWorker() {

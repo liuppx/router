@@ -183,6 +183,7 @@ type PackagePurchasePreview struct {
 	ExpiresAt                     int64   `json:"expires_at"`
 	SlotActivePackageExpiresAt    int64   `json:"slot_active_package_expires_at"`
 	TargetPackageID               string  `json:"target_package_id"`
+	TargetGroupID                 string  `json:"-"`
 	TargetPackageName             string  `json:"target_package_name"`
 	TargetPackageType             string  `json:"target_package_type"`
 	TargetQuotaMetric             string  `json:"target_quota_metric"`
@@ -579,6 +580,7 @@ func PreviewPackagePurchaseWithDB(db *gorm.DB, userID string, packageID string, 
 	preview := PackagePurchasePreview{
 		OperationType:       operationType,
 		TargetPackageID:     strings.TrimSpace(targetPackage.Id),
+		TargetGroupID:       strings.TrimSpace(targetPackage.GroupID),
 		TargetPackageName:   strings.TrimSpace(targetPackage.Name),
 		TargetPackageType:   strings.TrimSpace(targetPackage.PackageType),
 		TargetQuotaMetric:   strings.TrimSpace(targetPackage.QuotaMetric),
@@ -900,6 +902,7 @@ func CreateTopupOrderWithDB(db *gorm.DB, userID string, username string, input C
 			return TopupOrder{}, fmt.Errorf("套餐应付金额必须大于 0")
 		}
 		order.PackageName = strings.TrimSpace(preview.TargetPackageName)
+		order.GroupID = preview.TargetGroupID
 		if strings.TrimSpace(input.Title) != "" {
 			order.Title = strings.TrimSpace(input.Title)
 		} else {
@@ -1394,23 +1397,8 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 			if strings.TrimSpace(order.PackageID) == "" {
 				return fmt.Errorf("套餐 ID 不能为空")
 			}
-			switch resolveTopupOrderOperationType(TopupOrderBusinessPackage, order.OperationType) {
-			case TopupOrderOperationRenew:
-				if _, err := RenewServicePackageForUserWithDB(tx, order.PackageID, order.UserID, helper.GetTimestamp()); err != nil {
-					return err
-				}
-			case TopupOrderOperationUpgrade:
-				if _, err := UpgradeServicePackageForUserWithDB(tx, order.PackageID, order.UserID, helper.GetTimestamp()); err != nil {
-					return err
-				}
-			case TopupOrderOperationDowngrade, TopupOrderOperationConvert:
-				if _, err := AssignServicePackageToUserWithDB(tx, order.PackageID, order.UserID, helper.GetTimestamp()); err != nil {
-					return err
-				}
-			default:
-				if _, err := AssignServicePackageToUserWithDB(tx, order.PackageID, order.UserID, helper.GetTimestamp()); err != nil {
-					return err
-				}
+			if err := fulfillPackageOrder(tx, order, helper.GetTimestamp()); err != nil {
+				return err
 			}
 		default:
 			return fmt.Errorf("无效的业务类型")
