@@ -10,6 +10,45 @@ import (
 	"gorm.io/gorm"
 )
 
+func nodeCheckDelay(attempts int) int64 {
+	return min(3600, int64(30)<<min(max(attempts, 0), 7))
+}
+
+func checkNodeOrder(db *gorm.DB, o TopupOrder, background bool) (TopupOrder, error) {
+	if o.Status == TopupOrderStatusFailed {
+		return o, nil
+	}
+	if o.StatusMessage == TopupErrorPaymentRefundReview {
+		return TopupOrder{}, nodeRefundError(o)
+	}
+	now := time.Now().Unix()
+	// A cancellation check can perform both query and cancel before releasing the lease.
+	until := now + 2*int64(config.TopUpAPITimeoutSecondsValue()) + 5
+	claim := db.Model(&TopupOrder{}).Where("id = ? AND user_id = ? AND status = ? AND node_check_until <= ? AND node_create_until <= ?", o.Id, o.UserID, o.Status, now, now)
+	if background {
+		claim = claim.Where("node_next_check_at <= ?", now)
+	}
+	result := claim.UpdateColumn("node_check_until", until)
+	if result.Error != nil {
+		return TopupOrder{}, result.Error
+	}
+	current, err := GetTopupOrderByIDWithDB(db, o.Id, o.UserID)
+	if err != nil || result.RowsAffected == 0 || current.NodeCheckUntil != until || current.Status != o.Status {
+		return current, err
+	}
+	updated, queryErr := refreshNodeOrder(db, current)
+	done := time.Now().Unix()
+	// Fence an expired worker so it cannot release a newer worker's lease.
+	err = db.Model(&TopupOrder{}).Where("id = ? AND node_check_until = ?", o.Id, until).UpdateColumns(map[string]any{
+		"node_check_until": done + 30, "node_next_check_at": done + nodeCheckDelay(current.NodeCheckAttempts),
+		"node_check_attempts": min(current.NodeCheckAttempts+1, 7),
+	}).Error
+	if err != nil {
+		return TopupOrder{}, err
+	}
+	return updated, queryErr
+}
+
 const nodeProviderSQL = "LOWER(TRIM(COALESCE(provider_name, ''))) = '" + nodePaymentProviderName + "'"
 
 func activePaymentProviderSQL() string {
@@ -33,7 +72,8 @@ func topupReconcileStatusSQL() string {
 	if _, err := buildExternalPayQueryURL(); config.EffectiveTopUpMode() == config.TopUpModeAPI && (err != nil || strings.TrimSpace(config.TopUpSignSecret) == "") {
 		clauses = append(clauses, "WHEN NOT ("+nodeProviderSQL+") THEN 'configuration_required'")
 	}
-	return `CASE WHEN o.source <> 'top_up_api' OR o.status NOT IN ('created','pending','paid') THEN ''
+	return `CASE WHEN o.node_refund_state <> '' THEN o.node_refund_state
+ WHEN o.source <> 'top_up_api' OR o.status NOT IN ('created','pending','paid') THEN ''
  WHEN TRIM(COALESCE(o.user_id,'')) = '' THEN 'review_required'
  WHEN (` + nodeProviderSQL + `) AND o.status_message IN ('` + TopupErrorPaymentRefundReview + `','` + nodeReview + `') THEN 'review_required'
  WHEN o.status = 'paid' AND NOT (` + nodeProviderSQL + `) THEN 'fulfillment_pending'
@@ -54,7 +94,7 @@ type TopupReconcileSummary struct {
 func ListTopupReconcileSummary(db *gorm.DB, before int64) ([]TopupReconcileSummary, error) {
 	var rows []TopupReconcileSummary
 	err := db.Table(TopupOrdersTableName+" AS o").Select("LOWER(TRIM(COALESCE(provider_name,''))) AS provider, "+topupReconcileStatusSQL()+" AS state, COUNT(*) AS count").
-		Where(activePaymentProviderSQL()).Where("source = ? AND status IN ? AND updated_at <= ?", TopupOrderSourceTopUpAPI, []string{TopupOrderStatusPending, TopupOrderStatusCreated, TopupOrderStatusPaid}, before).
+		Where(activePaymentProviderSQL()).Where("source = ? AND ((status IN ? AND created_at <= ?) OR node_refund_state <> '')", TopupOrderSourceTopUpAPI, []string{TopupOrderStatusPending, TopupOrderStatusCreated, TopupOrderStatusPaid}, before).
 		Group("1, 2").Scan(&rows).Error
 	return rows, err
 }

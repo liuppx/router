@@ -623,7 +623,11 @@ func loadBillingHealthResponse() billingHealthResponse {
 	if rows, err := model.ListTopupReconcileSummary(model.DB, response.CheckedAt-30*60); err != nil {
 		appendBillingHealthIssue(&response, billingHealthIssue{Key: "payment_check_failed", Level: "warning", Title: "查单状态读取失败", Message: err.Error(), Link: "/admin/entitlement/payments"})
 	} else {
-		titles := map[string]string{"configuration_required": "待补查单配置", "review_required": "支付订单待人工核查", "query_failed": "查单失败", "payment_pending": "支付未完成", "fulfillment_pending": "已支付待履约"}
+		titles := map[string]string{
+			"configuration_required": "待补查单配置", "review_required": "支付订单待人工核查", "query_failed": "查单失败",
+			"payment_pending": "支付未完成", "fulfillment_pending": "已支付待履约",
+			"refund_verifying": "退款待核实", "refund_partial": "部分退款待核查", "refund_full": "全额退款待核查", "refund_conflict": "退款信息冲突",
+		}
 		for _, row := range rows {
 			title, ok := titles[row.State]
 			if !ok {

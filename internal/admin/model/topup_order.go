@@ -115,6 +115,11 @@ type TopupOrder struct {
 	NodeCancelRequested      bool    `json:"cancel_requested,omitempty" gorm:"not null;default:false"`
 	NodeExpiresAt            int64   `json:"payment_expires_at,omitempty" gorm:"not null;default:0"`
 	NodeUpstreamID           string  `json:"-" gorm:"type:varchar(255);not null;default:''"`
+	NodeCheckUntil           int64   `json:"-" gorm:"not null;default:0"`
+	NodeNextCheckAt          int64   `json:"-" gorm:"not null;default:0"`
+	NodeCheckAttempts        int     `json:"-" gorm:"not null;default:0"`
+	NodeRefundedMinor        int64   `json:"-" gorm:"not null;default:0"`
+	NodeRefundState          string  `json:"-" gorm:"type:varchar(32);not null;default:''"`
 	TransactionID            string  `json:"transaction_id" gorm:"type:varchar(64);uniqueIndex"`
 	BusinessType             string  `json:"business_type" gorm:"type:varchar(32);default:'balance_topup';index"`
 	OperationType            string  `json:"operation_type" gorm:"type:varchar(32);default:'';index"`
@@ -1192,6 +1197,8 @@ func ListTopupOrderReconcileCandidatesWithDB(db *gorm.DB, limit int, maxUpdatedA
 	if maxUpdatedAt > 0 {
 		query = query.Where("updated_at <= ? AND last_query_at <= ?", maxUpdatedAt, maxUpdatedAt)
 	}
+	now := helper.GetTimestamp()
+	query = query.Where("node_check_until <= ? AND node_next_check_at <= ?", now, now)
 	rows := make([]TopupOrder, 0, limit)
 	if err := query.Where("("+topupReconcileStatusSQL()+") IN ?", []string{"payment_pending", "query_failed", "fulfillment_pending"}).Order("CASE WHEN last_query_at > updated_at THEN last_query_at ELSE updated_at END, created_at, id").Limit(limit).Find(&rows).Error; err != nil {
 		return nil, err

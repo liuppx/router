@@ -462,6 +462,14 @@ func firstNonEmptyString(values ...string) string {
 }
 
 func RefreshTopupOrderStatusWithDB(db *gorm.DB, orderID string, userID string) (TopupOrder, error) {
+	return refreshTopupOrderStatus(db, orderID, userID, false)
+}
+
+func ReconcileTopupOrderWithDB(db *gorm.DB, orderID string, userID string) (TopupOrder, error) {
+	return refreshTopupOrderStatus(db, orderID, userID, true)
+}
+
+func refreshTopupOrderStatus(db *gorm.DB, orderID string, userID string, background bool) (TopupOrder, error) {
 	if db == nil {
 		return TopupOrder{}, fmt.Errorf("database handle is nil")
 	}
@@ -476,7 +484,7 @@ func RefreshTopupOrderStatusWithDB(db *gorm.DB, orderID string, userID string) (
 		return order, nil
 	}
 	if isNodeTopupOrder(order) {
-		return refreshNodeOrder(db, order)
+		return checkNodeOrder(db, order, background)
 	}
 	if order.Status == TopupOrderStatusPaid {
 		fulfilled, _, err := FulfillTopupOrderWithDB(db, order.Id)

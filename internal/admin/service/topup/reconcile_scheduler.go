@@ -37,13 +37,16 @@ func runTopupReconcileWorker() {
 }
 
 func runTopupReconcileOnce() {
+	if err := model.ReconcileNodeRefundsWithDB(model.DB, topupReconcileBatchSize); err != nil {
+		logger.SysWarnf("[topup.reconcile] refund verification failed: %v", err)
+	}
 	maxUpdatedAt := helper.GetTimestamp() - topupReconcileCooldownSeconds
 	summary, err := model.ListTopupReconcileSummary(model.DB, maxUpdatedAt)
 	if err != nil {
 		logger.SysWarnf("[topup.reconcile] summary failed: %v", err)
 	}
 	for _, row := range summary {
-		if row.State != "configuration_required" && row.State != "review_required" {
+		if row.State != "configuration_required" && row.State != "review_required" && !strings.HasPrefix(row.State, "refund_") {
 			continue
 		}
 		claimed, err := model.ClaimTopupReconcileWarning(model.DB, row, helper.GetTimestamp(), int64(topupReconcileWarningCooldown/time.Second))
@@ -65,7 +68,7 @@ func runTopupReconcileOnce() {
 	successCount := 0
 	failedCount := 0
 	for _, row := range rows {
-		if _, err := model.RefreshTopupOrderStatusWithDB(model.DB, row.Id, row.UserID); err != nil {
+		if _, err := model.ReconcileTopupOrderWithDB(model.DB, row.Id, row.UserID); err != nil {
 			failedCount++
 			logger.SysWarnf("[topup.reconcile] refresh failed order_id=%s status=%s err=%s",
 				strings.TrimSpace(row.Id),

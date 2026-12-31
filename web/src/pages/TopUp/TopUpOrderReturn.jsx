@@ -44,6 +44,7 @@ const TopUpOrderReturn = () => {
   const timerRef = useRef(null);
   const activeRef = useRef(true);
   const orderRef = useRef(null);
+  const requestVersion = useRef(0);
 
   // 轮询回调从 ref 读最新订单,避免闭包捕获首帧 null 导致终态判定永不命中。
   useEffect(() => {
@@ -66,6 +67,7 @@ const TopUpOrderReturn = () => {
         return;
       }
       if (data) {
+        ++requestVersion.current;
         setOrder(data);
         const status = String(data.status || '').trim();
         if (status === 'fulfilled') {
@@ -82,18 +84,20 @@ const TopUpOrderReturn = () => {
     }
   }, [orderID, t]);
 
-  const loadOrder = useCallback(async () => {
+  const loadOrder = useCallback(async (silent = false) => {
     if (!orderID) {
       setPhase('missing');
       return null;
     }
+    const version = ++requestVersion.current;
     try {
       const res = await API.get(
         `/api/v1/public/user/topup/orders/${encodeURIComponent(orderID)}`,
       );
+      if (version !== requestVersion.current) return null;
       const { success, message, data } = res?.data || {};
       if (!success) {
-        showError(message || t('topup.external_topup.request_failed'));
+        if (!silent) showError(message || t('topup.external_topup.request_failed'));
         return null;
       }
       if (data) {
@@ -107,7 +111,7 @@ const TopUpOrderReturn = () => {
       }
       return data || null;
     } catch (error) {
-      showError(error?.message || t('topup.external_topup.request_failed'));
+      if (!silent) showError(error?.message || t('topup.external_topup.request_failed'));
       return null;
     }
   }, [orderID, t]);
@@ -116,14 +120,7 @@ const TopUpOrderReturn = () => {
     activeRef.current = true;
     deadlineRef.current = Date.now() + POLL_TIMEOUT_MS;
 
-    const initialize = async () => {
-      const initialOrder = await loadOrder();
-      const status = String(initialOrder?.status || '').trim();
-      if (initialOrder && status !== 'paid' && !TERMINAL_STATUSES.has(status)) {
-        await refreshOrder();
-      }
-    };
-    initialize();
+    void loadOrder();
 
     const tick = async () => {
       if (!activeRef.current) return;
@@ -133,7 +130,7 @@ const TopUpOrderReturn = () => {
       }
       const status = String(orderRef.current?.status || '').trim();
       if (!TERMINAL_STATUSES.has(status)) {
-        await refreshOrder();
+        await loadOrder(true);
       }
     };
 
@@ -145,7 +142,7 @@ const TopUpOrderReturn = () => {
       if (!activeRef.current) return;
       const status = String(orderRef.current?.status || '').trim();
       if (!TERMINAL_STATUSES.has(status)) {
-        refreshOrder();
+        void loadOrder(true);
       }
     };
     window.addEventListener('focus', onFocus);
@@ -158,9 +155,7 @@ const TopUpOrderReturn = () => {
       }
       window.removeEventListener('focus', onFocus);
     };
-    // order 从 orderRef 读取最新值,故不进依赖数组。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadOrder, refreshOrder, orderID]);
+  }, [loadOrder]);
 
   const renderBody = () => {
     if (phase === 'missing') {

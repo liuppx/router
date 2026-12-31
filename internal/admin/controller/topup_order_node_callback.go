@@ -30,6 +30,9 @@ type nodePaymentWebhookPayload struct {
 	Provider        string `json:"provider"`
 	ProviderOrderID string `json:"providerOrderId"`
 	PaidAt          string `json:"paidAt"`
+	RefundNo        string `json:"refundNo"`
+	RefundedAt      string `json:"refundedAt"`
+	Status          string `json:"status"`
 }
 
 func decodeNodePaymentWebhook(raw []byte) (map[string]any, nodePaymentWebhookPayload, error) {
@@ -103,6 +106,27 @@ func ProcessNodePaymentWebhook(c *gin.Context) {
 		!nodePaymentWebhookTimestamp(timestamp, time.Now()) ||
 		!model.VerifyNodePaymentSignature(configuredMerchantID, timestamp, nonce, body, signature, config.TopUpNodeMerchantSecret) {
 		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "invalid payment webhook signature"})
+		return
+	}
+	if payload.Type == "refund.succeeded" {
+		minor, amountErr := strconv.ParseInt(payload.AmountMinor, 10, 64)
+		_, timeErr := time.Parse(time.RFC3339Nano, payload.RefundedAt)
+		if payload.Status != "succeeded" || eventID != "refund.succeeded:"+payload.RefundNo ||
+			payload.RefundNo == "" || strings.TrimSpace(payload.RefundNo) != payload.RefundNo || len(payload.RefundNo) > 255 ||
+			payload.TradeNo == "" || strings.TrimSpace(payload.TradeNo) != payload.TradeNo || len(payload.TradeNo) > 255 ||
+			timeErr != nil || amountErr != nil || minor <= 0 || strconv.FormatInt(minor, 10) != payload.AmountMinor {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid refund webhook fields"})
+			return
+		}
+		err := model.RecordNodeRefundWithDB(model.DB, model.NodeRefundEvent{
+			MerchantID: configuredMerchantID, EventID: eventID, TradeNo: payload.TradeNo,
+			RefundNo: payload.RefundNo, RefundedAt: payload.RefundedAt, AmountMinor: minor,
+		})
+		if err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"success": false, "message": "refund persistence failed"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"eventId": eventID}})
 		return
 	}
 	if payload.Type != "payment.succeeded" || eventID != "payment.succeeded:"+payload.TradeNo || strings.TrimSpace(payload.TradeNo) == "" || payload.ExternalOrderID == "" ||

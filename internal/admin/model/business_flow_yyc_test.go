@@ -41,7 +41,21 @@ func openBusinessFlowYYCTestDB(t *testing.T) *gorm.DB {
 	if err := migrateNodeOrderRecovery(db); err != nil {
 		t.Fatal(err)
 	}
+	if err := migrateNodePaymentChecks(db); err != nil {
+		t.Fatal(err)
+	}
 	return db
+}
+
+func TestAdminTopupShowsRefundAfterFulfillment(t *testing.T) {
+	db := openBusinessFlowYYCTestDB(t)
+	if err := db.Exec("UPDATE topup_orders SET provider_name=?, node_refund_state='refund_partial' WHERE id='o1'", nodePaymentProviderName).Error; err != nil {
+		t.Fatal(err)
+	}
+	record, err := GetAdminTopupOrderRecordByIDWithDB(db, "o1")
+	if err != nil || record.ReconcileStatus != "refund_partial" || record.Status != TopupOrderStatusFulfilled || record.DisplayCreditAmount != 250 {
+		t.Fatalf("record=%+v err=%v", record, err)
+	}
 }
 
 func TestAdminBusinessFlowRecordsExposeCurrentYYCAmountsAndKeepSnapshots(t *testing.T) {
