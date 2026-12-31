@@ -1602,7 +1602,7 @@ func TestBuildProviderMigrationSeeds_ComplexPricingComponentsForLiveAndOmniModel
 			"doubao-seedream-5-0-lite-260128":     {componentCount: 1},
 			"doubao-seedream-4-5-251128":          {componentCount: 1},
 			"doubao-seedream-4-0-250828":          {componentCount: 1},
-			"doubao-seedance-2-0-260128":          {componentCount: 4},
+			"doubao-seedance-2-0-260128":          {componentCount: 6},
 			"doubao-seedance-2-0-fast-260128":     {componentCount: 2},
 			"doubao-seedance-1-5-pro-251215":      {componentCount: 4},
 			"doubao-seedance-1-0-pro-250528":      {componentCount: 2},

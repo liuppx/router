@@ -226,7 +226,7 @@ func TestProviderCatalogRefresh20261227MigrationIsIdempotent(t *testing.T) {
 	if err := db.Model(&ProviderModelPriceComponent{}).Where("provider IN ?", []string{"baidu", "volcengine"}).Count(&componentCount).Error; err != nil {
 		t.Fatal(err)
 	}
-	if modelCount != 34 || componentCount == 0 {
+	if modelCount != 36 || componentCount == 0 {
 		t.Fatalf("stored catalog rows = %d model(s), %d price component(s)", modelCount, componentCount)
 	}
 	var unrelated ProviderModel
