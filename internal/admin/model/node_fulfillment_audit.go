@@ -79,8 +79,10 @@ func NodeFulfillmentSummary(db *gorm.DB) (NodeAuditState, int64, error) {
 		return state, 0, err
 	}
 	var open int64
-	err := db.Model(&NodeAuditIssue{}).Where("resolved_at=0").Count(&open).Error
-	return state, open, err
+	if err := db.Model(&NodeAuditIssue{}).Where("resolved_at=0").Count(&open).Error; err != nil {
+		return state, 0, err
+	}
+	return state, open, nil
 }
 
 func RunNodeFulfillmentAudit(db *gorm.DB, now int64) error {

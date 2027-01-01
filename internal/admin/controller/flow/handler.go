@@ -96,26 +96,25 @@ func GetFulfillmentAudit(c *gin.Context) {
 		writeFlowError(c, err)
 		return
 	}
-	query := model.DB.Model(&model.NodeAuditIssue{}).Where("resolved_at = 0")
-	total := open
-	if status == "resolved" {
-		query = model.DB.Model(&model.NodeAuditIssue{}).Where("resolved_at > 0")
-		if err := query.Count(&total).Error; err != nil {
+	merchantAudit := map[string]model.NodeGatewayAuditCheckpoint{}
+	if config.EffectiveTopUpMode() == config.TopUpModeNode {
+		checkpoints, merchantOpen, err := model.NodeGatewayAuditSummary(model.DB)
+		if err != nil {
 			writeFlowError(c, err)
 			return
 		}
+		open += merchantOpen
+		for _, checkpoint := range checkpoints {
+			merchantAudit[checkpoint.ID] = checkpoint
+		}
 	}
-	rows := []model.NodeAuditIssue{}
-	if err := query.Order("resolved_at DESC, detected_at DESC, order_id, reason").
-		Offset((page - 1) * pageSize).Limit(pageSize).Find(&rows).Error; err != nil {
+	rows, total, err := model.ListNodeAuditIssueViews(model.DB, status == "resolved", page, pageSize)
+	if err != nil {
 		writeFlowError(c, err)
 		return
 	}
-	for i := range rows {
-		rows[i].OrderID = strings.TrimSpace(rows[i].OrderID)
-	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
-		"summary": state, "open": open, "items": rows, "total": total,
+		"summary": state, "merchant_audit": merchantAudit, "open": open, "items": rows, "total": total,
 	}})
 }
 

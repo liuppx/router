@@ -35,6 +35,9 @@ func runFulfillmentAuditWorker() {
 			if err := model.RunNodeFulfillmentAudit(model.DB, time.Now().Unix()); err != nil {
 				logger.SysWarnf("[topup.audit] failed: %v", err)
 			}
+			if err := model.RunNodeGatewayAudit(model.DB, time.Now().Unix()); err != nil {
+				logger.SysWarnf("[topup.audit] merchant reconciliation failed: %v", err)
+			}
 		})
 		<-ticker.C
 	}
