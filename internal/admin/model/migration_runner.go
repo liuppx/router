@@ -2656,6 +2656,13 @@ func mainVersionedMigrations() []versionedMigration {
 			Up:          migrateNodeFulfillmentAudit,
 		},
 		{
+			Version:     "202612311510_refresh_cohere_volcengine_catalog",
+			Description: "add Cohere Command R models and Volcengine Doubao Seed Character and Seedance catalog updates",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "cohere", "volcengine")
+			},
+		},
+		{
 			Version:     "202701010900_node_gateway_audit",
 			Description: "reconcile Node merchant transactions and refunds",
 			Up:          migrateNodeGatewayAudit,
