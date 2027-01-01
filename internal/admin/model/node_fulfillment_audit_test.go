@@ -16,6 +16,7 @@ func TestPostgresNodeFulfillmentAudit(t *testing.T) {
 	}
 	check(db.AutoMigrate(&TopupOrder{}, &UserBalanceLot{}, &UserBalanceLotTransaction{}, &NodeRefundEvent{}, &UserPackageSubscription{}))
 	check(migrateNodeFulfillmentAudit(db))
+	check(migrateNodeGatewayAudit(db))
 	start := time.Now().Unix()
 	check(db.Model(&NodeAuditState{}).Where("id=1").Updates(map[string]any{"enabled_at": start, "through": start}).Error)
 	check(migrateNodeFulfillmentAudit(db))

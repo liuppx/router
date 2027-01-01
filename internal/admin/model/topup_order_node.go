@@ -21,11 +21,13 @@ import (
 )
 
 const (
-	nodePaymentProviderName = "yeying-node"
-	nodePaymentCreatePath   = "/api/v1/public/payment/gateway/transactions"
-	nodePaymentQueryPath    = "/api/v1/public/payment/gateway/transactions/query"
-	nodePaymentCancelPath   = "/api/v1/public/payment/gateway/transactions/cancel"
-	nodePaymentMaxResponse  = 1 << 20
+	nodePaymentProviderName         = "yeying-node"
+	nodePaymentCreatePath           = "/api/v1/public/payment/gateway/transactions"
+	nodePaymentQueryPath            = "/api/v1/public/payment/gateway/transactions/query"
+	nodePaymentTransactionsListPath = "/api/v1/public/payment/gateway/transactions/list"
+	nodePaymentCancelPath           = "/api/v1/public/payment/gateway/transactions/cancel"
+	nodePaymentRefundsListPath      = "/api/v1/public/payment/gateway/refunds/list"
+	nodePaymentMaxResponse          = 1 << 20
 )
 
 func NodePaymentProviderName() string { return nodePaymentProviderName }

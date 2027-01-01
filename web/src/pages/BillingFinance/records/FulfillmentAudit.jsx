@@ -34,13 +34,16 @@ const FulfillmentAudit = () => {
   }
 
   const summary = report?.summary;
+  const merchantAudit = report?.merchant_audit ?? {};
   const status = summary?.failed_at ? 'failed' : !summary?.checked_at ? 'waiting'
     : report.open ? 'diff' : summary.orders ? 'consistent' : 'empty';
   const timeKey = query.status === 'resolved' ? 'resolved_at' : 'detected_at';
   const columns = [
     {
-      title: label('order'), dataIndex: 'order_id', key: 'order_id', width: 300,
-      render: (id) => <Link to={`/admin/entitlement/topup/payment/${encodeURIComponent(id)}`}>{id}</Link>,
+      title: label('record_id'), dataIndex: 'record_id', key: 'record_id', width: 300,
+      render: (id, row) => row.order_id
+        ? <Link to={`/admin/entitlement/topup/payment/${encodeURIComponent(row.order_id)}`}>{row.order_id}</Link>
+        : id,
     },
     { title: label('reason'), dataIndex: 'reason', key: 'reason', render: (reason) => label(reason) },
     { title: label('evidence'), dataIndex: 'evidence', key: 'evidence', ellipsis: true },
@@ -69,13 +72,22 @@ const FulfillmentAudit = () => {
                 {' · '}{label('count', { count: summary.orders })}
               </span>
             )}
+            {Object.entries(merchantAudit).map(([resource, checkpoint]) => {
+              const scanStatus = checkpoint.failed_at ? 'scan_failed' : checkpoint.checked_at ? 'scan_checked' : 'scan_waiting';
+              return (
+                <AppTag key={resource} color={scanStatus === 'scan_failed' ? 'red' : scanStatus === 'scan_checked' ? 'green' : 'default'}>
+                  {label(`merchant_${resource}s`)} · {label(scanStatus)}
+                  {checkpoint.checked_at > 0 && ` · ${timestamp2string(checkpoint.checked_at)}`}
+                </AppTag>
+              );
+            })}
           </>
         )}
       </div>
       <div className='router-table-scroll-x'>
         <AppTable
           className='router-list-table router-table-cardify'
-          rowKey={(item) => item.order_id + item.reason}
+          rowKey={(item) => [item.resource_type, item.record_id, item.reason].join(':')}
           loading={!report}
           pagination={false}
           scroll={{ x: 850 }}

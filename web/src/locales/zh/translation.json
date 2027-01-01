@@ -4472,7 +4472,12 @@
       "consistent": "核对一致",
       "diff": "存在差异",
       "count": "{{count}} 笔订单",
-      "order": "订单号",
+      "record_id": "订单 / 商户记录号",
+      "merchant_transactions": "交易明细",
+      "merchant_refunds": "退款明细",
+      "scan_waiting": "待检查",
+      "scan_checked": "已检查",
+      "scan_failed": "检查失败",
       "reason": "差异原因",
       "evidence": "核查依据",
       "detected_at": "发现时间",
@@ -4486,7 +4491,16 @@
       "unexpected_grant": "异常开通套餐",
       "refund_conflict": "退款凭据冲突",
       "refund_amount": "退款金额不符",
-      "refund_granted": "已履约订单发生退款"
+      "refund_granted": "已履约订单发生退款",
+      "node_only_transaction": "Node 有交易，Router 无订单",
+      "router_transaction_missing_node": "Router 有交易，Node 无明细",
+      "transaction_binding": "交易商户绑定不符",
+      "transaction_number": "交易编号不符",
+      "transaction_amount": "交易金额或币种不符",
+      "transaction_status": "交易状态不符",
+      "node_refund_without_router_event": "Node 有退款，Router 无签名事件",
+      "router_refund_missing_node": "Router 有退款事件，Node 无退款明细",
+      "refund_trade_number": "退款关联交易编号不符"
     },
     "accounting": {
       "title": "核算明细"

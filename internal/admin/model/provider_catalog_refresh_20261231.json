@@ -1,0 +1,321 @@
+[
+  {
+    "Provider": "cohere",
+    "ModelDetails": [
+      {
+        "model": "command-r-08-2024",
+        "type": "text",
+        "tags": [
+          "text",
+          "tool_calling",
+          "reasoning",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "Command R 08-2024 是 Cohere 的文本生成模型，支持工具调用、结构化输出与多步骤推理，上下文 128K token、最大输出 4K token。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.15,
+        "output_price": 0.6,
+        "price_unit": "per_1m_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://docs.cohere.com/docs/command-r",
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "model": "command-r-plus-08-2024",
+        "type": "text",
+        "tags": [
+          "text",
+          "tool_calling",
+          "reasoning",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "Command R+ 08-2024 是 Cohere 面向检索增强生成和多步骤工具调用的文本生成模型，上下文 128K token、最大输出 4K token。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 2.5,
+        "output_price": 10,
+        "price_unit": "per_1m_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://docs.cohere.com/docs/command-r-plus",
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "Provider": "volcengine",
+    "ModelDetails": [
+      {
+        "model": "doubao-seed-character-260628",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "Doubao Seed Character 260628 是火山方舟面向角色对话和个性化交互的多模态模型，支持深度思考、工具调用和结构化输出，上下文与最大输入 128K token、最大输出 32K token。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ],
+        "input_price": 0.8,
+        "output_price": 2,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "prompt_tokens_lte=32000",
+            "input_price": 0.8,
+            "output_price": 2,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 10
+          },
+          {
+            "component": "text",
+            "condition": "prompt_tokens_gt=32000;prompt_tokens_lte=128000",
+            "input_price": 1.2,
+            "output_price": 6,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 20
+          },
+          {
+            "component": "text_cache_read",
+            "input_price": 0.16,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 910
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/responses": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "model": "doubao-seedance-2-6-261215",
+        "type": "video",
+        "status": "active",
+        "description": "Doubao Seedance 2.6 是火山方舟视频生成模型，支持文本、图片、视频和音频参考输入，按输出分辨率与是否包含输入视频分档计费。",
+        "supported_endpoints": [],
+        "input_price": 0,
+        "output_price": 0.07,
+        "price_unit": "per_1k_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+        "price_components": [
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=720p;input_video=false",
+            "input_price": 0,
+            "output_price": 0.07,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 10
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=720p;input_video=true",
+            "input_price": 0,
+            "output_price": 0.042,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 20
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=1080p;input_video=false",
+            "input_price": 0,
+            "output_price": 0.077,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 30
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=1080p;input_video=true",
+            "input_price": 0,
+            "output_price": 0.046,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 40
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=4k;input_video=false",
+            "input_price": 0,
+            "output_price": 0.031,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 50
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=4k;input_video=true",
+            "input_price": 0,
+            "output_price": 0.019,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 60
+          }
+        ]
+      },
+      {
+        "model": "doubao-seedance-2-0-260128",
+        "type": "video",
+        "status": "active",
+        "description": "Doubao Seedance 2.0 是火山方舟视频生成模型，按 token 用量和视频规格分档计费。",
+        "supported_endpoints": [],
+        "input_price": 0,
+        "output_price": 0.046,
+        "price_unit": "per_1k_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+        "price_components": [
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=480p_720p;input_video=false",
+            "input_price": 0,
+            "output_price": 0.046,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 10
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=480p_720p;input_video=true",
+            "input_price": 0,
+            "output_price": 0.028,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 20
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=1080p;input_video=false",
+            "input_price": 0,
+            "output_price": 0.051,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 30
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=1080p;input_video=true",
+            "input_price": 0,
+            "output_price": 0.031,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 40
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=4k;input_video=false",
+            "input_price": 0,
+            "output_price": 0.026,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 50
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=online;resolution=4k;input_video=true",
+            "input_price": 0,
+            "output_price": 0.016,
+            "price_unit": "per_1k_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+            "sort_order": 60
+          }
+        ]
+      }
+    ]
+  }
+]

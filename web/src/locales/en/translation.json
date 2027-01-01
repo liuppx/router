@@ -4472,7 +4472,12 @@
       "consistent": "Matched",
       "diff": "Discrepancies",
       "count": "{{count}} orders",
-      "order": "Order ID",
+      "record_id": "Order / merchant record ID",
+      "merchant_transactions": "Transactions",
+      "merchant_refunds": "Refunds",
+      "scan_waiting": "Pending",
+      "scan_checked": "Checked",
+      "scan_failed": "Failed",
       "reason": "Discrepancy",
       "evidence": "Evidence",
       "detected_at": "Detected",
@@ -4486,7 +4491,16 @@
       "unexpected_grant": "Unexpected subscription",
       "refund_conflict": "Refund conflict",
       "refund_amount": "Refund amount mismatch",
-      "refund_granted": "Refund on fulfilled order"
+      "refund_granted": "Refund on fulfilled order",
+      "node_only_transaction": "Node transaction has no Router order",
+      "router_transaction_missing_node": "Router transaction is missing from Node",
+      "transaction_binding": "Transaction merchant binding mismatch",
+      "transaction_number": "Transaction number mismatch",
+      "transaction_amount": "Transaction amount or currency mismatch",
+      "transaction_status": "Transaction status mismatch",
+      "node_refund_without_router_event": "Node refund has no Router signed event",
+      "router_refund_missing_node": "Router refund event is missing from Node",
+      "refund_trade_number": "Refund trade number mismatch"
     },
     "accounting": {
       "title": "Accounting Details"
