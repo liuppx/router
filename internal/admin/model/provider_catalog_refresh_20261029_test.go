@@ -68,7 +68,7 @@ func TestProviderCatalogRefresh20261029OfficialPricesAndLifecycle(t *testing.T) 
 		{"xai", "grok-voice-3.0", ProviderModelStatusActive, false, 0.08, 0, ProviderPriceUnitPerMinute},
 		{"xai", "grok-voice-transcribe-2.0", ProviderModelStatusActive, false, 0.0016666667, 0, ProviderPriceUnitPerMinute},
 		{"deepgram", "nova-2", ProviderModelStatusDeprecated, false, 0.0058333333, 0, ProviderPriceUnitPerMinute},
-		{"deepgram", "nova-3", ProviderModelStatusActive, false, 0.0077, 0, ProviderPriceUnitPerMinute},
+		{"deepgram", "nova-3", ProviderModelStatusActive, false, 0.0048, 0, ProviderPriceUnitPerMinute},
 		{"minimax", "MiniMax-H3", ProviderModelStatusActive, false, 0.08, 0.08, ProviderPriceUnitPerSecond},
 		{"minimax", "MiniMax-H3-Max", ProviderModelStatusActive, false, 0.143, 0.08, ProviderPriceUnitPerSecond},
 		{"minimax", "MiniMax-M2.1", ProviderModelStatusDeprecated, true, 0.0003, 0.0012, ProviderPriceUnitPer1KTokens},

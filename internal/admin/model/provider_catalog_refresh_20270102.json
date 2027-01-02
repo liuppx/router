@@ -1,0 +1,23 @@
+[
+  {
+    "Provider": "deepgram",
+    "ModelDetails": [
+      {
+        "model": "nova-3",
+        "tags": [
+          "text",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "Deepgram Nova-3 Monolingual Streaming 按音频分钟计价；官网当前标注 Pay as you go 促销价，Growth、其他语言或处理模式费率不同。",
+        "supported_endpoints": [],
+        "input_price": 0.0048,
+        "output_price": 0,
+        "price_unit": "per_minute",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://deepgram.com/pricing"
+      }
+    ]
+  }
+]

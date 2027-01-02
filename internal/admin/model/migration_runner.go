@@ -2667,6 +2667,13 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "reconcile Node merchant transactions and refunds",
 			Up:          migrateNodeGatewayAudit,
 		},
+		{
+			Version:     "202701021510_refresh_deepgram_catalog",
+			Description: "refresh official Deepgram Nova-3 pay-as-you-go streaming pricing",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "deepgram")
+			},
+		},
 	}
 }
 
