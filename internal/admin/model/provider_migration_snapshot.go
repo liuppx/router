@@ -52,6 +52,9 @@ var providerCatalogRefresh20261231JSON []byte
 //go:embed provider_catalog_refresh_20270102.json
 var providerCatalogRefresh20270102JSON []byte
 
+//go:embed provider_catalog_refresh_20270102_baidu_hunyuan.json
+var providerCatalogRefresh20270102BaiduHunyuanJSON []byte
+
 func LoadProviderMigrationSeeds(now int64) ([]ProviderSeed, error) {
 	snapshotSeeds, err := unmarshalProviderMigrationSeeds(providerMigrationSnapshotJSON, "provider migration snapshot")
 	if err != nil {
@@ -113,7 +116,11 @@ func LoadProviderMigrationSeeds(now int64) ([]ProviderSeed, error) {
 	if err != nil {
 		return nil, err
 	}
-	seeds := mergeProviderMigrationSeedSets(snapshotSeeds, expansionSeeds, refreshSeeds, correctionSeeds, latestRefreshSeeds, currentRefreshSeeds, googleRefreshSeeds, deepSeekRefreshSeeds, openAIRefreshSeeds, miniMaxRefreshSeeds, currentProviderRefreshSeeds, latestProviderRefreshSeeds, currentProviderPricingSeeds, latestProviderCatalogRefreshSeeds, currentProviderCatalogRefreshSeeds)
+	currentProviderCatalogRefreshBaiduHunyuanSeeds, err := unmarshalProviderMigrationSeeds(providerCatalogRefresh20270102BaiduHunyuanJSON, "provider catalog refresh 20270102 baidu hunyuan")
+	if err != nil {
+		return nil, err
+	}
+	seeds := mergeProviderMigrationSeedSets(snapshotSeeds, expansionSeeds, refreshSeeds, correctionSeeds, latestRefreshSeeds, currentRefreshSeeds, googleRefreshSeeds, deepSeekRefreshSeeds, openAIRefreshSeeds, miniMaxRefreshSeeds, currentProviderRefreshSeeds, latestProviderRefreshSeeds, currentProviderPricingSeeds, latestProviderCatalogRefreshSeeds, currentProviderCatalogRefreshSeeds, currentProviderCatalogRefreshBaiduHunyuanSeeds)
 	normalized := make([]ProviderSeed, 0, len(seeds))
 	for _, seed := range seeds {
 		if err := ValidateProviderModelPriceComponents(seed.ModelDetails); err != nil {

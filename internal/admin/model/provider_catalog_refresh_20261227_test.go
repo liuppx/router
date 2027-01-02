@@ -16,7 +16,7 @@ func TestProviderCatalogRefresh20261227ModelsAndPricing(t *testing.T) {
 		reasoning    bool
 		componentLen int
 	}{
-		{"ernie-5.5-flash-preview", 2, 8, 0.2, true, 1},
+		{"ernie-5.5-flash-preview", 2, 8, 0.2, true, 5},
 		{"ernie-light-dt-1.0", 8, 28, 0.8, true, 1},
 		{"ernie-5.1", 4, 18, 0, false, 2},
 	}
@@ -49,10 +49,17 @@ func TestProviderCatalogRefresh20261227ModelsAndPricing(t *testing.T) {
 			t.Fatalf("baidu/%s specification = %#v", want.model, got.Specification)
 		}
 		if want.cache > 0 {
-			cache := got.PriceComponents[0]
-			if cache.Component != ProviderModelPriceComponentTextCacheRead || cache.InputPrice != want.cache ||
-				cache.PriceUnit != ProviderPriceUnitPer1MTokens || cache.Currency != ProviderPriceCurrencyCNY {
-				t.Fatalf("baidu/%s cache component = %#v", want.model, cache)
+			found := false
+			for _, cache := range got.PriceComponents {
+				if cache.Component != ProviderModelPriceComponentTextCacheRead || cache.Condition != "" || cache.InputPrice != want.cache ||
+					cache.PriceUnit != ProviderPriceUnitPer1MTokens || cache.Currency != ProviderPriceCurrencyCNY {
+					continue
+				}
+				found = true
+				break
+			}
+			if !found {
+				t.Fatalf("baidu/%s missing default cache component: %#v", want.model, got.PriceComponents)
 			}
 		}
 	}

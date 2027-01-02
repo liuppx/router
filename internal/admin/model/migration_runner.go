@@ -2674,6 +2674,13 @@ func mainVersionedMigrations() []versionedMigration {
 				return upsertProviderMigrationProvidersWithDB(tx, "deepgram")
 			},
 		},
+		{
+			Version:     "202701021600_refresh_baidu_hunyuan_catalog",
+			Description: "add Baidu ERNIE-5.5-Flash peak windows and Hunyuan TokenHub Hy4 catalog entries",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "baidu", "hunyuan")
+			},
+		},
 	}
 }
 

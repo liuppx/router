@@ -1,0 +1,234 @@
+[
+  {
+    "Provider": "baidu",
+    "ModelDetails": [
+      {
+        "model": "ernie-5.5-flash-preview",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning"
+        ],
+        "status": "active",
+        "description": "ERNIE-5.5-Flash-Preview 是百度千帆当前旗舰文本与深度思考模型，上下文和最大输出均为 1M token；目录登记高峰与空闲时段标准价，官方页面未明确时段时区，限时活动价未编码。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 2,
+        "output_price": 8,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "time_window=peak",
+            "input_price": 2,
+            "output_price": 8,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+            "sort_order": 10
+          },
+          {
+            "component": "text",
+            "condition": "time_window=off_peak",
+            "input_price": 1,
+            "output_price": 4,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+            "sort_order": 20
+          },
+          {
+            "component": "text_cache_read",
+            "input_price": 0.2,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+            "sort_order": 900
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "time_window=peak",
+            "input_price": 0.2,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+            "sort_order": 910
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "time_window=off_peak",
+            "input_price": 0.1,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya",
+            "sort_order": 920
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "Provider": "hunyuan",
+    "BaseURL": "https://tokenhub.tencentmaas.com/v1",
+    "OfficialURL": "https://cloud.tencent.com/document/product/1823/130051",
+    "PricingURL": "https://cloud.tencent.com/document/product/1823/130055",
+    "ModelDetails": [
+      {
+        "model": "hy4-flash",
+        "type": "text",
+        "tags": [
+          "text",
+          "tool_calling",
+          "reasoning",
+          "vision",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "Hy4.1 flash（hy4-flash）是腾讯混元 TokenHub 当前旗舰多模态模型，支持深度思考、工具调用、结构化输出和图片理解，上下文窗口 1M token、最大输入 960K token、最大输出 64K token。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ],
+        "input_price": 0.5,
+        "output_price": 2,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://cloud.tencent.com/document/product/1823/130055",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.02,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.tencent.com/document/product/1823/130055",
+            "sort_order": 910
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/responses": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/messages": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "model": "hy4",
+        "type": "text",
+        "tags": [
+          "text",
+          "tool_calling",
+          "reasoning",
+          "vision",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "Hy4（hy4）是腾讯混元 TokenHub 当前旗舰多模态模型，支持深度思考、工具调用、结构化输出和图片理解，上下文窗口 1M token、最大输入 960K token、最大输出 64K token。",
+        "supported_endpoints": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ],
+        "input_price": 6,
+        "output_price": 18,
+        "price_unit": "per_1m_tokens",
+        "currency": "CNY",
+        "source": "migration",
+        "source_url": "https://cloud.tencent.com/document/product/1823/130055",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.3,
+            "price_unit": "per_1m_tokens",
+            "currency": "CNY",
+            "source": "migration",
+            "source_url": "https://cloud.tencent.com/document/product/1823/130055",
+            "sort_order": 910
+          }
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/responses": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            },
+            "/v1/messages": {
+              "input_modalities": [
+                "image",
+                "text"
+              ],
+              "output_modalities": [
+                "text"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+]
